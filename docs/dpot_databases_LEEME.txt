@@ -1,0 +1,22 @@
+BASES DE ESTRELLAS (no van en el paquete por su tamaño)
+
+Son las de ASTAP, de Han Kleijn: https://sourceforge.net/projects/astap-program/files/star_databases/
+Descargad las versiones que NO se instalan (no los .exe, que instalan en el sistema):
+
+1. D80 (necesaria, 1,3 GB): d80_star_database.deb
+   https://sourceforge.net/projects/astap-program/files/star_databases/d80_star_database.deb/download
+   (el d80_star_database.zip que enlaza la web de ASTAP ya no existe)
+   Es un paquete Debian. Se abre sin instalar nada, en el shell del lanzador del entorno:
+       mkdir d80_tmp && cd d80_tmp
+       ar x ../d80_star_database.deb
+       tar -xf data.tar.*
+       find . -name 'd80_*.1476' | head -3
+   o con 7-Zip (el .deb y luego el data.tar de dentro).
+   Copiad los 1476 ficheros d80_*.1476 a esta carpeta: databases/d80/
+
+2. G05 (opcional, 102 MB, para campos de 3 a 20 grados): g05_star_database.zip
+   https://sourceforge.net/projects/astap-program/files/star_databases/g05_star_database.zip/download
+   Descomprimidlo en databases/g05/
+
+El indice para resolver sin pista (index/d80.idx, 0,9 GB) se crea solo la primera vez (~4 s).
+Mas detalle: DegorasOpticalTracking_PoF/docs/01_puesta_en_marcha.md, seccion 2.
