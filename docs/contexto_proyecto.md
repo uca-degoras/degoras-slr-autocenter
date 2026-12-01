@@ -176,3 +176,10 @@ Es el punto de partida del modo estrellas. Antes de seguir con los contratos pro
 
 **SuperNOVAS (23/11/2026):** el port de la baseline (1.7.2) no compila con MinGW (`novas-mutex.h` busca `<threads.h>`, que MSYS2 no trae). Ángel facilitó un **overlay port de SuperNOVAS 1.8.0** con el parche `mingw-srwlock.patch` (en `_WIN32` usa la API de bloqueo de Windows). Se instala con la feature C++: `vcpkg install "supernovas[cpp]" --overlay-ports=<repo>/vcpkg-overlays`, en los dos toolchains. Al ser la 1.8, los segundos intercalares van fijados en la librería (comprobar en su `novas.h`).
 
+**Respuestas de Ángel sobre la calibración (30/11/2026):**
+- **Signo del desvío:** objeto − eje (como en `dpot`), de acuerdo.
+- **Incertidumbres:** no son 1σ estrictas. Las del receptor (±0,0003″/px, ±0,2°) son presupuestos de error, dominados por un sesgo supuesto en el centroide de estrellas saturadas. El ±0,09° de la RASA es la dispersión 1σ de sus cuatro medidas de giro (no el error de la media). **Escala de la RASA: 1,9325 ± 0,0003″/px** (1σ entre campos, ±0,02 %). El objetivo es trabajar **al nivel del arcosegundo**: no hace falta afinar más.
+- **Elevación:** en operación debería llegar con cada fotograma. Sin ella, solo se da la corrección en cielo (dAz·cos El, dEl); con ella, también la de encoder (dAz). Con estrellas se puede calcular a partir de la hora del fotograma. Cálculos triviales: no preocuparse.
+- **Diafragma:** no está del todo sujeto y se mueve un poco (su posición es un dato medido, no fijo). **Eje del C-SPAD: suponerlo centrado** (centro del sensor), que es como debería estar.
+- **Validez de la calibración:** la hará el ROA cuando esté instalado el **sistema óptico nuevo**; no se sabe aún cuánto variará a lo largo del año. Los valores actuales son provisionales.
+
