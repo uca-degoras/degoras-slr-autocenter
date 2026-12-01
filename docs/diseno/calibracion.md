@@ -1,11 +1,11 @@
 # Contrato de calibración por cámara (`calibration`)
 
-**Estado:** borrador (2026-12-1) · **Autor del diseño:** Juan (equipo de imagen y apuntado) · **Revisores:** Manulo y Adriana
+**Estado:** borrador para revisión (2026-12-01; respuestas del ROA integradas el 2026-11-30) · **Autor del diseño:** Juan (equipo de imagen y apuntado) · **Revisores:** Manulo y Adriana
 **Issue:** «Contrato de calibración por cámara» (`docs/plan-issues.md` §3), milestone *Fase 1 – Contratos*.
 **Requisitos que cubre:** `docs/contexto_proyecto.md` §2 (tabla de telescopios y cámaras y sus consecuencias) y §8.3.
 **Depende de:** el contrato de la fuente de fotogramas (`docs/diseno/fuente_fotogramas.md`: `camera_id`, recorte `StartX/StartY`, volteo de adquisición) y de la adopción de `dpot` (issue 8; `libs/dpot/`, PR #6).
+**Respuestas del ROA (2026-11-30, Ángel; `docs/contexto_proyecto.md` §11, final):** las cinco preguntas de la versión anterior quedan **respondidas** y pasan a **[Decidido]**: signo del desvío (D2), incertidumbres y escala de la RASA (D13), elevación (D14), diafragma y eje del receptor (D15) y validez de la calibración (D16). Cambios principales: escala de la RASA 1,9325″/px; cada σ lleva su tipo (`sigma_kind`); `receiver_axis` pasa a `assumed` (centro del sensor); la posición del diafragma es un dato de sesión; cada valor lleva fecha de medida y fuente, y §10.3 explica cómo rellena el ROA el JSON. Las preguntas respondidas se han quitado de §16.
 **Comprobación numérica:** los ejemplos de §2.3 y la tabla de §9 se han calculado **compilando y ejecutando** `pointing::frameToMount` de `libs/dpot` (ucrt64, sin modificar `dpot`), y dos de ellos se han repetido a mano. La cota de la aproximación plana de §8.4 se ha comprobado contra la fórmula esférica exacta. Los programas de comprobación no están en el repo.
-**Revisión del 2026-11-24:** pasan a **[Decidido]** el umbral de 85° (como SUPUESTO hasta que responda el ROA), `Bin ≠ 1` y color/monocromo incoherente como `Mismatch`, `frame_center` como referencia en modo `Missing` con la referencia usada siempre indicada en la salida, y el diafragma como valor medido con fuente. Se añade el test 13 y se comprueba la aproximación plana de §8.4.
 
 ## Cómo leer este documento
 
@@ -51,7 +51,7 @@ El ROA define el giro como **el ángulo de la cruz Az/El de la montura vista en 
 
 ### 2.2 Fórmula px → (dAz·cos El, dEl) → dAz **[Decidido]**
 
-Coordenadas del fotograma: base 0, x a la derecha, y hacia abajo, centro del píxel superior izquierdo en (0,0) (convención de `dpot`). El desvío es **objeto − referencia** (pendiente de confirmar con el ROA qué espera su bucle de control, pregunta 1 de §16).
+Coordenadas del fotograma: base 0, x a la derecha, y hacia abajo, centro del píxel superior izquierdo en (0,0) (convención de `dpot`). El desvío es **objeto − referencia** **[Decidido]**: signo confirmado por el ROA el 30/11/2026 (es el de `dpot`; D2).
 
 ```
 entrada: (x, y)      centroide, en píxeles del fotograma
@@ -72,6 +72,8 @@ dAz      = dAzCosEl / cos(El)                    # solo si El es conocida y est�
 ### 2.3 Ejemplos numéricos comprobados contra `frameToMount`
 
 Valores de `rasaCamera()` y `sfelReceiverCamera()` (que en los tests sirven de oráculo, §14): SFEL, 0,0758″/px, giro +1,0°, eje (1919,5; 1079,5); RASA, 1,932″/px, giro −0,76°, eje (3123,5; 2087,5).
+
+**La escala de la RASA es ahora 1,9325″/px (§3, D13), no los 1,932 de `rasaCamera()`.** La tabla conserva los valores del oráculo (1,932), que son los que calcula `dpot`. `frameToMount` es lineal en la escala: con 1,9325 todos los desvíos de la RASA se multiplican por 1,000259 (+0,0259 %). Por ejemplo, el centroide en negrita da **+725,280″ y +178,729″** (0,19″ más), y «100 px a la derecha» da +193,233″ y +2,564″. Los de SFEL no cambian. El test 1 de §14 recoge esta diferencia con una tolerancia explicada.
 
 | Caso | dAz·cos El (″) | dEl (″) |
 |---|---|---|
@@ -108,17 +110,17 @@ Cada parámetro está ligado a la fila de la tabla de §2 del contexto de la que
 |---|---|---|---|---|
 | Tamaño del sensor | 6248 × 4176 px | 3840 × 2160 px | Cámara | `confirmed` |
 | Píxel (informativo) | 3,76 µm | 2,9 µm | Cámara | `confirmed` |
-| Escala `arcsec_per_px` | 1,932″/px | **0,0758″/px, σ = 0,0003** | Escala | RASA `confirmed` (plate solving), **σ desconocida (SUPUESTO)**; SFEL `confirmed` (parejas Gaia DR3) |
-| Giro `roll_deg` | **−0,76°, σ = 0,09°** | **+1,0°, σ = 0,2°** | Giro respecto a la montura | `confirmed`, valor fijo por cámara (respuesta de Ángel, 18/11; el de la RASA depende algo de la elevación, −0,6° a −0,8°, y no se modela) |
+| Escala `arcsec_per_px` | **1,9325″/px, σ = 0,0003** (`dispersion_1sigma`) | **0,0758″/px, σ = 0,0003** (`budget`) | Escala | RASA `confirmed` (plate solving; σ = 1σ entre campos, ±0,02 %; Ángel, 30/11/2026); SFEL `confirmed` (parejas Gaia DR3), σ de presupuesto |
+| Giro `roll_deg` | **−0,76°, σ = 0,09°** (`dispersion_1sigma`) | **+1,0°, σ = 0,2°** (`budget`) | Giro respecto a la montura | `confirmed`, valor fijo por cámara (respuesta de Ángel, 18/11; el de la RASA depende algo de la elevación, −0,6° a −0,8°, y no se modela). σ de la RASA: dispersión de sus cuatro medidas; σ del SFEL: presupuesto |
 | `mirrored` | `false` | `false` | Paridad: normal, sin espejo | `confirmed` |
 | `acquisition_flip` esperado | `horizontal` (`Flip = Horizon`) | `none` (`Flip = None`) | §3 (Flip) | `confirmed` en el `.txt` |
 | Ejes de imagen | x = +Az, arriba = +El | x = +Az, arriba = +El | Ejes de imagen | `confirmed`, **con el volteo esperado** |
-| Eje del telescopio | Centro del sensor | **Desconocido** (píxel del C-SPAD) | Eje del telescopio | RASA `confirmed`; SFEL `unknown` |
+| Eje del telescopio | Centro del sensor | **Centro del sensor, supuesto** (el píxel del C-SPAD se desconoce) | Eje del telescopio | RASA `confirmed`; SFEL **`assumed`** [Decidido: el ROA, 30/11/2026, pide «suponerlo centrado»] |
 | Patrón Bayer | Ninguno (monocroma, `Debayer Type = NONE`) | `RGGB` | Cámara | RASA `confirmed`; SFEL **`pending`** (el `.txt` dice RGGB; falta la prueba de subplanos, §9 del contexto) |
 
 Notas:
-- La σ de ±0,0003 del contexto es una **incertidumbre**, no la escala (el §2 del contexto lo aclara). Que sea 1σ queda pendiente de confirmar (pregunta 2 de §16).
-- Los ±0,09° y ±0,2° se leen como incertidumbres del giro de cada cámara; que sean 1σ también es SUPUESTO (pregunta 2 de §16).
+- **Tipo de cada σ [Decidido]** (respuesta del ROA, 30/11/2026): no todas son 1σ estrictas. `budget`: presupuesto de error, dominado por un sesgo supuesto en el centroide de estrellas saturadas (receptor: escala ±0,0003″/px y giro ±0,2°). `dispersion_1sigma`: dispersión 1σ de las medidas (RASA: giro ±0,09° = dispersión de sus **cuatro** medidas, no el error de la media; escala ±0,0003″/px = 1σ entre campos, ±0,02 %). La σ de ±0,0003 del SFEL del §2 del contexto es una incertidumbre, no la escala.
+- **Validez [Decidido]:** todos los valores son **provisionales** hasta que el ROA calibre con el sistema óptico nuevo (§10.3, D16).
 - Con RAW8 y todo el material en Bin 1, la calibración se entiende **para Bin 1**. Ángel cree que la calibración también se hizo sin agrupar y lo revisará (§2 del contexto); queda aplazado (§16, internas).
 
 ---
@@ -132,14 +134,14 @@ El punto de referencia es **configurable** (§2 del contexto: el centro de image
 | Nombre | Dónde está | Coordenadas | Estado |
 |---|---|---|---|
 | `sensor_center` (por defecto) | Derivado, **no se guarda en el JSON** | `((W − 1)/2, (H − 1)/2)` en píxeles de sensor, con W y H del tamaño del sensor | `confirmed` en la RASA; en SFEL es solo el valor por defecto, no el eje del telescopio |
-| `field_stop` | JSON, SFEL | Medido, con su fuente (ejemplo: (1964,5; 1159,7) en la sesión de Matar, 28/10/2026) | `measured` |
-| `receiver_axis` | JSON, SFEL | Sin coordenadas | **`unknown`, no usable** |
+| `field_stop` | JSON (valor de partida) y sesión | Valor de partida, con su fecha y fuente (ejemplo: (1964,5; 1159,7) en la sesión de Matar, 28/10/2026); el valor **de la sesión** lo mide `fitFieldStop` (§7) | `measured` |
+| `receiver_axis` | JSON, SFEL | Igual al centro del sensor (`equals: "sensor_center"`, derivado, §10.1) | **`assumed`**, usable, marcado como supuesto en la salida |
 | Punto manual de la GUI | No se guarda | Va en la configuración de la ejecución | — |
 
 - **Convención del píxel [Decidido].** `((W − 1)/2, (H − 1)/2)` con (0,0) en el centro del píxel superior izquierdo. Es la de `dpot` (`sfelReceiverCamera()` usa `(3840 − 1)/2` y `(2160 − 1)/2`) y la de `fuente_fotogramas.md`. El centro se calcula del tamaño del sensor y no se guarda, para que nunca contradiga a `sensor.width_px/height_px`.
 - **«Centro de imagen» es el del sensor, llevado al fotograma [Decidido].** Con un recorte, el centro del fotograma deja de coincidir con el eje de la RASA (§2 del contexto). Sin recorte son el mismo punto.
-- **`receiver_axis` con `status: "unknown"`** (§2 del contexto: el píxel del C-SPAD se desconoce). Elegirlo como referencia es un error de configuración: el enlace falla con un mensaje claro (§12).
-- **`field_stop` es un punto medido y variable [Decidido].** El §2 da un desplazamiento de (+45…+53, +41…+80) px respecto al centro, es decir, hasta ~40 px en y (~3″ en SFEL, a 0,0758″/px) de dispersión entre sesiones. El JSON lo guarda como **un valor con su fuente y fecha**, no como constante; la causa de la dispersión es una pregunta al ROA (pregunta 4 de §16).
+- **`receiver_axis` con `status: "assumed"` [Decidido]** (respuesta del ROA, 30/11/2026: el píxel del C-SPAD se desconoce y debe **suponerse centrado**, que es como debería estar). Vale el centro del sensor, es **usable** como referencia y la salida lo marca siempre como supuesto (§4.3). No es una medida: cuando el ROA mida el píxel del C-SPAD se sustituye por coordenadas con `status: "measured"`. Un punto con `status: "unknown"` sigue sin ser usable: elegirlo es un error de configuración y el enlace falla con un mensaje claro (§12).
+- **`field_stop` es un dato de sesión [Decidido].** El §2 da un desplazamiento de (+45…+53, +41…+80) px respecto al centro, es decir, hasta ~40 px en y (~3″ en SFEL, a 0,0758″/px) entre sesiones. El ROA lo explica (30/11/2026): el diafragma **no está del todo sujeto y se mueve un poco**; su posición es un dato medido, no fijo. Por eso la posición válida es la **de la sesión** (la mide `fitFieldStop`, §7) y el JSON guarda solo el **valor de partida**, con su fecha y su fuente, para cuando no hay medida de sesión.
 
 ### 4.2 Nombres reservados y `frame_center` **[Decidido]**
 
@@ -147,7 +149,7 @@ El punto de referencia es **configurable** (§2 del contexto: el centro de image
 
 ### 4.3 La salida dice qué referencia se usó **[Decidido]**
 
-El resultado incluye siempre el **nombre** de la referencia y sus **coordenadas en píxeles del fotograma** (después de recorte y reducción), de modo que el ROA nunca tenga que adivinar respecto a qué se mide. El formato exacto es de la issue «Contrato de salida».
+El resultado incluye siempre el **nombre** de la referencia y sus **coordenadas en píxeles del fotograma** (después de recorte y reducción), de modo que el ROA nunca tenga que adivinar respecto a qué se mide. Incluye además su **estado** (`confirmed`, `measured`, `assumed`…) y su **origen** (`json`, `session`, `manual`, `derived`): una referencia `assumed` (`receiver_axis`) o un `field_stop` que viene del valor de partida del JSON, y no de una medida de la sesión, se ven como tales en la salida **[Decidido]**. El formato exacto es de la issue «Contrato de salida».
 
 ---
 
@@ -239,6 +241,8 @@ Qué hay que saber de la herramienta de `dpot`:
 
 Cuánto cuesta rasterizar el círculo y cómo se enmascara el fondo es del preprocesado, no de este contrato. El **radio** no figura en el contexto (`dpot_spot` lo imprime): se mide con la herramienta y queda como campo opcional `radius_px` de `field_stop`.
 
+**Posición de sesión y valor de partida [Decidido]** (ROA, 30/11/2026: el diafragma se mueve un poco). El círculo del JSON es el **valor de partida**, con fecha y fuente. Si la sesión aporta su propia medida (`fitFieldStop`, pasada en píxeles de sensor completo con `BindOptions::session_field_stop`, §11), **manda la de la sesión** y no se escribe en el JSON; la salida indica el origen (§4.3). Sin medida de sesión se usa el valor de partida, marcado como tal.
+
 ---
 
 ## 8. Elevación, dAz y cénit
@@ -248,8 +252,10 @@ Cuánto cuesta rasterizar el círculo y cómo se enmascara el fondo es del prepr
 | Modo | Fuente de El | Marca | Nota |
 |---|---|---|---|
 | Estrellas | **Calculada** con `pointing::toHorizon`, a partir de la hora UTC, la posición de catálogo y `sfelSite()` (§3 del contexto) | `computed` | Se sustituirá por SuperNOVAS en la issue 17 (§11 del contexto) |
-| Satélite y haz | Del **encoder** de la montura, **cuando exista** | `encoder` | Hoy no hay Az/El de la montura por fotograma (§3 del contexto); queda el hueco preparado |
+| Satélite y haz (operación) | Del **encoder** de la montura, **con cada fotograma** (el ROA lo prevé así, 30/11/2026) | `encoder` | Hoy no hay Az/El de la montura por fotograma (§3 del contexto); queda el hueco preparado |
 | Experimentos | **Manual**, configurada | `manual` | Siempre marcada, para que no se confunda con una medida |
+
+**[Decidido]** (respuesta del ROA, 30/11/2026): en operación la elevación debería llegar con cada fotograma. **Sin ella solo se da la corrección en cielo** (`dAzCosEl`, `dEl`); **con ella, también la de encoder** (`dAz`). Con estrellas se calcula a partir de la hora del fotograma; el ROA lo considera un cálculo trivial.
 
 `toHorizon` es suficiente para cos(El): su error (refracción ~1′, nutación ~17″, §11 del contexto) cambia dAz en un `tan(El) · δEl` relativo, que a 45° con 1′ de error es el 0,03 %. Solo importa cerca del cénit. **No es válido para un modelo de apuntado absoluto**, y por eso no se usa para eso.
 
@@ -270,7 +276,7 @@ Ningún valor se inventa ni se rellena con un cero: ausente es ausente.
 
 `dAz = dAzCosEl / cos(El)` amplifica el desvío por 1/cos(El): ×1,41 a 45°, ×11,5 a 85°, ×115 a 89,5° (tabla de §2.3). El umbral es **configurable**, con **85° por defecto**: con `El > max_elevation_for_daz_deg`, `dAz` queda ausente con `NearZenith`. `dAzCosEl` se sigue publicando (es un ángulo real sobre el cielo, no se amplifica).
 
-**[Decidido] como SUPUESTO hasta la respuesta del ROA:** el 85° es un valor que aceptamos de momento. Hace falta el límite de elevación real de la montura y a partir de qué elevación quiere el ROA que se suprima dAz (pregunta 3 de §16). La razón de fondo (la montura alt-az no puede seguir cerca del cénit porque el acimut se hace singular) es conocimiento general de este tipo de montura, no un dato del ROA.
+**[Decidido]** (30/11/2026): el umbral cerca del cénit **sigue siendo configurable, sin más**; el ROA no fija un límite ni se le pregunta más. El 85° es solo el valor por defecto y cada instalación lo ajusta en `BindOptions`. La razón de fondo (la montura alt-az no puede seguir cerca del cénit porque el acimut se hace singular) es conocimiento general de este tipo de montura, no un dato del ROA.
 
 ### 8.4 Aproximación plana **[Decidido]**
 
@@ -294,7 +300,9 @@ Consecuencias: despreciable cerca del centro, donde trabaja el bucle (menos de 0
 
 ## 9. Incertidumbres
 
-**Decisión [Decidido]:** las incertidumbres van **en el JSON** (campo `sigma` de cada parámetro) y en una **función que calcula la cota**; **no se publican por fotograma**.
+**Decisión [Decidido]:** las incertidumbres van **en el JSON** (campo `sigma` de cada parámetro, con su `sigma_kind`) y en una **función que calcula la cota**; **no se publican por fotograma**. **La cota es solo informativa [Decidido]** (ROA, 30/11/2026): el objetivo es trabajar **al nivel del arcosegundo** y no hace falta afinar más; no es un intervalo de confianza.
+
+**Tipos de σ [Decidido]:** `budget` (presupuesto de error, dominado por un sesgo supuesto en el centroide de estrellas saturadas; receptor: escala y giro) y `dispersion_1sigma` (dispersión 1σ de las medidas; RASA: giro, de cuatro medidas, y escala, entre campos). La fórmula de abajo mezcla los dos tipos como si fueran independientes y del mismo orden, así que la cota resultante **no es una 1σ estricta** cuando interviene algún `budget` (SFEL).
 
 ### 9.1 Fórmula **[Decidido]**
 
@@ -306,7 +314,7 @@ sigma_escala = |d| * sigma_s / s
 sigma_cal    = sqrt(sigma_giro^2 + sigma_escala^2)     # arcsec; relativo: sqrt((sigma_s/s)^2 + sigma_r^2)
 ```
 
-Si la σ de la escala es desconocida (RASA), `sigma_cal` es una **cota inferior** y el resultado lo marca (`complete = false`).
+Si falta alguna σ (`null`), `sigma_cal` es una **cota inferior** y el resultado lo marca (`complete = false`). La RASA ya tiene σ de escala (0,0003″/px, 1σ entre campos), así que su cota es completa. Además, `calibration_bound` devuelve `statistical = true` solo si **todas** las σ usadas son `dispersion_1sigma` (RASA); con el SFEL es `false` (presupuesto).
 
 ### 9.2 Cota por cámara (diferencias finitas sobre `frameToMount` con las σ del §2)
 
@@ -314,13 +322,15 @@ Si la σ de la escala es desconocida (RASA), `sigma_cal` es una **cota inferior*
 |---|---|---|---|---|
 | SFEL, centroide (2000,0; 1000,0) | 8,576 | 0,030 | 0,034 | **0,045** (0,53 %) |
 | SFEL, esquina del campo | 166,929 | 0,583 | 0,661 | 0,881 (0,53 %) |
-| RASA, centroide (3500,0; 2000,0) | 746,784 | 1,173 | desconocida | **≥ 1,173** (≥ 0,16 %) |
-| RASA, 100 px del centro | 193,200 | 0,304 | desconocida | ≥ 0,304 |
-| RASA, esquina del campo | 7258,231 | 11,401 | desconocida | ≥ 11,401 |
+| RASA, centroide (3500,0; 2000,0) | 746,977 | 1,173 | 0,116 | **1,179** (0,158 %) |
+| RASA, 100 px del centro | 193,250 | 0,304 | 0,030 | 0,305 (0,158 %) |
+| RASA, esquina del campo | 7260,109 | 11,404 | 1,127 | 11,460 (0,158 %) |
+
+Las filas de la RASA (escala 1,9325″/px, σ = 0,0003, giro σ = 0,09°) se han recalculado con la fórmula de §9.1, que es lineal en `|d|`; el término de giro de la versión anterior se comprobó por diferencias finitas sobre `frameToMount`. Relativo: √((0,0003/1,9325)² + (0,09°·π/180)²) = 0,158 %, dominado por el giro. Con el SFEL son budgets, no 1σ.
 
 ### 9.3 Por qué no se publica por fotograma
 
-El error de la calibración (≈ 0,05″ típico en SFEL) es **mucho menor** que la incertidumbre del **punto de referencia**: el diafragma varía unos 3″ entre sesiones y el eje del C-SPAD se desconoce (§4). Publicar una σ de calibración daría una falsa sensación de precisión. Además, el 0,53 % de SFEL equivale a un píxel (0,0758″) solo a partir de ~14″ (~190 px) de desvío. Las σ sirven para los tests y la memoria de I+D (error sistemático acotado), y se añadirían a la salida solo si el ROA lo pide, como campo opcional que no cambia este contrato.
+El error de la calibración (≈ 0,05″ típico en SFEL) es **mucho menor** que la incertidumbre del **punto de referencia**: el diafragma se mueve unos 3″ entre sesiones y el eje del C-SPAD es un supuesto (§4). Publicar una σ de calibración daría una falsa sensación de precisión, y el objetivo del ROA es el arcosegundo. Además, el 0,53 % de SFEL equivale a un píxel (0,0758″) solo a partir de ~14″ (~190 px) de desvío. Las σ sirven para los tests y la memoria de I+D (error sistemático acotado), y se añadirían a la salida solo si el ROA lo pide, como campo opcional que no cambia este contrato.
 
 ---
 
@@ -328,7 +338,7 @@ El error de la calibración (≈ 0,05″ típico en SFEL) es **mucho menor** que
 
 ### 10.1 Estructura **[Decidido]**
 
-Un solo fichero con un diccionario por `camera_id`. Cada parámetro con incertidumbre o estado lleva `{value, sigma, status, source}`; los exactos (tamaño del sensor, volteo, `mirrored`) van planos. El patrón Bayer lleva `{value, status, source}` (sin σ). `sigma: null` significa **desconocida**. El fichero no contiene rutas ni datos personales.
+Un solo fichero con un diccionario por `camera_id`. Cada parámetro con incertidumbre o estado lleva `{value, sigma, sigma_kind, status, measured_on, source}`; los exactos (tamaño del sensor, volteo, `mirrored`) van planos. El patrón Bayer lleva `{value, status, source}` (sin σ). `sigma: null` significa **desconocida** y entonces no hay `sigma_kind`. `sigma_kind` es `budget` o `dispersion_1sigma` (§9). `measured_on` es la fecha de la medida (`AAAA-MM-DD`) o `null` si se desconoce; `source` dice de dónde sale el valor. Cada cámara lleva su `validity` (**[Decidido]**: valores provisionales hasta la calibración del ROA con el sistema óptico nuevo). El fichero no contiene rutas ni datos personales.
 
 ```json
 {
@@ -342,8 +352,11 @@ Un solo fichero con un diccionario por `camera_id`. Cada parámetro con incertid
       },
       "acquisition_flip": "horizontal",
       "mirrored": false,
-      "arcsec_per_px": { "value": 1.932, "sigma": null, "status": "confirmed", "source": "contexto §2 (plate solving); sigma desconocida" },
-      "roll_deg":      { "value": -0.76, "sigma": 0.09, "status": "confirmed", "source": "contexto §2; respuesta de Ángel 18/11/2026" },
+      "arcsec_per_px": { "value": 1.9325, "sigma": 0.0003, "sigma_kind": "dispersion_1sigma", "status": "confirmed",
+                         "measured_on": "2026-10-28", "source": "calibración de Ángel Vera (ROA), series del 28/10/2026" },
+      "roll_deg":      { "value": -0.76, "sigma": 0.09, "sigma_kind": "dispersion_1sigma", "status": "confirmed",
+                         "measured_on": "2026-10-28", "source": "calibración de Ángel Vera (ROA), series del 28/10/2026" },
+      "validity": { "status": "provisional", "note": "Provisional hasta la calibración del ROA con el sistema óptico nuevo (respuesta de Ángel, 30/11/2026)" },
       "default_reference": "sensor_center",
       "reference_points": {}
     },
@@ -355,12 +368,17 @@ Un solo fichero con un diccionario por `camera_id`. Cada parámetro con incertid
       },
       "acquisition_flip": "none",
       "mirrored": false,
-      "arcsec_per_px": { "value": 0.0758, "sigma": 0.0003, "status": "confirmed", "source": "contexto §2 (parejas Gaia DR3)" },
-      "roll_deg":      { "value": 1.0, "sigma": 0.2, "status": "confirmed", "source": "contexto §2" },
+      "arcsec_per_px": { "value": 0.0758, "sigma": 0.0003, "sigma_kind": "budget", "status": "confirmed",
+                         "measured_on": "2026-10-28", "source": "calibración de Ángel Vera (ROA), series del 28/10/2026" },
+      "roll_deg":      { "value": 1.0, "sigma": 0.2, "sigma_kind": "budget", "status": "confirmed",
+                         "measured_on": "2026-10-28", "source": "calibración de Ángel Vera (ROA), series del 28/10/2026" },
+      "validity": { "status": "provisional", "note": "Provisional hasta la calibración del ROA con el sistema óptico nuevo (respuesta de Ángel, 30/11/2026)" },
       "default_reference": "sensor_center",
       "reference_points": {
-        "field_stop":    { "x_px": 1964.5, "y_px": 1159.7, "status": "measured", "source": "dpot_spot, sesión de Matar, 28/10/2026" },
-        "receiver_axis": { "status": "unknown", "source": "contexto §2: falta el píxel del detector C-SPAD" }
+        "field_stop":    { "x_px": 1964.5, "y_px": 1159.7, "status": "measured", "measured_on": "2026-10-28",
+                           "source": "valor de partida: dpot_spot, sesión de Matar; la posición de cada sesión la mide fitFieldStop" },
+        "receiver_axis": { "equals": "sensor_center", "status": "assumed",
+                           "source": "supuesto del ROA (Ángel Vera, 30/11/2026): SPAD centrado" }
       }
     }
   }
@@ -370,7 +388,9 @@ Un solo fichero con un diccionario por `camera_id`. Cada parámetro con incertid
 Reglas del formato:
 - **`schema_version`** es un entero. Se acepta la misma versión mayor; una versión mayor distinta se rechaza.
 - **Nombres de los parámetros con la unidad** (`arcsec_per_px`, `roll_deg`, `x_px`), como en `dpot`.
-- **Puntos de referencia** en píxeles de sensor completo, con (0,0) en el centro del píxel superior izquierdo (§4). `radius_px` es opcional en `field_stop`.
+- **Puntos de referencia** en píxeles de sensor completo, con (0,0) en el centro del píxel superior izquierdo (§4). `radius_px` es opcional en `field_stop`. Un punto lleva coordenadas (`x_px`, `y_px`) **o** `equals: "sensor_center"` (alias derivado, para que nunca contradiga al tamaño del sensor, como en D3); nunca las dos. [Decidido] el mecanismo `equals` y los nombres de campo (`sigma_kind`, `measured_on`, `validity`, `statistical`, `session_field_stop`); [Decidido] que `receiver_axis` valga el centro del sensor con `assumed`.
+- **`measured_on` y `source` en cada valor [Decidido]** (D16): fecha de la medida y de dónde sale. **`measured_on` solo es obligatorio cuando `status` es `measured` o `confirmed` [Decidido]**: si falta o es `null`, la carga avisa. Con `assumed` o `unknown` no se exige ni se avisa (un supuesto no tiene fecha de medida; por eso `receiver_axis` no la lleva). Con `pending` tampoco se exige [Decidido: el criterio no cubre ese estado].
+- **Fecha de la escala y del giro [Decidido]:** `2026-10-28` en las dos cámaras, con `source` «calibración de Ángel Vera (ROA), series del 28/10/2026». **La fecha está pendiente de confirmar con el ROA** (es la de las series de la calibración que nos consta; no la ha confirmado Ángel). Mientras tanto la fecha no se marca como dudosa en el JSON: la nota vive aquí y en §16.
 - **`default_reference`** es `sensor_center` o el nombre de un punto de `reference_points`.
 - **Patrón Bayer** con `status: "pending"` para la ASI585MC **[Decidido]**: el valor `RGGB` está declarado pero por confirmar (§9 del contexto).
 - **Ubicación del fichero:** la da la configuración (ruta relativa a la raíz del repo o pasada por el usuario). Sin rutas absolutas ni letras de unidad. Va en el repo porque no contiene datos personales.
@@ -384,15 +404,42 @@ La carga **no lanza excepciones** y devuelve **todos** los problemas, no solo el
 | JSON mal formado o `schema_version` ausente o con otra versión mayor | Error de todo el fichero |
 | Falta un parámetro físico obligatorio (`sensor`, `acquisition_flip`, `mirrored`, `arcsec_per_px`, `roll_deg`) | Error de esa cámara; **no hay valores por defecto** |
 | `arcsec_per_px.value ≤ 0`, número no finito, `sigma < 0` (o `null`: permitido), tamaño ≤ 0 | Error |
+| `sigma` no nula sin `sigma_kind`, `sigma_kind` fuera de `budget/dispersion_1sigma`, o `sigma_kind` con `sigma: null` | Error |
+| Valor sin `source` o con `source` vacío; `measured_on` mal formada (no `AAAA-MM-DD`) | Error |
+| `measured_on` ausente o `null` con `status` `measured` o `confirmed` | Aviso («sin fecha de medida»). Con `assumed`, `unknown` o `pending`, ni se exige ni se avisa |
+| `validity` ausente | Aviso; con `validity.status` fuera de `provisional/final`, error |
 | `acquisition_flip` fuera de `none/horizontal/vertical/both`, `status` fuera de su lista, `pattern.value` fuera de `none/RGGB/GRBG/GBRG/BGGR` | Error |
 | `camera_id` repetido | Error |
 | Parámetro físico con `status: "unknown"` | Error (sin valor no hay calibración) |
 | `default_reference` que no existe | Error |
 | Punto de referencia con nombre reservado (`sensor_center`, `frame_center`) | Error |
-| Punto de referencia con coordenadas **y** `status: "unknown"`, o sin coordenadas con otro estado | Error |
+| Punto de referencia con `status: "unknown"` y coordenadas o `equals`; o con otro estado y sin coordenadas ni `equals` | Error |
+| Punto con coordenadas **y** `equals`, o con un `equals` distinto de `sensor_center` | Error |
 | Punto de referencia fuera del sensor | Aviso |
 | Clave desconocida (por ejemplo, `roll_dg`) | Aviso: caza erratas, y no se ignora en silencio |
 | `\|roll_deg\| > 10°` | Aviso (los dos giros reales son de ~1°) |
+
+### 10.3 Cómo rellena el ROA el JSON **[Decidido]**
+
+Los valores actuales son **provisionales** hasta que el ROA calibre con el sistema óptico nuevo (D16). Cuando lo haga, solo tiene que editar el fichero, sin tocar código. Para cada parámetro:
+
+| Campo | Qué poner |
+|---|---|
+| `value` | El valor medido, en la unidad del nombre (`arcsec_per_px` en arcsec por píxel, `roll_deg` en grados, `x_px`/`y_px` en píxeles de sensor completo, con (0,0) en el centro del píxel superior izquierdo) |
+| `sigma` | La incertidumbre en la misma unidad, o `null` si no se conoce |
+| `sigma_kind` | `dispersion_1sigma` si es la dispersión 1σ de las medidas (entre campos o entre medidas); `budget` si es un presupuesto de error. Obligatorio si `sigma` no es `null` |
+| `status` | `confirmed` (lo da el ROA), `measured` (medido en una sesión), `assumed`, `pending` o `unknown` |
+| `measured_on` | Fecha de la medida, `AAAA-MM-DD`, o `null`. Se espera con `measured` y `confirmed`; con `assumed` o `unknown` se omite |
+| `source` | De dónde sale: método, sesión, quién y cuándo lo comunicó |
+
+Pasos al recalibrar:
+1. Cambiar `value`, `sigma`, `sigma_kind`, `measured_on` y `source` de `arcsec_per_px` y `roll_deg` de **esa cámara**, con la fecha de la nueva medida.
+2. Si se mide el píxel del C-SPAD, sustituir `receiver_axis` por `{ "x_px": …, "y_px": …, "status": "measured", "measured_on": "…", "source": "…" }` (quitando `equals`).
+3. Cuando la calibración sea la definitiva, poner `validity.status` en `final`.
+4. No cambiar el tamaño del sensor, `acquisition_flip`, `mirrored` ni el `camera_id` sin hablarlo: afectan a la comprobación de §12.
+5. Cargar el fichero con la validación de §10.2: informa de todos los errores y avisos (por ejemplo, un `sigma` sin `sigma_kind` o una fecha mal escrita) sin lanzar excepciones.
+
+La posición del diafragma **no** se rellena a mano en cada sesión: la mide `fitFieldStop` (§7). Solo el valor de partida de `field_stop` vive en el JSON.
 
 **Prueba de coherencia no incluida.** La escala también sale de `206,265 · píxel_µm / focal_mm`, pero no se usa como restricción: la focal real del SFEL (~7,89 m, no los 7,2 m nominales, §2 del contexto) la dificulta, y la escala medida manda. El campo `pixel_um` es solo informativo.
 
@@ -407,6 +454,8 @@ namespace calibration {
 
 enum class ParamStatus { Confirmed, Measured, Assumed, Pending, Unknown };
 enum class ElevationSource { Computed, Encoder, Manual };
+enum class SigmaKind { Budget, Dispersion1Sigma };       // §9
+enum class ReferenceOrigin { Json, Session, Manual, Derived };   // §4.3
 enum class DazReason { None, ElevationUnavailable, NearZenith, CalibrationWithheld };
 enum class CalibrationState {
     Ready,                // arcsec publicables
@@ -416,12 +465,23 @@ enum class CalibrationState {
     ReferenceUnusable     // el punto elegido es unknown o no existe: error de configuración
 };
 
-struct Param { double value; std::optional<double> sigma; ParamStatus status; std::string source; };
+struct Param {
+    double value;
+    std::optional<double> sigma;
+    std::optional<SigmaKind> sigma_kind;      // presente si y solo si sigma lo está
+    ParamStatus status;
+    std::optional<std::string> measured_on;   // AAAA-MM-DD; ausente = fecha desconocida
+    std::string source;
+};
+struct Validity { std::string status; std::string note; };   // "provisional" | "final"
 
 struct ReferencePoint {                       // en píxeles de SENSOR completo
     std::optional<double> x_px, y_px;         // ausentes si status == Unknown
     std::optional<double> radius_px;          // solo field_stop
-    ParamStatus status; std::string source;
+    bool equals_sensor_center = false;        // alias derivado (receiver_axis, assumed)
+    ParamStatus status;
+    std::optional<std::string> measured_on;
+    std::string source;
 };
 
 struct CameraCalibration {                    // una entrada de "cameras"
@@ -430,6 +490,7 @@ struct CameraCalibration {                    // una entrada de "cameras"
     FlipMode acquisition_flip;                // el de fuente_fotogramas.md
     bool mirrored;
     Param arcsec_per_px, roll_deg;
+    Validity validity;                        // provisional hasta la calibración del ROA con el sistema óptico nuevo
     std::string default_reference;
     std::map<std::string, ReferencePoint> reference_points;
 };
@@ -448,6 +509,9 @@ struct BindOptions {
     int reduction_k = 1;                         // §6
     std::string reference;                       // vacío = default_reference
     std::optional<std::pair<double,double>> manual_reference;   // punto manual de la GUI, en px del fotograma, sin persistir
+    // posición del diafragma medida en la sesión (fitFieldStop), en px de SENSOR completo; manda sobre el valor de partida del JSON (§7)
+    struct FieldStop { double x_px, y_px; std::optional<double> radius_px; };
+    std::optional<FieldStop> session_field_stop;
     bool accept_mismatch = false;                // §12
     double max_elevation_for_daz_deg = 85;       // §8.3
 };
@@ -457,6 +521,9 @@ struct BoundCalibration {
     std::vector<std::string> reasons;            // por qué Missing / Mismatch / ReferenceUnusable
     std::vector<std::string> warnings;           // p. ej. punto de referencia fuera del fotograma
     std::string reference_name;                  // la salida lo repite (§4.3)
+    ParamStatus reference_status;                // p. ej. Assumed para receiver_axis (§4.3)
+    ReferenceOrigin reference_origin;            // Json (valor de partida), Session, Manual o Derived
+    bool provisional;                            // validity.status == "provisional"; la salida lo marca
     double ref_x_px, ref_y_px;                   // en píxeles del fotograma (tras recorte y reducción)
     // modelo de dpot con la escala ya multiplicada por k; solo se construye con estado Ready/MismatchAccepted
     std::optional<dpot::pointing::CameraModel> model;
@@ -476,7 +543,11 @@ struct Elevation { double rad; ElevationSource source; };
 SkyOffset to_sky(const BoundCalibration&, double x, double y,
                  const std::optional<Elevation>&, const BindOptions&) noexcept;
 
-struct CalibrationBound { double sigma_arcsec; bool complete; };   // complete = false si falta alguna sigma
+struct CalibrationBound {
+    double sigma_arcsec;      // solo informativa (§9)
+    bool complete;            // false si falta alguna sigma
+    bool statistical;         // true solo si todas las sigma usadas son Dispersion1Sigma
+};
 CalibrationBound calibration_bound(const CameraCalibration&, double offset_arcsec) noexcept;   // §9
 
 } // namespace calibration
@@ -490,7 +561,7 @@ CalibrationBound calibration_bound(const CameraCalibration&, double offset_arcse
 
 ## 12. Qué pasa si el `camera_id` no tiene calibración o no casa con la serie
 
-Es **la regla de seguridad** de este contrato: un desvío en arcsec equivocado es peor que no darlo, y el ROA lo integra en su bucle (§1 del contexto). El riesgo mayor es el factor ~25 entre las dos escalas (1,932″/px y 0,0758″/px, §2). La fuente ya **abre y avisa** (`fuente_fotogramas.md` §3); aquí se decide qué hace el **núcleo** con la calibración.
+Es **la regla de seguridad** de este contrato: un desvío en arcsec equivocado es peor que no darlo, y el ROA lo integra en su bucle (§1 del contexto). El riesgo mayor es el factor ~25 entre las dos escalas (1,9325″/px y 0,0758″/px, §2). La fuente ya **abre y avisa** (`fuente_fotogramas.md` §3); aquí se decide qué hace el **núcleo** con la calibración.
 
 | Situación | Qué hace | Estado |
 |---|---|---|
@@ -527,6 +598,8 @@ Es **la regla de seguridad** de este contrato: un desvío en arcsec equivocado e
 | JSON con `sensor` presente pero con una cámara inválida | Esa cámara no se carga; las demás sí. El resultado lleva los errores |
 | Dos cámaras con el mismo `camera_id` | Error de validación |
 | Fichero inexistente o ilegible | `LoadResult` con error; sin calibración (`Missing`) |
+| Hay medida de sesión del diafragma | Manda sobre el valor de partida del JSON; la salida indica `session` (§7) |
+| Referencia `receiver_axis` (`assumed`) | Se usa; la salida la marca como supuesta (§4.3) |
 
 ---
 
@@ -534,17 +607,19 @@ Es **la regla de seguridad** de este contrato: un desvío en arcsec equivocado e
 
 Los tests siguen la regla de: datos sintéticos de solución conocida y, si los hay, recortes reales en `tests/data/`. Se compila con ucrt64 y, si es posible, con clang64.
 
-1. **Oráculo de `dpot`:** el JSON de las dos cámaras reproduce `rasaCamera()` y `sfelReceiverCamera()` (escala, giro, `mirrored`, eje por defecto) y los cuatro vectores cardinales de §2.3 con tolerancia 1e-9.
+1. **Oráculo de `dpot`:** el JSON de las dos cámaras reproduce `rasaCamera()` y `sfelReceiverCamera()` (escala, giro, `mirrored`, eje por defecto) y los cuatro vectores cardinales de §2.3 con tolerancia 1e-9. **Excepción explicada:** la escala de la RASA del JSON es 1,9325″/px y la de `rasaCamera()` es 1,932 (diferencia de 0,0005″/px, +0,0259 %, D13). El test (a) compara la SFEL con 1e-9 y la RASA contra un oráculo con la escala corregida (`auto m = rasaCamera(); m.arcsecPerPixel = 1.9325;`) también con 1e-9, y (b) comprueba contra `rasaCamera()` sin corregir que la diferencia relativa de los vectores es 2,59e-4 con tolerancia 1e-6, de modo que cualquier otra discrepancia (giro, signo, eje) sigue detectándose.
 2. **Ejemplos de §2.3:** cada fila de la tabla coincide con `frameToMount` y con el cálculo a mano de las filas en negrita (tolerancia 1e-3″).
 3. **Verificación con Matar:** `to_sky` con el centroide (1689,6; 1607,6) y la referencia `sensor_center` da (−18,12″; −39,72″), frente a los (−18″; −40″) del ROA (tolerancia 0,5″). No usa imágenes: los datos son los de la documentación de `dpot`.
 4. **Ida y vuelta sintética:** se elige un desvío conocido (dAz·cos El, dEl), el test calcula el píxel con la inversa de la matriz de giro, y `to_sky` devuelve el desvío elegido con error < 1e-9″, con giro positivo, negativo y cero, y con `mirrored` verdadero y falso.
 5. **Recorte:** el mismo objeto con un recorte (`StartX`, `StartY`) y las coordenadas desplazadas da el mismo desvío que sin recorte (error < 1e-9″). Un punto que cae fuera del recorte genera aviso.
 6. **Reducción k = 1, 2, 3 y 4 (§6):** el desvío en arcsec es invariante (error < 1e-9″). Se comprueba además que el centro del sensor se conserva y que `p_k` coincide con `rawToGrey` de `dpot` para k = 2.
 7. **Volteo:** con `acquisition_flip` distinto del esperado, `Mismatch` y arcsec ausentes; con `accept_mismatch`, `MismatchAccepted` y arcsec presentes. Con recorte y volteo `horizontal` (RASA), arcsec retenidos.
-8. **Cénit y elevación:** con El = 45°, el `dAz` coincide con la tabla de §2.3; con El en el umbral (85°), presente; con El = 85,0001°, `NearZenith`; sin elevación, `ElevationUnavailable`; con `Manual`, se marca `manual`.
+8. **Cénit y elevación:** con El = 45°, el `dAz` coincide con la tabla de §2.3; con El en el umbral (85°), presente; con El = 85,0001°, `NearZenith`; **sin elevación, solo `dAzCosEl` y `dEl` y `dAz` con `ElevationUnavailable`**; con `Manual`, se marca `manual`; con elevación del encoder, `dAz` presente y marcado `encoder`; con el umbral cambiado en `BindOptions`, se respeta.
 9. **Calibración ausente o incoherente:** `camera_id` inexistente → `Missing` y solo píxeles; `ASI585MC` con una imagen de 6248 × 4176 → `Mismatch` (el factor ~25); un recorte que no cabe → `Mismatch`.
-10. **Validación al cargar:** una tabla de JSON con **un error cada uno** (falta `roll_deg`, escala ≤ 0, `schema_version` ajena, `camera_id` repetido, punto con nombre reservado, `receiver_axis` con coordenadas…) comprueba que se informa del error esperado y que la carga **no lanza**. Un JSON con varios errores informa de todos.
-11. **Cota de incertidumbre:** `calibration_bound` reproduce la tabla de §9.2 (diferencias finitas sobre `frameToMount`, tolerancia 1 %); con la σ de la escala de la RASA desconocida, `complete = false`.
+10. **Validación al cargar:** una tabla de JSON con **un error cada uno** (falta `roll_deg`, escala ≤ 0, `schema_version` ajena, `camera_id` repetido, punto con nombre reservado, `receiver_axis` con coordenadas y `equals` a la vez, `sigma` sin `sigma_kind`, fecha mal escrita…) comprueba que se informa del error esperado y que la carga **no lanza**. Un JSON con varios errores informa de todos. Un JSON con un valor `measured` o `confirmed` sin `measured_on`, o sin `validity`, carga con aviso; un `assumed` o `unknown` sin `measured_on` carga sin aviso. `receiver_axis` con `assumed` e `equals` carga y es usable; con `unknown` no lo es.
+11. **Cota de incertidumbre:** `calibration_bound` reproduce la tabla de §9.2 (RASA con σ = 0,0003 y SFEL; tolerancia 1 %): `complete = true`, `statistical = true` para la RASA y `false` para el SFEL (`budget`). En un JSON de prueba con `sigma: null`, `complete = false`.
+
+    **Referencia y sesión:** `bind` con `receiver_axis` devuelve `reference_status = Assumed`; con `session_field_stop`, `reference_origin = Session` y las coordenadas de la sesión; sin él, `Json` (valor de partida). Un JSON con `validity: provisional` da `provisional = true`.
 12. **Robustez:** centroide `NaN` o infinito → todo ausente, sin lanzar; elevación fuera de rango → `ElevationUnavailable`.
 
 13. **Aproximación plana (§8.4):** el test calcula, con la fórmula esférica exacta, el acimut y la elevación de un punto a un desvío (ξ, η) del plano tangente al centro del campo (ejes este y norte locales; `El = asin(v_arriba/|v|)`, `Az = atan2(v_este, v_norte)`), y compara `(Az·cos El_ref, El − El_ref)` con `(ξ, η)`. Comprueba: (a) con un desvío solo en acimut y ρ ≤ 10′, el error en dEl coincide con `ρ²·tan(El)/2` con un 1 % de tolerancia; (b) el máximo sobre 72 direcciones no supera `ρ²·tan(El)/√3` más un 2 % (con ρ = 10′ y El = 85° el tercer orden aporta un 1 %); (c) se hace para El = 30°, 60°, 80° y 85° y ρ = 30″, 2′ y 10′. Referencia de valores: la tabla de §8.4.
@@ -555,27 +630,31 @@ Los tests 1–4, 8–10 y 13 no necesitan ni imágenes ni SuperNOVAS.
 
 ## 15. Decisiones tomadas y alternativas descartadas
 
-Pensado para la memoria de I+D. (2026-11-25).
+Pensado para la memoria de I+D. Las 12 primeras decisiones las tomé (2026-11-25); D13–D16 y el cierre de D2 recogen las respuestas del ROA del 30/11/2026.
 
 | # | Decisión | Alternativas descartadas y motivo | Etiqueta |
 |---|---|---|---|
 | D1 | Reutilizar `frameToMount` con `(dx, dy)` = centroide − referencia elegida. `rasaCamera()` y `sfelReceiverCamera()` solo como oráculo de tests. Nunca construir un `CameraModel` por defecto: sin calibración cargada, «sin calibración». | *Reimplementar la rotación*: duplica código del ROA y obliga a probar otra vez el signo. *`starOffset` por cada punto*: solo conoce un eje, obligaría a reconstruir el `CameraModel` por punto. *`CameraModel{}` por defecto*: vale 1″/px con el eje en (0,0); daría números falsos pero verosímiles. | [Decidido] |
-| D2 | Convención de giro y ejes como en §2.2, verificada con Matar (−18,12″ y −39,72″ frente a −18″ y −40″). Desvío = **objeto − referencia** (pendiente de confirmar con el ROA qué espera su bucle). | *Referencia − objeto (la corrección a aplicar)*: depende de cómo use el ROA el desvío en su bucle; se decide cuando respondan (pregunta 1). | [Decidido] (convención y verificación); el signo, pendiente |
-| D3 | Referencia por defecto: centro del **sensor** llevado al fotograma, `((W−1)/2, (H−1)/2)` con la convención de `dpot`, **calculado** del tamaño del sensor y **no guardado**. Diccionario `reference_points` + `default_reference`. `receiver_axis` con `unknown` y no usable. `field_stop` medido con su fuente. El punto manual de la GUI no se persiste. | *Centro del fotograma por defecto*: con un recorte deja de ser el eje de la RASA. *Guardar el centro en el JSON*: podría contradecir al tamaño del sensor. *Un único `axisX/axisY` (el de `CameraModel`)*: no admite varios puntos con nombre. *Inventar un valor para el eje del receptor*: el píxel del C-SPAD se desconoce (§2 del contexto). *Persistir el punto manual*: son datos de la sesión, no de la cámara. | [Decidido] |
+| D2 | Convención de giro y ejes como en §2.2, verificada con Matar (−18,12″ y −39,72″ frente a −18″ y −40″). Desvío = **objeto − referencia**, **confirmado por el ROA el 30/11/2026** (como en `dpot`). | *Referencia − objeto (la corrección a aplicar)*: no es lo que espera el ROA; descartada con su respuesta. | [Decidido] (convención, verificación y signo) |
+| D3 | Referencia por defecto: centro del **sensor** llevado al fotograma, `((W−1)/2, (H−1)/2)` con la convención de `dpot`, **calculado** del tamaño del sensor y **no guardado**. Diccionario `reference_points` + `default_reference`. `receiver_axis` con `assumed` (centro del sensor, D15). `field_stop` medido, con valor de partida y fuente. El punto manual de la GUI no se persiste. | *Centro del fotograma por defecto*: con un recorte deja de ser el eje de la RASA. *Guardar el centro en el JSON*: podría contradecir al tamaño del sensor. *Un único `axisX/axisY` (el de `CameraModel`)*: no admite varios puntos con nombre. *Inventar una medida para el eje del receptor*: el píxel del C-SPAD se desconoce (§2 del contexto); se **supone** el centro y se marca `assumed`. *Persistir el punto manual*: son datos de la sesión, no de la cámara. | [Decidido] |
 | D4 | Puntos en píxeles de sensor completo. `p_fotograma = p_sensor − (StartX, StartY)`, con aviso si cae fuera. Con recorte y volteo distinto de `none`, **no se publican arcsec**. | *Guardar los puntos en píxeles del fotograma*: dependería del recorte de cada serie. *Publicar con recorte y volteo*: no se sabe si `StartX/StartY` están antes o después del volteo; sin material de prueba. *Error si el punto cae fuera*: una referencia fuera de un recorte pequeño es legítima. | [Decidido] |
 | D5 | Reducción de resolución por factor k: `p_k = (p + 0,5)/k − 0,5` y escala × k. La calibración no cambia con la resolución. | *Calibración por cada factor*: multiplica el JSON sin motivo. *Aproximar `p/k`*: desplaza medio píxel de k, de 0,25 px con k = 2. | [Decidido] |
 | D6 | `acquisition_flip` y `mirrored` como campos distintos (§5.3). Si el volteo de un fotograma no es el esperado, arcsec retenidos. | *Un solo campo*: confunde el volteo de la cámara con la geometría óptica. *Compensar el volteo automáticamente*: un error de signo silencioso es peor que no publicar; queda para más adelante. | [Decidido] |
 | D7 | Máscara del diafragma: opción B, **solo el círculo** en `field_stop`; `fitFieldStop` como herramienta offline. | *Máscara como imagen en el JSON*: no es un parámetro. *Calcularla en cada sesión*: `fieldMask` pide la media de muchos fotogramas, no sirve en el bucle de ~100 ms. | [Decidido] |
-| D8 | Elevación: estrellas, calculada con `toHorizon` (se sustituirá por SuperNOVAS en la issue 17); satélite y haz, del encoder cuando exista; manual en experimentos, marcada. Sin El, `dAz` ausente con motivo. Cerca del cénit, umbral configurable (85° por defecto, SUPUESTO). | *SuperNOVAS ya*: no hace falta para cos(El), el error de `toHorizon` solo pesa cerca del cénit. *Rellenar `dAz` con un cero o con un valor supuesto*: se inventaría el dato. *Umbral fijo*: el límite real de la montura se desconoce (pregunta 3). | [Decidido] (el 85° es SUPUESTO) |
-| D9 | Incertidumbres en el JSON y una función que calcula la cota; **no se publican por fotograma**. | *Publicar `sigma_calibracion` por fotograma*: barato, pero no es campo mínimo del §5, y dar una σ de ~0,05″ ignoraría la incertidumbre de ~3″ del punto de referencia. *Monte Carlo*: sobra para un modelo lineal. | [Decidido] |
+| D8 | Elevación: estrellas, calculada con `toHorizon` (se sustituirá por SuperNOVAS en la issue 17); satélite y haz, del encoder cuando exista; manual en experimentos, marcada. Sin El, `dAz` ausente con motivo. Cerca del cénit, umbral configurable (85° por defecto). En operación, la elevación llega con cada fotograma; sin ella solo corrección en cielo (D14). | *SuperNOVAS ya*: no hace falta para cos(El), el error de `toHorizon` solo pesa cerca del cénit. *Rellenar `dAz` con un cero o con un valor supuesto*: se inventaría el dato. *Umbral fijo*: el ROA no fija un límite; se deja configurable. | [Decidido] |
+| D9 | Incertidumbres en el JSON y una función que calcula la cota; **no se publican por fotograma**. La cota es solo informativa (D13). | *Publicar `sigma_calibracion` por fotograma*: barato, pero no es campo mínimo del §5, y dar una σ de ~0,05″ ignoraría la incertidumbre de ~3″ del punto de referencia. *Monte Carlo*: sobra para un modelo lineal. | [Decidido] |
 | D10 | Un solo JSON con diccionario por `camera_id`; `{value, sigma, status, source}` en los parámetros con incertidumbre o estado, incluido el patrón Bayer (`pending`). Validación sin excepciones, con todos los errores. | *Un fichero por cámara*: más ficheros para algo que se carga junto (§8.3 habla de «un fichero JSON»). *Valores por defecto en los parámetros físicos*: una errata como `roll_dg` pasaría en silencio con giro 0. *Fallar al primer error*: obliga a corregir de uno en uno. | [Decidido] |
 | D11 | `camera_id` sin calibración o que no casa: **modo solo píxeles con estado visible**; nunca otra calibración. `accept_mismatch` explícito. | *Fallar al abrir*: bloquearía experimentos con una cámara nueva. *Usar la calibración de otra cámara*: error ×25 en arcsec. *Publicar con aviso*: el aviso se pierde y el ROA integra el valor en su bucle. | [Decidido] |
 | D12 | **No modificar `dpot`.** `calibration` lo envuelve. | *Añadir campos a `CameraModel` (`sigma`, `camera_id`, `flip`)*: rompe la copia idéntica al original y la PR #8 ya decidió no modificarlo. | [Decidido] |
+| D13 | **Incertidumbres [Decidido, ROA 30/11/2026].** Escala de la RASA **1,9325 ± 0,0003″/px** (1σ entre campos, ±0,02 %). Cada σ lleva su tipo en `sigma_kind`: `budget` (receptor: escala y giro, presupuestos dominados por un sesgo supuesto en el centroide de estrellas saturadas) y `dispersion_1sigma` (RASA: giro, dispersión de cuatro medidas; escala, 1σ entre campos). La cota es solo informativa: el objetivo del ROA es el nivel del arcosegundo. El test-oráculo con `rasaCamera()` (1,932) admite la diferencia con tolerancia explicada (§14, test 1). | *Tratar todas las σ como 1σ*: es falso para el receptor. *Publicar la σ por fotograma*: ver D9. *Seguir con 1,932 (la de `dpot`)*: el ROA da 1,9325. | [Decidido] |
+| D14 | **Elevación [Decidido, ROA 30/11/2026].** En operación llega con cada fotograma; sin ella solo corrección en cielo (`dAzCosEl`, `dEl`); con ella, también `dAz` (encoder). El umbral cerca del cénit sigue configurable, sin más. | *Calcular siempre la elevación nosotros*: en operación llega con el fotograma. | [Decidido] |
+| D15 | **Diafragma y eje del receptor [Decidido, ROA 30/11/2026].** El diafragma se mueve un poco: su posición es dato de sesión (`fitFieldStop`) y el JSON guarda solo el valor de partida con fecha y fuente. `receiver_axis` pasa a `assumed` = centro del sensor, usable como referencia y marcado como supuesto en la salida (alias `equals: "sensor_center"` en el JSON, [Decidido]). | *`receiver_axis` `unknown` y no usable* (versión anterior): el ROA pide suponerlo centrado. *Guardar la posición de cada sesión en el JSON*: es un dato de sesión, no de la cámara. | [Decidido] |
+| D16 | **Validez [Decidido, ROA 30/11/2026].** Los valores son **provisionales** hasta que el ROA calibre con el sistema óptico nuevo (no se sabe cuánto variará a lo largo del año). Cada valor lleva fecha de medida (`measured_on`) y fuente (`source`), cada cámara su `validity`, y §10.3 explica el formato para que el ROA rellene el JSON. | *Dar los valores por definitivos*: contradice al ROA. *Sin fecha*: no se sabría qué valor es de cuándo. | [Decidido] |
 | — | `frame_center` como nombre reservado, derivado y seleccionable (§4.2). Es la referencia por defecto en modo `Missing`, y la salida indica siempre la referencia usada (§4.3). | *Solo `sensor_center`*: sin calibración no se conoce el sensor. | [Decidido] (2026-11-24) |
 | — | Bin ≠ 1 y color/monocromo incoherente cuentan como `Mismatch`. | *Dejarlos pasar con aviso*: el mismo riesgo de calibración equivocada. | [Decidido] (2026-11-24) |
 | — | `field_stop` como valor medido, con su fuente y su dispersión (~3″ entre sesiones), no como constante. | *Constante en el código*: la dispersión del §2 la contradice. | [Decidido] (2026-11-24) |
 | — | Vocabulario de `status` (`confirmed`, `measured`, `assumed`, `pending`, `unknown`) y `sigma: null` como «desconocida». | *Un booleano `confirmado`*: no distingue lo medido con dispersión de lo supuesto. | [Decidido] |
-| — | Comprobaciones de validación concretas de §10.2 (lista de errores y avisos), incluidos los nombres reservados y el aviso con `\|roll\| > 10°`. | — | [Decidido] (la validación sin excepciones y con todos los errores es [Decidido]) |
+| — | Comprobaciones de validación concretas de §10.2 (lista de errores y avisos), incluidos los nombres reservados, el aviso con `\|roll\| > 10°` y las de `sigma_kind`, `measured_on`, `source`, `validity` y `equals`. | — | [Decidido] (la validación sin excepciones y con todos los errores es [Decidido]) |
 | — | Aproximación plana de §8.4 (error `ρ²·tan(El)/2`, hasta `ρ²·tan(El)/√3` según la dirección; comprobada contra la fórmula esférica exacta, test 13) y marcar «lejos del centro». | *No acotarla*: en la RASA, a 1° del centro con El = 60° serían ~54″ (hasta 63″). *Fórmula esférica exacta en cada fotograma*: innecesaria cerca del centro, donde trabaja el bucle. | [Decidido] (marcar «lejos del centro» y su umbral); la cota está comprobada |
 | — | Interfaz de §11 (tipos, `bind`, `to_sky`, `calibration_bound`). | — | [Decidido] |
 
@@ -585,13 +664,7 @@ Pensado para la memoria de I+D. (2026-11-25).
 
 ### Para el ROA (Discord)
 
-1. **Signo del desvío en su bucle.** `dpot` define «estrella − eje». ¿Quieren objeto − referencia, o la corrección que debe aplicar la montura?
-2. **Incertidumbres.** ¿Los ±0,0003″/px (SFEL), ±0,2° (SFEL) y ±0,09° (RASA) son 1σ? ¿Cuál es la incertidumbre de la escala de la RASA (1,932″/px)?
-3. **Elevación y cénit.** ¿De dónde sale la elevación en operación (encoder con cada fotograma, o calculada por nosotros)? ¿Cuál es el límite de elevación de la montura y a partir de qué elevación quieren que se suprima dAz (nuestro umbral por defecto, 85°, es un SUPUESTO)?
-4. **Diafragma y C-SPAD.** ¿El diafragma está fijo respecto a la cámara? Su desplazamiento varía unos 3″ entre sesiones: ¿es el método de medida o es que se mueve? ¿Cuándo se medirá el píxel del C-SPAD?
-5. **Validez de la calibración.** ¿Con qué frecuencia cambia (¿se desmontan las cámaras entre campañas?) y quién actualizaría el JSON?
-
-(Son las preguntas 3, 4, 2, 5 y 8 del análisis, en ese orden. La pregunta sobre el signo del giro con los números de Polaris y Matar queda **respondida** por la verificación de §2.1. Las preguntas sobre el recorte con volteo y sobre Bin 1 y el patrón Bayer se aplazan, ver abajo.)
+**Ninguna abierta.** Las cinco preguntas de la versión anterior las respondió Ángel el 30/11/2026 (`docs/contexto_proyecto.md` §11) y sus respuestas son decisiones de este documento: signo del desvío (D2), incertidumbres y escala de la RASA (D13), elevación y cénit (D14), diafragma y eje del receptor (D15), validez de la calibración (D16). Siguen aplazadas las dos preguntas de las internas (recorte con volteo; Bin 1 y patrón Bayer), que se llevarán al ROA cuando haga falta.
 
 ### Internas (las resolvemos nosotros)
 
@@ -600,7 +673,9 @@ Pensado para la memoria de I+D. (2026-11-25).
   - Si la calibración se hizo con Bin 1 (Ángel lo iba a revisar; las imágenes muestran picos de 1020 = 4 × 255) y la confirmación del patrón RGGB (§3).
 - **Pendiente:**
   - Prueba de los subplanos 2×2 sobre un PNG real de la ASI585MC para pasar el patrón de `pending` a `confirmed`.
-  - Medir el radio del diafragma con `dpot_spot` y fijar `radius_px` (§7), y repetir la medida en otras sesiones para acotar la dispersión de ~3″.
+  - **Confirmar con el ROA la fecha 2026-10-28** de la calibración de escala y giro (§10.1).
+  - Medir el radio del diafragma con `dpot_spot` y fijar `radius_px` (§7). La posición ya no se acota entre sesiones: es dato de sesión (D15).
+  - Cuando el ROA calibre con el sistema óptico nuevo: rellenar el JSON con su fecha y fuente (§10.3) y pasar `validity` a `final` (D16). Cuando mida el píxel del C-SPAD: sustituir `receiver_axis` (`assumed`) por coordenadas `measured`.
   - Implementar el test 13 de §14 (aproximación plana contra la fórmula esférica exacta). Contrastarla además con SuperNOVAS en la issue 17 es opcional.
   - Compensación automática del volteo (§5.3): solo si hace falta.
   - Qué formato exacto lleva en la salida el nombre y las coordenadas de la referencia usada (§4.3): es de la issue «Contrato de salida».
