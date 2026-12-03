@@ -5,13 +5,13 @@ código en `libs/`, `apps/` o `prototypes/`, y todo se revisa mediante pull requ
 
 **Milestones:** issues 1–9 → *Fase 1 – Contratos* (diseño). Issues 10–17 → *Fase 2 – Pipeline con
 datos de calibración* (implementación y prototipos que ya se pueden empezar).
-**Referencias:** apartados (§) de `docs/contexto_proyecto.md` (versión del 18/11/2026).
+**Referencias:** apartados (§) de `docs/contexto_proyecto.md` (versión del 03/12/2026).
 **Reparto:** por carga de trabajo, no por equipos de ámbito (ver la tabla del final). Cada persona
 redacta o programa al menos una issue y revisa varias. Los responsables son orientativos y se
 pueden cambiar de común acuerdo.
 **Orden recomendado:** Fase 1: 1 → 3 → 2 → 4 → 5 → 6; la 7, la 8 y la 9 en paralelo.
-Fase 2: la 13 y la 16 pueden empezar ya; la 10, la 11 y la 12 cuando se apruebe la 1; la 14 y la 15
-cuando exista la 13; la 17 cuando el ROA responda sobre SuperNOVAS.
+Fase 2: la 13 y la 16 pueden empezar ya; la 10 cuando se apruebe la 1; la 11 cuando exista la 10; la 12 en paralelo, cuando se apruebe la 1; la 14 y la 15
+cuando exista la 13; la 17 cuando se apruebe la 8 (solo para el cálculo de Az/El; la instalación ya está hecha).
 **Revisión:** basta con una aprobación para fusionar (regla de `main`). Cuando una issue tiene
 varios revisores, se espera la opinión de todos antes de fusionar; los marcados como
 opcionales no bloquean. Quien hace una PR no la aprueba.
@@ -24,14 +24,14 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 - **Responsable:** Juan · **Revisores:** Javi, Ramón
 - **Estado:** actualizado con el paquete `dpot` (Frame de `dpot`, `.txt` y ajustes por fotograma, hora desde `frame_times.csv`); en revisión (`docs/diseno/fuente_fotogramas.md`).
 - **Objetivo:** Documentar el contrato de `frame_source` que permita sustituir los ficheros (PNG, vídeo) por DegorasASI sin tocar el core.
-- **Requisito que cubre:** §3 (formato de las capturas, hora estimada, metadatos del `.txt`), §5 (Entrada; la arquitectura debe permitir DegorasASI) y §8.1.
+- **Requisito que cubre:** §3 (formato de las capturas, hora estimada, metadatos del `.txt`), §5 (Entrada; la arquitectura debe permitir DegorasASI) y §8.2.
 - **Depende de:** —
 - **Criterios de terminado:**
   - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
   - [ ] Recoge qué entrega la fuente por fotograma (imagen en bruto, profundidad de bits y nivel de saturación, fase Bayer, marca de tiempo con su calidad, metadatos de serie) y cómo se señalan el fin, los fotogramas ilegibles y los fallos sin excepciones.
   - [ ] Indica las implementaciones previstas (secuencia PNG, vídeo, futuro DegorasASI) y justifica la ausencia de dependencia de Qt.
   - [ ] Define el ritmo de reproducción (Fast / Realtime) y la política de descarte.
-  - [ ] Alineado con la librería `dpot` (§11): qué tipo de imagen se usa (`dpot::common::Frame` o `cv::Mat`) y cómo se convierte sin copias innecesarias.
+  - [ ] Alineado con la librería `dpot` (§4): qué tipo de imagen se usa (`dpot::common::Frame` o `cv::Mat`) y cómo se convierte sin copias innecesarias.
   - [ ] Las dudas sobre el formato de vídeo, FFmpeg, el patrón Bayer y DegorasASI están listadas como preguntas al ROA.
 
 ## 2. Contrato de salida (resultado y JSON)
@@ -39,7 +39,7 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 - **Labels:** `diseño`, `docs`, `pregunta-ROA`
 - **Responsable:** Dani · **Revisores:** Jose (cumplimiento del §5 y del DERS), Juan
 - **Objetivo:** Documentar la estructura de resultado que produce el core y su serialización a JSON (nlohmann-json).
-- **Requisito que cubre:** §5 (Salida) y §8.5.
+- **Requisito que cubre:** §5 (Salida) y §8.7.
 - **Depende de:** 1 (índice, hora y calidad del fotograma; descartados) y 3 (conversión px → arcsec).
 - **Criterios de terminado:**
   - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
@@ -54,7 +54,8 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 - **Responsable:** Juan · **Revisores:** Manulo, Adriana
 - **Objetivo:** Documentar los parámetros de calibración de cada cámara, la conversión de píxeles a arcsec Az/El y el formato del fichero JSON que los carga, partiendo del `pointing::CameraModel` de `dpot` (escala, giro, paridad y eje ya implementados) y completando lo que le falta.
 - **Requisito que cubre:** §2 (tabla de telescopios y cámaras y sus consecuencias) y §8.3.
-- **Depende de:** 1 (`camera_id`, recorte StartX/StartY, volteo de adquisición) y 8 (uso de `dpot`).
+- **Depende de:** 1 (`camera_id`, recorte StartX/StartY, volteo de adquisición).
+- **Relacionadas:** 8 (el `CameraModel` de `dpot` cubre parte de la calibración).
 - **Criterios de terminado:**
   - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
   - [ ] Cada parámetro está ligado a la fila de la tabla de §2 de la que procede, con su incertidumbre.
@@ -84,7 +85,7 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 - **Labels:** `diseño`, `docs`, `pregunta-ROA`
 - **Responsable:** Guille · **Revisores:** Adrián, Jose
 - **Objetivo:** Documentar la entrada `mount_signal` («montura aplicando offsets / en tránsito») y el comportamiento del core mientras está activa.
-- **Requisito que cubre:** §5 (señal de montura) y §8 (`mount_signal`).
+- **Requisito que cubre:** §5 (señal de montura) y §8.6 (`mount_signal`).
 - **Depende de:** 4.
 - **Criterios de terminado:**
   - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
@@ -110,34 +111,33 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 - **Labels:** `diseño`, `experimento`, `docs`
 - **Responsable:** Mireya y Adriana · **Revisores:** Ramón, Manulo
 - **Objetivo:** Definir la plantilla común del registro de experimentos y el formato CSV/JSON que vuelca la CLI, para comparar técnicas y alimentar la memoria de I+D.
-- **Requisito que cubre:** §8.7 (cli + tests) y §10 (registro de experimentos desde el primer día).
+- **Requisito que cubre:** §8.9 (cli + tests) y §11 (registro de experimentos desde el primer día).
 - **Depende de:** 2 (campos del resultado).
 - **Criterios de terminado:**
   - [ ] Plantilla en `docs/experimentos/` con: técnica, parámetros, datos usados, métrica, resultado, coste por fotograma y decisión (también para lo descartado).
   - [ ] Formato de volcado de la CLI definido (columnas del CSV o esquema JSON).
-  - [ ] Revisado por el equipo y por los testers.
+  - [ ] Revisado y aprobado por el equipo.
 
 ## 8. Modo estrellas: adopción de la librería `dpot` y Az/El con SuperNOVAS
 
 - **Labels:** `diseño`, `mapeo-estrellas`, `docs`
 - **Responsable:** Guille · **Revisores:** Adrián, Juan
 - **Objetivo:** Decidir y documentar cómo se usa la librería del ROA (`DegorasOpticalTracking`, `dpot`) en el modo estrellas, y diseñar el cálculo de Az/El observados con SuperNOVAS en lugar de `pointing/horizon.h`.
-- **Requisito que cubre:** §4 (método de referencia del ROA), §5 (plate solving, modo estrellas) y §11 (paquete del ROA y astrometría precisa).
-- **Depende de:** integración de `dpot` en `libs/dpot/` (PR de integración). Relacionada con la 3 (el `CameraModel` de `dpot` cubre parte de la calibración).
+- **Requisito que cubre:** §4 (librería dpot y método de referencia del ROA), §5 (plate solving, modo estrellas) y §9 (astrometría precisa).
+- **Depende de:** —
+- **Relacionadas:** 3 (el `CameraModel` de `dpot` cubre parte de la calibración), 16 (verificación de `dpot`) y 17 (instalación de SuperNOVAS y cálculo de Az/El).
 - **Criterios de terminado:**
   - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
   - [ ] Lista qué partes de `dpot` se usan tal cual (detección, medida, plate solving, modelo de cámara) y qué falta para el modo estrellas.
-  - [ ] Base D80 descargada según `databases/LEEME.txt` (fuera del repo) y `IT_SolveRasa` ejecutado; tiempo de solve medido y anotado en el registro de experimentos.
-  - [ ] Cálculo de Az/El con SuperNOVAS 1.7.2 diseñado: unidades de cada función comprobadas en `novas.h`, EOP del §11 interpolados por imagen, TAI−UTC y posición de `pointing::sfelSite()`.
+  - [ ] Cálculo de Az/El con SuperNOVAS 1.8.0 diseñado: unidades de cada función comprobadas en `novas.h`, EOP del §9 interpolados por imagen, TAI−UTC y posición de `pointing::sfelSite()`.
   - [ ] Refracción con presión (en la estación, no QNH), temperatura y humedad de la noche del 28/10, citando la fuente; si no se encuentran, atmósfera estándar.
-  - [ ] SuperNOVAS instalado en ucrt64 y clang64, con el comando documentado en el README.
 
 ## 9. Diseño de la interfaz: bocetos de los tres modos y overlay
 
 - **Labels:** `diseño`, `gui`, `docs`
 - **Responsable:** Dani · **Revisores:** Mireya, Juan
 - **Objetivo:** Diseñar la interfaz Qt de la aplicación: los tres modos (estrellas, satélite y haz láser), las etiquetas de resultado y estado, y el overlay sobre la imagen.
-- **Requisito que cubre:** §4 (overlay de referencia del ROA), §5 (aplicación Qt simple, tres modos, salida como etiquetas y overlay) y §8.6 (gui).
+- **Requisito que cubre:** §4 (overlay de referencia del ROA), §5 (aplicación Qt simple, tres modos, salida como etiquetas y overlay) y §8.8 (gui).
 - **Depende de:** 2 (campos de la salida que muestra) y 4 (estados que se indican al operador).
 - **Criterios de terminado:**
   - [ ] Bocetos en `docs/diseno/` revisados y aprobados por el equipo.
@@ -159,7 +159,7 @@ entrada en `docs/experimentos/` (también lo descartado).
 - **Labels:** `imagen-apuntado`
 - **Responsable:** Javi · **Revisores:** Adriana, Manulo
 - **Objetivo:** Implementar el lector del `.txt` por fotograma descrito en `fuente_fotogramas.md` (§3.1): cabecera con el modelo, `Clave = Valor` con unidades, claves obligatorias y opcionales, avisos.
-- **Requisito que cubre:** §3 y §11 del contexto; contrato de la issue 1.
+- **Requisito que cubre:** §3 y §4 del contexto; contrato de la issue 1.
 - **Depende de:** 1 (aprobada).
 - **Criterios de terminado:**
   - [ ] Código en `libs/frame_source` sin Qt y sin excepciones hacia fuera.
@@ -172,7 +172,7 @@ entrada en `docs/experimentos/` (también lo descartado).
 - **Labels:** `imagen-apuntado`
 - **Responsable:** Manulo · **Revisores:** Mireya, Javi
 - **Objetivo:** Implementar la fuente de secuencias PNG sobre `dpot` (`io::loadFrame`) y la fuente en memoria para tests, según el contrato de la issue 1.
-- **Requisito que cubre:** §3, §5 (Entrada) y §8.1.
+- **Requisito que cubre:** §3, §5 (Entrada) y §8.2.
 - **Depende de:** 1 (aprobada) y 10 (lector del `.txt`).
 - **Criterios de terminado:**
   - [ ] Orden por `NNNN`, índice relativo al primero, huecos como `Corrupt`, duplicados avisados.
@@ -187,7 +187,8 @@ entrada en `docs/experimentos/` (también lo descartado).
 - **Responsable:** Adrián · **Revisores:** Adriana, Ramón
 - **Objetivo:** Implementar el decorador de ritmo del contrato: Fast sin descarte; Realtime entrega el fotograma del instante actual, salta con `skip_to` y cuenta `dropped` y `dropped_decoded`.
 - **Requisito que cubre:** §5 (~100 ms por fotograma, simulador en vivo).
-- **Depende de:** 1 (aprobada). Se prueba con `MemoryFrameSource` (11).
+- **Depende de:** 1 (aprobada).
+- **Relacionadas:** 11 (`MemoryFrameSource`). Mientras no exista, las pruebas usan un doble de prueba propio, que se sustituye por `MemoryFrameSource` cuando esté.
 - **Criterios de terminado:**
   - [ ] Reloj inyectable; Realtime sin periodo falla en `open()`; `request_stop()` despierta las esperas.
   - [ ] Tests con reloj simulado, incluido el de «los saltados no se decodifican».
@@ -197,7 +198,7 @@ entrada en `docs/experimentos/` (también lo descartado).
 - **Labels:** `experimento`
 - **Responsable:** Ramón · **Revisores:** Adriana, Adrián
 - **Objetivo:** Script (Python, marcado PRUEBA) que genera series PNG con su `.txt` y un fichero de verdad (posición real de cada objeto): fondo con ruido, estrellas puntuales o en trazo, satélite tenue, traza del haz y saturación, para las dos cámaras (escala, FWHM, Bayer RGGB o mono).
-- **Requisito que cubre:** §2 (muestreo: ~1,4 px FWHM en la RASA, ~36 px en la 585MC) y §10 (registro de experimentos).
+- **Requisito que cubre:** §2 (muestreo: ~1,4 px FWHM en la RASA, ~36 px en la 585MC) y §11 (registro de experimentos).
 - **Depende de:** —
 - **Criterios de terminado:**
   - [ ] Parámetros configurables y semilla fija (reproducible).
@@ -234,21 +235,21 @@ entrada en `docs/experimentos/` (también lo descartado).
 - **Labels:** `mapeo-estrellas`
 - **Responsable:** Adrián · **Revisores:** Manulo, Guille
 - **Objetivo:** `CMakePresets.json` en la raíz (ucrt64 y clang64, Debug y Release, como los de `dpot`) para evitar el problema del PATH, y verificar `dpot` con datos: base D80 descargada fuera del repo, `IT_SolveRasa` e `IT_SpotSfel` ejecutados.
-- **Requisito que cubre:** §7 (entorno) y §11 (paquete del ROA).
+- **Requisito que cubre:** §7 (entorno) y §4 (la librería `dpot`).
 - **Depende de:** —
 - **Criterios de terminado:**
   - [ ] Presets funcionando en los dos toolchains; README con la forma de compilar.
-  - [ ] Tests de integración ejecutados; tiempo de plate solving medido (¿12–17 ms?) y anotado en el registro de experimentos.
+  - [ ] Base D80 descargada según `docs/dpot_databases_LEEME.txt`, fuera del repositorio, en `databases/` de la raíz (que el `.gitignore` ya excluye); tests de integración (`IT_SolveRasa`, `IT_SpotSfel`) ejecutados; tiempo de plate solving medido (¿12–17 ms?) y anotado en el registro de experimentos.
 
 ## 17. SuperNOVAS: instalación y cálculo de Az/El observados
 
 - **Labels:** `mapeo-estrellas`
 - **Responsable:** Manulo · **Revisores:** Adrián, Guille
-- **Objetivo:** Dejar SuperNOVAS instalable en los dos toolchains (solución del ROA o overlay port en el repo con `SUPERNOVAS_USE_PTHREAD`) e implementar el cálculo de Az/El observados según el diseño de la issue 8.
-- **Requisito que cubre:** §11 (SuperNOVAS, EOP, refracción).
-- **Depende de:** respuesta del ROA sobre el fallo de `threads.h` y diseño de la issue 8.
+- **Objetivo:** Dejar SuperNOVAS instalable en los dos toolchains (SuperNOVAS 1.8.0 con el overlay de Ángel y su parche `mingw-srwlock.patch`, instalado con `vcpkg install "supernovas[cpp]" --overlay-ports=vcpkg-overlays`) e implementar el cálculo de Az/El observados según el diseño de la issue 8.
+- **Requisito que cubre:** §9 (SuperNOVAS, EOP, refracción).
+- **Depende de:** 8 (solo para el cálculo de Az/El; la instalación ya está hecha).
 - **Criterios de terminado:**
-  - [ ] Instalación documentada en el README y probada en ucrt64 y clang64.
+  - [x] Instalación documentada en el README y probada en ucrt64 y clang64.
   - [ ] Az/El de estrellas FK5 de las series del 28/10 comparados con la aproximación de `pointing/horizon.h` y anotados en el registro de experimentos.
 
 ---
