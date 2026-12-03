@@ -1,2 +1,2 @@
 # cli
-Procesa un vídeo o secuencia FITS sin GUI y vuelca los resultados a CSV para comparar algoritmos.
+Procesa series de imágenes (PNG, o vídeo convertido) sin GUI y vuelca los resultados a CSV y JSON para comparar algoritmos.
