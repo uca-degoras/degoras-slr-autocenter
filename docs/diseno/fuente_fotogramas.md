@@ -1,15 +1,16 @@
 # Contrato de la interfaz de fuente de fotogramas (`frame_source`)
 
-**Estado:** borrador para revisión, actualizado con la librería `dpot` (2026-11-23) · **Autor del diseño:** Juan (equipo de imagen y apuntado) · **Revisores:** Javi y Ramón
+**Estado:** borrador para revisión, actualizado con la librería `dpot` (2026-11-23); última revisión: 2026-12-03 · **Autor del diseño:** Juan (equipo de imagen y apuntado) · **Revisores:** Javi y Ramón
 **Issue:** «Contrato de la interfaz de fuente de fotogramas» (`docs/plan-issues.md` §1), milestone *Fase 1 – Contratos*.
-**Requisitos que cubre:** `docs/contexto_proyecto.md` §5 (Entrada: la arquitectura debe permitir DegorasASI) y §8.1.
-**Revisión con `dpot` (2026-11-23):** la librería del ROA ya está en `libs/dpot/` (PR #6) y `docs/contexto_proyecto.md` §11 recoge sus hallazgos. Esta revisión adopta su `Frame`, `io::loadFrame` e `io::captureTime`, y corrige tres supuestos del borrador anterior: el `.txt` es **por fotograma** (no por serie), hay **hora por fotograma** (`frame_times.csv`) y el nombre del fichero **trunca** las décimas de minuto. 
+**Requisitos que cubre:** `docs/contexto_proyecto.md` §5 (Entrada: la arquitectura debe permitir DegorasASI) y §8.2.
+**Revisión con `dpot` (2026-11-23):** la librería del ROA ya está en `libs/dpot/` (PR #6) y `docs/contexto_proyecto.md` §4 recoge sus hallazgos. Esta revisión adopta su `Frame`, `io::loadFrame` e `io::captureTime`, y corrige tres supuestos del borrador anterior: el `.txt` es **por fotograma** (no por serie), hay **hora por fotograma** (`frame_times.csv`) y el nombre del fichero **trunca** las décimas de minuto. 
 
 ## Cómo leer este documento
 
 Cada decisión lleva una etiqueta:
 
 - **[Decidido]**: lo ha decidido Juan de forma explícita.
+- **[Propuesta]**: no lo ha decidido Juan. Es una propuesta con su justificación, pendiente de revisión.
 - **SUPUESTO**: depende de algo no confirmado por el ROA o no comprobado en el entorno. Se resuelve con la pregunta o la prueba indicada.
 
 Todo el pseudocódigo es C++20 sin implementación y no se ha compilado. Los nombres son provisionales.
@@ -18,11 +19,11 @@ Todo el pseudocódigo es C++20 sin implementación y no se ha compilado. Los nom
 
 ## 1. Propósito y responsabilidades
 
-`frame_source` entrega al resto del sistema una secuencia de fotogramas con su marca de tiempo y los metadatos de la cámara que los capturó, sin que el núcleo sepa de dónde vienen: una secuencia de PNG, un vídeo o, más adelante, la cámara real a través de DegorasASI (§5, §8.1).
+`frame_source` entrega al resto del sistema una secuencia de fotogramas con su marca de tiempo y los metadatos de la cámara que los capturó, sin que el núcleo sepa de dónde vienen: una secuencia de PNG, un vídeo o, más adelante, la cámara real a través de DegorasASI (§5, §8.2).
 
 **Responsabilidades de la fuente**
 
-1. Describir la serie (`SeriesInfo`): solo lo que es **constante** en toda la serie (cámara, tamaño, recorte, volteo, formato de píxel, patrón del sensor) **[Decidido]**. Los ajustes de adquisición que cambian de un fotograma a otro (ganancia, exposición, temperatura, `black_level`) viajan en cada `Frame` **[Decidido]**.
+1. Describir la serie (`SeriesInfo`): solo lo que es **constante** en toda la serie (cámara, tamaño, recorte, volteo, formato de píxel, patrón del sensor). Los ajustes de adquisición que cambian de un fotograma a otro (ganancia, exposición, temperatura, `black_level`) viajan en cada `Frame` **[Decidido]**.
 2. Informar de la **fase del patrón Bayer** ya corregida por el origen del recorte **[Decidido]**.
 3. Comunicar el fin de la fuente, los fotogramas ilegibles y los fallos **sin lanzar excepciones**.
 
@@ -93,10 +94,10 @@ struct Frame {
 
 | Campo | Tipo | Unidad / significado | Etiqueta |
 |---|---|---|---|
-| `index` | `uint64_t` | Con secuencias PNG: `NNNN` del fichero menos el primer `NNNN` de la serie, desde 0 y monótono; los huecos de numeración se ven como huecos de `index`. En otras fuentes, posición en la serie. Los fotogramas perdidos conservan su índice. | [Decidido] (PNG); [Decidido] (otras fuentes) |
+| `index` | `uint64_t` | Con secuencias PNG: `NNNN` del fichero menos el primer `NNNN` de la serie, desde 0 y monótono; los huecos de numeración se ven como huecos de `index`. En otras fuentes, posición en la serie. Los fotogramas perdidos conservan su índice. | [Decidido] |
 | `image` | `dpot::common::Frame` | 1 canal, `uint16`, filas de arriba abajo (la fila crece hacia −El, §2), píxel (0,0) = centro del píxel superior izquierdo (convención de `dpot`). Datos de 8 bits ×257 (255 → 65535); `bitDepth` guarda 8 o 16; `raw(x,y)` devuelve el original. Dimensiones = `series->width × height`. | [Decidido] |
 | `pixel_format` | enum | Fase del patrón en el píxel (0,0) entregado. | [Decidido] (fase corregida) |
-| `bits_per_sample` | `int` | Bits válidos de la cámara; 8 con RAW8. Siempre ≤ `image.bitDepth` (8 o 16). | [Decidido] (campo); relación con `bitDepth`: [DECIDIDO] |
+| `bits_per_sample` | `int` | Bits válidos de la cámara; 8 con RAW8. Siempre ≤ `image.bitDepth` (8 o 16). | [Decidido] |
 | `white_level` | `uint32_t` | Valor a partir del cual un píxel está saturado, en **unidades originales del sensor**. **No se asume `2^bits − 1`**. Con RAW8, 255. | [Decidido] |
 | `acquisition` | `AcquisitionSettings` | Ganancia, exposición, temperatura y `black_level` **de este fotograma**. | [Decidido] |
 | `time` | `FrameTime` | Ver §2.3. | [Decidido] (calidad e incertidumbre viajan con el dato) |
@@ -113,14 +114,14 @@ struct Frame {
 
 Un píxel está saturado si `image.at(x,y) ≥ white_level · k`, que equivale a `image.raw(x,y) ≥ white_level`. La conversión de 8 bits es exacta (257 · 255 = 65535 y `raw()` divide entre 257 sin pérdida).
 
-**[DECIDIDO] Reglas para no confundir las dos escalas.**
+**[Decidido] Reglas para no confundir las dos escalas.**
 - La fuente ofrece dos funciones libres, `to_raw(frame, v)` y `to_scaled(frame, raw)`, para que ningún módulo escriba el 257 a mano.
 - `white_level`, `black_level`, `gain` y `exposure_s` están siempre en unidades originales. Cualquier umbral que un algoritmo propio compare con `image.px` (por ejemplo, el umbral de saturación o un nivel de ruido en ADU) se multiplica por `k`.
 - Una función de OpenCV que suponga 8 bits (por ejemplo, un `cv::threshold` con máximo 255) no sirve tal cual sobre `view()`: los valores llegan escalados.
 
-**Vista `cv::Mat` sin copia [Decidido].** Para los algoritmos propios con OpenCV, `view()` devuelve un `cv::Mat` de tipo `CV_16UC1` sobre el mismo buffer que `image.px` (`step = 2 · width`, sin relleno), sin copiar. **[DECIDIDO]**: (1) es de solo lectura, porque el `Frame` es `const` y está compartido y escribir en la vista lo cambiaría para todos; (2) vale mientras viva el `Frame`: quien necesite conservarla mantiene el `shared_ptr<const Frame>` o hace `clone()`; (3) un test comprueba que `view().data == image.px.data()`.
+**Vista `cv::Mat` sin copia [Decidido].** Para los algoritmos propios con OpenCV, `view()` devuelve un `cv::Mat` de tipo `CV_16UC1` sobre el mismo buffer que `image.px` (`step = 2 · width`, sin relleno), sin copiar. (1) es de solo lectura, porque el `Frame` es `const` y está compartido y escribir en la vista lo cambiaría para todos; (2) vale mientras viva el `Frame`: quien necesite conservarla mantiene el `shared_ptr<const Frame>` o hace `clone()`; (3) un test comprueba que `view().data == image.px.data()`.
 
-**Coste en memoria [DECIDIDO].** Un fotograma RAW8 de la 2600MM (26 MP) ocupa 52 MB como `uint16` frente a 26 MB como `CV_8U`. Con la regla de la GUI (máximo 2 fotogramas, §5) más el que se procesa, son unos 150 MB. Es el precio de usar `dpot` sin convertir (D14, §9).
+**Coste en memoria [Decidido].** Un fotograma RAW8 de la 2600MM (26 MP) ocupa 52 MB como `uint16` frente a 26 MB como `CV_8U`. Con la regla de la GUI (máximo 2 fotogramas, §5) más el que se procesa, son unos 150 MB. Es el precio de usar `dpot` sin convertir (D14, §9).
 
 **Fase Bayer corregida [Decidido].** `SeriesInfo::sensor_pattern` es el patrón en el origen del sensor. `Frame::pixel_format` es el patrón en el píxel (0,0) de la imagen recortada. Con el patrón RGGB en el sensor:
 
@@ -133,7 +134,7 @@ Un píxel está saturado si `image.at(x,y) ≥ white_level · k`, que equivale a
 
 **Fase Bayer y volteo por cámara [Decidido].** Los 300 `.txt` de la ASI585MC del paquete del ROA dicen `Raw Format = ON`, `Debayer Type = RGGB` y `Flip = None`: el PNG es el mosaico en bruto y no hay volteo que cambie la fase. Por tanto `sensor_pattern = BayerRGGB` y `pixel_format` sale de la tabla (con `StartX = StartY = 0`, `BayerRGGB`). La ASI2600MM es monocroma (`Debayer Type = NONE`): no tiene fase Bayer, y su volteo (`Flip = Horizon`) no altera nada que la fuente deba corregir. La preocupación por el volteo y la fase queda, por tanto, solo para la 2600MM y se resuelve así: la fuente no la corrige y la calibración declara el volteo esperado **por cámara**: `Horizon` (2600MM) y `None` (585MC). Si un fotograma trae otro, avisa el núcleo (§7).
 
-**[DECIDIDO]** (a) Si algún día llega una cámara con mosaico y `Flip ≠ None`, la fase podría cambiar (con ancho par y volteo antes de guardar, RGGB → GRBG): en ese caso la fuente avisa en `warnings` y no corrige. (b) Se mantiene como verificación la comprobación con un PNG real de la 585MC (apartado 8), ya sin la incógnita del volteo. Esos PNG están en el paquete del ROA, no en el repo.
+**[Decidido]** (a) Si algún día llega una cámara con mosaico y `Flip ≠ None`, la fase podría cambiar (con ancho par y volteo antes de guardar, RGGB → GRBG): en ese caso la fuente avisa en `warnings` y no corrige. (b) Se mantiene como verificación la comprobación con un PNG real de la 585MC (apartado 8), ya sin la incógnita del volteo. Esos PNG están en el paquete del ROA, no en el repo.
 
 ### 2.3 Marca de tiempo [Decidido: calidad e incertidumbre viajan con el dato]
 
@@ -150,8 +151,8 @@ ASICap no escribe hora dentro del PNG (`Timestamp Frames = OFF`), pero el paquet
 
 Las tres primeras filas son `Estimated` **[Decidido]**, nunca `Measured`. Fuera de esta tabla queda el caso del AVI (abajo), que se aplica por disponibilidad de datos.
 
-1. **`frame_times.csv` [Decidido].** La hora del CSV es la de **escritura** del PNG según el reloj del PC de captura, y su exactitud absoluta no está comprobada (pregunta 9, §10). La exposición es siempre **anterior** a la escritura, así que el intervalo **no es simétrico** alrededor del CSV. El retardo medido es de 0,2 a 1,1 s: el primer PNG de cada sesión se escribe entre 0,2 y 1,1 s después del inicio de sesión de la carpeta (§11 del contexto). Por tanto `utc = CSV − 0,65 s ± 0,45 s`, es decir, el intervalo `[CSV − 1,1 s, CSV − 0,2 s]` **[Decidido]**. SUPUESTO: ese rango se midió solo en el primer fotograma de cada sesión y aquí se extiende al resto. El periodo medido con el CSV (RASA 0,285 s, entre 0,259 y 0,297; SFEL 0,240 s, entre 0,224 y 0,264) varía menos que ese semiancho. El CSV no lo genera ASICap: lo hizo el ROA a partir de las fechas de los ficheros.
-2. **Carpeta de sesión [Decidido el orden].** Da el inicio de la captura al segundo, `S`, en UTC, más `índice × periodo`. **[DECIDIDO]**: se aplica el mismo criterio que al CSV, que es estimar la hora de la **exposición**, no la de la escritura. SUPUESTO: la carpeta **trunca** al segundo (como el nombre trunca las décimas de minuto), así que el inicio real está en `[S, S + 1 s)`, y la primera exposición empieza con la captura. De ahí `utc = S + 0,5 s + i · periodo ± 0,5 s`. El retardo de 0,2–1,1 s no entra aquí porque separa el inicio de la captura de la escritura, no de la exposición. Para el fotograma 0, esta estimación y la del CSV deben solaparse. Si la carpeta redondeara en lugar de truncar, el inicio estaría en `[S − 0,5 s, S + 0,5 s)` y la estimación quedaría 0,5 s desplazada, dentro de su semiancho. El error del periodo se acumula con el índice; el periodo se configura (§6.1) y no hay valor por defecto.
+1. **`frame_times.csv` [Decidido].** La hora del CSV es la de **escritura** del PNG según el reloj del PC de captura, y su exactitud absoluta no está comprobada (pregunta 9, §10). La exposición es siempre **anterior** a la escritura, así que el intervalo **no es simétrico** alrededor del CSV. El retardo medido es de 0,2 a 1,1 s: el primer PNG de cada sesión se escribe entre 0,2 y 1,1 s después del inicio de sesión de la carpeta (§3 del contexto). Por tanto `utc = CSV − 0,65 s ± 0,45 s`, es decir, el intervalo `[CSV − 1,1 s, CSV − 0,2 s]`. SUPUESTO: ese rango se midió solo en el primer fotograma de cada sesión y aquí se extiende al resto. El periodo medido con el CSV (RASA 0,285 s, entre 0,259 y 0,297; SFEL 0,240 s, entre 0,224 y 0,264) varía menos que ese semiancho. El CSV no lo genera ASICap: lo hizo el ROA a partir de las fechas de los ficheros.
+2. **Carpeta de sesión [Decidido].** Da el inicio de la captura al segundo, `S`, en UTC, más `índice × periodo`. Se aplica el mismo criterio que al CSV, que es estimar la hora de la **exposición**, no la de la escritura. SUPUESTO: la carpeta **trunca** al segundo (como el nombre trunca las décimas de minuto), así que el inicio real está en `[S, S + 1 s)`, y la primera exposición empieza con la captura. De ahí `utc = S + 0,5 s + i · periodo ± 0,5 s`. El retardo de 0,2–1,1 s no entra aquí porque separa el inicio de la captura de la escritura, no de la exposición. Para el fotograma 0, esta estimación y la del CSV deben solaparse. Si la carpeta redondeara en lugar de truncar, el inicio estaría en `[S − 0,5 s, S + 0,5 s)` y la estimación quedaría 0,5 s desplazada, dentro de su semiancho. El error del periodo se acumula con el índice; el periodo se configura (§6.1) y no hay valor por defecto.
 3. **Nombre del fichero [Decidido].** `AAAA-MM-DD-HHMM_d-…` da la hora en décimas de minuto. El nombre **trunca** las décimas: confirmado en 6 de las 8 sesiones del paquete, donde la décima del nombre y el segundo de la carpeta de sesión dan resultados distintos según se trunque o se redondee, y las 6 coinciden con truncar (décima = suelo de segundo/6); en las otras 2 no discriminan. Se retira el SUPUESTO del borrador anterior. La hora real está en `[t0, t0 + 6 s)`, es decir, `t0 + 3 s ± 3 s`, más `índice × periodo` porque el nombre es el mismo en toda la serie. `io::captureTime` descarta la décima y solo usa HHMM, así que la décima la lee `frame_source` del nombre (§6.1).
 4. **Sin ninguna de las anteriores, o sin periodo en las reglas 2 y 3:** calidad `Unknown`, `utc` vacío, solo `index`. **El periodo debe configurarse; no hay valor por defecto [Decidido].** El `.txt` de las series PNG no lo trae, y el ~0,286 s del AVI de ejemplo no sirve: depende de la exposición, del recorte y del USB. `Realtime` sobre una serie PNG sin periodo falla en `open()` (§4).
 
@@ -159,14 +160,14 @@ Las tres primeras filas son `Estimated` **[Decidido]**, nunca `Measured`. Fuera 
 `t_i = start_capture + i · (end_capture − start_capture) / (frame_count − 1)`.
 Con los datos del ejemplo (226 fotogramas, 19:16:31,237 → 19:17:35,494) sale un periodo de 0,2856 s, que coincide con los ~0,286 s esperados. Calidad `Estimated`, `basis = SeriesStartEnd`. La incertidumbre inicial es un periodo y se refinará con un experimento (SUPUESTO: el periodo es uniforme; hay jitter por la lectura USB).
 
-**[DECIDIDO] Detalles.**
+**[Decidido] Detalles.**
 - `dpot::io::captureTime` devuelve una fecha civil (`UtcTime`) y su `TimeSource`; `frame_source` la convierte a `system_clock` (sin segundos intercalares: no hay ninguno en 2026-10) y le pone `quality`, `basis` y `uncertainty`.
 - Si el CSV existe pero no tiene fila para un fotograma, `captureTime` cae a la sesión o al nombre. Ese fotograma lleva su aviso en `ReadResult::warnings`, y `since_series_start` solo se calcula entre fotogramas con la misma `basis`.
 - `since_series_start` = `utc` del fotograma menos el del primero de la serie, cuando ambos existen con la misma fuente.
 
-**Qué precisión hace falta.** Para la salida solo importa `cos(El)` (para pasar de dAz·cos(El) a dAz, §2): unos segundos de error en la hora cambian la elevación una fracción de grado como máximo y `cos(El)` en una parte entre miles, así que son despreciables. Lo que **no sirve** es usar estas horas para **predecir la posición de la estrella en la imagen** (calcularla con el catálogo, la hora y las coordenadas de la estación, §3). La rotación sidérea es de hasta 15″/s: ±0,45 s (CSV) son unos 7″ (unos 4 px en la RASA, a 1,932″/px, y unos 90 px en la ASI585MC, a 0,0758″/px); ±0,5 s (sesión), unos 8″; ±3 s (nombre) son 45″ (unos 600 px en la ASI585MC). Para eso haría falta `Measured` o el registro de la montura.
+**Qué precisión hace falta.** Para la salida solo importa `cos(El)` (para pasar de dAz·cos(El) a dAz, §2): unos segundos de error en la hora cambian la elevación una fracción de grado como máximo y `cos(El)` en una parte entre miles, así que son despreciables. Lo que **no sirve** es usar estas horas para **predecir la posición de la estrella en la imagen** (calcularla con el catálogo, la hora y las coordenadas de la estación, §3). La rotación sidérea es de hasta 15″/s: ±0,45 s (CSV) son unos 7″ (unos 4 px en la RASA, a 1,9325″/px, y unos 90 px en la ASI585MC, a 0,0758″/px); ±0,5 s (sesión), unos 8″; ±3 s (nombre) son 45″ (unos 600 px en la ASI585MC). Para eso haría falta `Measured` o el registro de la montura.
 
-**Zona horaria [Decidido].** La hora es UTC (`std::chrono::system_clock`). El CSV y la carpeta de sesión llevan `Z` (UTC). Si el `.txt` del AVI indica `TimeZone ≠ 0`, se **aplica el desfase** y se añade un aviso en `OpenResult::warnings`; `open()` no falla. Con los `.txt` reales, `TimeZone = 0` **[Decidido]**, pero la clave solo aparece en el `.txt` del AVI: las series PNG no la traen y se asume UTC **[Decidido]**. SUPUESTO: no se ha visto `TimeZone ≠ 0`, así que no se sabe el signo del desfase ni a qué horas afecta. Decidido: aplicarlo solo a las horas sin designador explícito de UTC (en el ejemplo, `StartCapture` lleva `Z`, luego ya es UTC), para no aplicarlo dos veces. Se verifica cuando aparezca un caso real.
+**Zona horaria [Decidido].** La hora es UTC (`std::chrono::system_clock`). El CSV y la carpeta de sesión llevan `Z` (UTC). Si el `.txt` del AVI indica `TimeZone ≠ 0`, se **aplica el desfase** y se añade un aviso en `OpenResult::warnings`; `open()` no falla. Con los `.txt` reales, `TimeZone = 0`, pero la clave solo aparece en el `.txt` del AVI: las series PNG no la traen y se asume UTC. SUPUESTO: no se ha visto `TimeZone ≠ 0`, así que no se sabe el signo del desfase ni a qué horas afecta. Decidido: aplicarlo solo a las horas sin designador explícito de UTC (en el ejemplo, `StartCapture` lleva `Z`, luego ya es UTC), para no aplicarlo dos veces. Se verifica cuando aparezca un caso real.
 
 ---
 
@@ -193,7 +194,7 @@ struct SeriesInfo {
 
 `SeriesInfo` ya **no** lleva ganancia, exposición, temperatura ni `black_level`: esos ajustes cambian de un fotograma a otro y viajan en `Frame::acquisition` (§2.2) **[Decidido]**.
 
-**Asociación con el fotograma y con la calibración [Decidido, D4].** Los metadatos **constantes** están en un único objeto inmutable, compartido por todos los fotogramas de la serie con `shared_ptr<const SeriesInfo>`. No se copian en cada fotograma. **[DECIDIDO]**: `PngSequenceSource` lo construye con el primer `.txt` disponible de la serie (§6.1).
+**Asociación con el fotograma y con la calibración [Decidido, D4].** Los metadatos **constantes** están en un único objeto inmutable, compartido por todos los fotogramas de la serie con `shared_ptr<const SeriesInfo>`. No se copian en cada fotograma. `PngSequenceSource` lo construye con el primer `.txt` disponible de la serie (§6.1).
 
 `SeriesInfo` describe **cómo se capturó** la imagen. La **geometría** (escala, giro, ejes, punto de referencia) vive en `calibration` y se enlaza por `camera_id`. Esta separación permite que DegorasASI rellene `SeriesInfo` sin `.txt`. El núcleo comprueba que ambos casan (tamaño, volteo esperado, recorte) y lo avisa si no, **[Decidido]**.
 
@@ -213,11 +214,11 @@ Correspondencia con el `.txt` de ASICap (formato completo en §3.1). El `.txt` d
 | Temperature (`-0.5 C`) | `acquisition.sensor_temp_c` | `Frame` |
 | Brightness (`1`) | `acquisition.black_level` | `Frame` |
 
-**Ajustes por fotograma [Decidido].** Con el paquete del ROA, el `.txt` es por fotograma: hay 367 `.txt` para 372 PNG (300 de la 585MC y 67 de la 2600MM; los 5 PNG sin `.txt` son las series sueltas de RASA, Polaris y FK51481). Los ajustes **sí cambian dentro de una serie**: en RASA/Matar hay 5 ganancias distintas en 17 fotogramas (472, 475, 498, 519 y 530) y en SFEL/Polaris la temperatura pasa de 0,2 a 0,1 °C. El núcleo no debe suponer una ganancia fija ni dentro de una serie ni entre series (en los dos `.txt` de `tests/data/asicap/` es 606 y 500). Esto sustituye a la decisión anterior de «ganancia por serie» y a su SUPUESTO de que la autoexposición estaba desactivada: no hace falta saberlo, porque cada fotograma trae la suya. Los campos constantes de `SeriesInfo` también están en cada `.txt`: **[DECIDIDO]** si alguno cambia dentro de la serie (cámara, tamaño, recorte, `Flip`, formato), la fuente avisa en `ReadResult::warnings` de ese fotograma y sigue con los valores de `SeriesInfo`.
+**Ajustes por fotograma [Decidido].** Con el paquete del ROA, el `.txt` es por fotograma: hay 367 `.txt` para 372 PNG (300 de la 585MC y 67 de la 2600MM; los 5 PNG sin `.txt` son las series sueltas de RASA, Polaris y FK51481). Los ajustes **sí cambian dentro de una serie**: en RASA/Matar hay 5 ganancias distintas en 17 fotogramas (472, 475, 498, 519 y 530) y en SFEL/Polaris la temperatura pasa de 0,2 a 0,1 °C. El núcleo no debe suponer una ganancia fija ni dentro de una serie ni entre series (en los dos `.txt` de `tests/data/asicap/` es 606 y 500). Esto sustituye a la decisión anterior de «ganancia por serie» y a su SUPUESTO de que la autoexposición estaba desactivada: no hace falta saberlo, porque cada fotograma trae la suya. Los campos constantes de `SeriesInfo` también están en cada `.txt`: si alguno cambia dentro de la serie (cámara, tamaño, recorte, `Flip`, formato), la fuente avisa en `ReadResult::warnings` de ese fotograma y sigue con los valores de `SeriesInfo`.
 
 **Fotograma sin `.txt` [Decidido].** Si un PNG no tiene `.txt`, usa los ajustes del fotograma anterior de la serie y avisa en `warnings`; si es el primero, usa los del siguiente que sí lo tenga. Detalles en §6.1.
 
-**`black_level` y `output_format` [Decidido].** `black_level` sale de `Brightness` y se expresa en unidades originales del sensor (`raw`, §2.2). SUPUESTO: no se sabe en qué unidades está en RAW8 (puede ser un desplazamiento del sensor y no cuentas digitales; la 585MC trae 3 y la 2600MM 1). Hasta comprobarlo con fotogramas oscuros, el núcleo **no** debe restarlo como nivel de negro **[Decidido]**. `output_format` sale de `Output Format = *.AVI` (sin el `*.`). El `.txt` de la serie PNG no trae esa clave: queda vacío, y `PngSequenceSource` lo rellena con `"PNG"` **[Decidido]**.
+**`black_level` y `output_format` [Decidido].** `black_level` sale de `Brightness` y se expresa en unidades originales del sensor (`raw`, §2.2). SUPUESTO: no se sabe en qué unidades está en RAW8 (puede ser un desplazamiento del sensor y no cuentas digitales; la 585MC trae 3 y la 2600MM 1). Hasta comprobarlo con fotogramas oscuros, el núcleo **no** debe restarlo como nivel de negro. `output_format` sale de `Output Format = *.AVI` (sin el `*.`). El `.txt` de la serie PNG no trae esa clave: queda vacío, y `PngSequenceSource` lo rellena con `"PNG"`.
 
 **Identificación de la cámara [Decidido].** El `.txt` identifica la cámara por su **cabecera `[modelo]`**, y una tabla modelo → `camera_id` (§3.1) da el `camera_id`. Además hay un respaldo por tamaño de imagen con el sensor completo:
 
@@ -228,7 +229,7 @@ Correspondencia con el `.txt` de ASICap (formato completo en §3.1). El `.txt` d
 
 Si el tamaño no coincide con ninguno (por ejemplo, un recorte), `camera_id` **se exige en la configuración** y, si falta, `open()` falla con un mensaje claro. Orden de prioridad **[Decidido]**: la configuración explícita, luego la cabecera `[modelo]` del `.txt`, luego el respaldo por tamaño.
 
-**Comprobación cruzada [Decidido].** Si el `camera_id` elegido (por configuración o por el `.txt`) no casa con el de la tabla para el tamaño de imagen de sensor completo, `open()` **abre y avisa** en `OpenResult::warnings`. Ejemplo: `camera_id = ASI585MC` con una imagen de 6248 × 4176. El riesgo es usar la calibración de la otra cámara: las escalas son 1,932″/px y 0,0758″/px, un factor de unos 25 (§2), y el desvío en arcsec saldría ×25 mal. El aviso debe mostrarse al operador. **Con recorte [Decidido].** Si el tamaño no es el de un sensor completo, se comprueba que el recorte cabe en el sensor de la cámara elegida: `roi_start_x + width ≤ ancho del sensor` y `roi_start_y + height ≤ alto del sensor` (sensores de la tabla: 6248 × 4176 en la `ASI2600MM`, 3840 × 2160 en la `ASI585MC`). Si no cabe, `open()` abre y avisa en `warnings`, con el mismo riesgo de calibración equivocada (×25). La misma comprobación detecta una imagen de tamaño completo con `StartX`/`StartY` distintos de 0. Si el `camera_id` no figura en la tabla, la comprobación no es posible y no se avisa **[Decidido]**. Si el `camera_id` de la configuración difiere del que da la cabecera `[modelo]`, también se avisa en `warnings`, por el mismo riesgo ×25 **[Decidido]**.
+**Comprobación cruzada [Decidido].** Si el `camera_id` elegido (por configuración o por el `.txt`) no casa con el de la tabla para el tamaño de imagen de sensor completo, `open()` **abre y avisa** en `OpenResult::warnings`. Ejemplo: `camera_id = ASI585MC` con una imagen de 6248 × 4176. El riesgo es usar la calibración de la otra cámara: las escalas son 1,9325″/px y 0,0758″/px, un factor de unos 25 (§2), y el desvío en arcsec saldría ×25 mal. El aviso debe mostrarse al operador. **Con recorte.** Si el tamaño no es el de un sensor completo, se comprueba que el recorte cabe en el sensor de la cámara elegida: `roi_start_x + width ≤ ancho del sensor` y `roi_start_y + height ≤ alto del sensor` (sensores de la tabla: 6248 × 4176 en la `ASI2600MM`, 3840 × 2160 en la `ASI585MC`). Si no cabe, `open()` abre y avisa en `warnings`, con el mismo riesgo de calibración equivocada (×25). La misma comprobación detecta una imagen de tamaño completo con `StartX`/`StartY` distintos de 0. Si el `camera_id` no figura en la tabla, la comprobación no es posible y no se avisa. Si el `camera_id` de la configuración difiere del que da la cabecera `[modelo]`, también se avisa en `warnings`, por el mismo riesgo ×25.
 
 **Sensor completo [Decidido].** En los `.txt` reales de la ASI2600MM (67 en el paquete y los dos de `tests/data/asicap/`) y de la ASI585MC (300 en el paquete y el de `tests/data/asicap/`), `Capture Area Size` es el del sensor completo (`6248 * 4176` y `3840 * 2160`) y `StartX = StartY = 0`. Si un `.txt` trajera un recorte, `StartX/StartY` desplazaría el punto de referencia respecto al que supone la calibración, y las comprobaciones de arriba lo avisan.
 
@@ -243,7 +244,7 @@ Formato observado en los 367 `.txt` del paquete del ROA (300 de la ASI585MC y 67
 - Las claves **desconocidas se ignoran sin fallar**.
 - El `.txt` de una serie PNG es **uno por fotograma** (`<nombre>.PNG.txt`) y trae menos claves que el del vídeo (uno por AVI): el del AVI añade `Output Format`, `StartCapture`, `EndCapture`, `TimeZone`, `FrameCount` y `Capture Limit`. El de la ASI585MC añade `Raw Format`, `Debayer Preview`, `Mono Bin`, `White Balance (R)` y `White Balance (B)`.
 
-**Claves**
+**Claves [Decidido]**
 
 | Clave | Ejemplo | Uso | Estado |
 |---|---|---|---|
@@ -352,11 +353,11 @@ public:
 };
 ```
 
-**Qué se ha decidido.** Pull, resultado por estructura sin excepciones y C++20 son **[Decidido]** (D5, D6). Los nombres, los cinco estados de `ReadStatus`, `warnings`, `SourceStats` y `request_stop()` son **[Decidido]**. `request_stop()`, `is_live()`, el contador `dropped`, `Timeout` y `Fatal` salen de la lista de requisitos para DegorasASI (D13, aceptada). El contador `dropped` lo suma `PacedSource` en `Realtime`, no la fuente.
+**Qué se ha decidido.** Pull, resultado por estructura sin excepciones y C++20 (D5, D6), los nombres, los cinco estados de `ReadStatus`, `warnings`, `SourceStats` y `request_stop()` son **[Decidido]**. `request_stop()`, `is_live()`, el contador `dropped`, `Timeout` y `Fatal` salen de la lista de requisitos para DegorasASI (D13, aceptada). El contador `dropped` lo suma `PacedSource` en `Realtime`, no la fuente.
 
-**Cómo encaja DegorasASI sin cambiar la interfaz [Decidido, D13].** Hace falta: (1) `SeriesInfo` con campos opcionales; (2) `TimeQuality::Measured` y `frame_count` vacío en directo; (3) `request_stop()`; (4) contador de descartados; (5) `read(timeout)` con `Timeout` y `Fatal`; (6) fuente solo de lectura. El **adaptador con cola acotada** (para un SDK que entregue por callback) **se diseña al integrar DegorasASI**, no en esta fase **[Decidido]**.
+**Cómo encaja DegorasASI sin cambiar la interfaz [Decidido, D13].** Hace falta: (1) `SeriesInfo` con campos opcionales; (2) `TimeQuality::Measured` y `frame_count` vacío en directo; (3) `request_stop()`; (4) contador de descartados; (5) `read(timeout)` con `Timeout` y `Fatal`; (6) fuente solo de lectura. El **adaptador con cola acotada** (para un SDK que entregue por callback) **se diseña al integrar DegorasASI**, no en esta fase.
 
-**Salto hacia delante (`skip_to`) [Decidido, D9].** Sustituye al `seek` genérico del borrador anterior. Es una capacidad **opcional** (`SkippableFrameSource`, arriba) que solo avanza y no decodifica los fotogramas saltados. `PngSequenceSource` la implementa ya (§6.1). Las fuentes que no pueden (por ejemplo, la cámara) devuelven `nullptr` en `skipper()`. Un `seek` hacia atrás o aleatorio no se implementa hasta que un experimento lo pida. Los detalles de la firma (`skipper()` como método virtual con valor por defecto, y no un `dynamic_cast`) son **[Decidido]**.
+**Salto hacia delante (`skip_to`) [Decidido, D9].** Sustituye al `seek` genérico del borrador anterior. Es una capacidad **opcional** (`SkippableFrameSource`, arriba) que solo avanza y no decodifica los fotogramas saltados. `PngSequenceSource` la implementa ya (§6.1). Las fuentes que no pueden (por ejemplo, la cámara) devuelven `nullptr` en `skipper()`. Un `seek` hacia atrás o aleatorio no se implementa hasta que un experimento lo pida. Los detalles de la firma (`skipper()` como método virtual con valor por defecto, y no un `dynamic_cast`) forman parte de la decisión.
 
 **Decorador de ritmo [Decidido, D8 (c)].**
 
@@ -429,9 +430,9 @@ La GUI retiene solo el último fotograma y su resultado (*latest-wins*). Como m�
 - **`Fast`: el procesado nunca descarta**, para que los experimentos sean reproducibles. La lectura por *pull* ya aplica contrapresión, de modo que no se forma cola. Como no se salta nada, todos los fotogramas se validan y toda la corrupción se informa (`Corrupt`). En `Realtime`, en cambio, la corrupción de los fotogramas saltados no se detecta (§4).
 - **`Realtime` (cámara o simulador de ficheros): se descartan los intermedios** y se entrega el fotograma que corresponde al instante actual. La política depende del **modo de ritmo**, no de la fuente. Los saltados se cuentan en `SourceStats::dropped` para mostrárselos al operador, y los índices de `Frame` hacen visibles los huecos. Definición exacta en §4.
 
-**Propuestas sobre esta regla:**
+**Sobre esta regla:**
 - La capacidad de la cola de la fuente en vivo se concreta al integrar DegorasASI **[Decidido: se diseña entonces]**.
-- La trayectoria del overlay (§4, amarillo) debe guardar **coordenadas**, no fotogramas, para no romper el límite de memoria.
+- La trayectoria del overlay (§4, amarillo) debe guardar **coordenadas**, no fotogramas, para no romper el límite de memoria **[Propuesta]**.
 
 ---
 
@@ -502,16 +503,16 @@ flowchart LR
 **Usa `dpot` en lugar de reimplementarlo [Decidido]:** lee los PNG con `dpot::io::loadFrame` y averigua la hora con `dpot::io::captureTime`.
 
 - Lee una serie `AAAA-MM-DD-HHMM_d-CapObj_NNNN.PNG` (§3), ordenada por el número `NNNN`. El índice es `NNNN` menos el primer `NNNN` de la serie **[Decidido]**.
-- **El `.txt` es uno por fotograma** (`<nombre>.PNG.txt`, §3.1) **[Decidido]**. **[DECIDIDO]** Al abrir, lista los ficheros y comprueba solo si existe el `.txt` de cada uno, sin leerlo, y construye `SeriesInfo` con el primer `.txt` disponible. En cada `read()` lee el `.txt` de ese fotograma y rellena `Frame::acquisition`. `skip_to` no lee los `.txt` de los fotogramas saltados.
-- **Fotograma sin `.txt` [Decidido]:** usa los ajustes del fotograma anterior de la serie y avisa en `ReadResult::warnings`; si es el primero, usa los del siguiente que sí tenga `.txt`. **[DECIDIDO]** Tras un `skip_to`, «el anterior» es el último fotograma leído. Si ningún fotograma de la serie tiene `.txt`, solo abre si la configuración aporta los campos mínimos; si no, `open()` falla y lista lo que falta. El `camera_id` puede deducirse del tamaño de la imagen (§3) **[Decidido]**.
+- **El `.txt` es uno por fotograma** (`<nombre>.PNG.txt`, §3.1) **[Decidido]**. Al abrir, lista los ficheros y comprueba solo si existe el `.txt` de cada uno, sin leerlo, y construye `SeriesInfo` con el primer `.txt` disponible. En cada `read()` lee el `.txt` de ese fotograma y rellena `Frame::acquisition`. `skip_to` no lee los `.txt` de los fotogramas saltados.
+- **Fotograma sin `.txt` [Decidido]:** usa los ajustes del fotograma anterior de la serie y avisa en `ReadResult::warnings`; si es el primero, usa los del siguiente que sí tenga `.txt`. Tras un `skip_to`, «el anterior» es el último fotograma leído. Si ningún fotograma de la serie tiene `.txt`, solo abre si la configuración aporta los campos mínimos; si no, `open()` falla y lista lo que falta. El `camera_id` puede deducirse del tamaño de la imagen (§3).
 - **Series convertidas desde un AVI (§6.2) [Decidido]:** el `.txt` es uno solo, el del vídeo. La configuración admite un `series_txt` opcional con las claves de serie (`StartCapture`, `EndCapture`, `FrameCount`) para la regla del AVI de §2.3.
-- Su configuración incluye `camera_id` (opcional) y `frame_period` (obligatorio para `Realtime` y para las horas de sesión y de nombre, sin valor por defecto **[Decidido]**), y rellena `output_format = "PNG"` si el `.txt` no lo trae **[Decidido]**.
+- Su configuración incluye `camera_id` (opcional) y `frame_period` (obligatorio para `Realtime` y para las horas de sesión y de nombre, sin valor por defecto), y rellena `output_format = "PNG"` si el `.txt` no lo trae **[Decidido]**.
 - **Implementa `skip_to` desde ya [Decidido].** Al abrir, construye la tabla índice → fichero **solo con los nombres**, sin decodificar. `skip_to(index)` mueve el cursor sobre esa tabla: saltar es avanzar en la lista de ficheros, sin leerlos ni decodificarlos. Si el índice pedido cae en un hueco de numeración, el siguiente `read()` devuelve `Corrupt` para ese índice, como siempre.
 - **Decodifica con `dpot::io::loadFrame` [Decidido, sustituye a `cv::imread` de D12 (a)].** Devuelve un `dpot::common::Frame` de gris `uint16` (8 bits ×257) con `bitDepth` 8 o 16. Si devuelve `false`, el resultado es `Corrupt` con el mensaje de `dpot`. `loadFrame` no lanza excepciones. La imagen se mueve al `Frame` del núcleo.
 - **Validación previa con la cabecera IHDR [Decidido].** `loadFrame` convierte en silencio un PNG en color a gris y no informa del número de canales. Antes de decodificar, la fuente lee los primeros 33 bytes del PNG (ancho, alto, profundidad y tipo de color) y comprueba que son de 1 canal, de 8 o 16 bits y del tamaño de la serie; si no, `Corrupt` sin decodificar 26 MP.
 - Los ficheros que no siguen el patrón de nombre se ignoran y se anotan en `OpenResult::warnings` **[Decidido]**.
 
-**Qué resuelve `dpot` y qué falta [Decidido: usarlo; la columna «falta» es DECIDIDO]**
+**Qué resuelve `dpot` y qué falta [Decidido]**
 
 | Necesidad | Lo que ya da `dpot` | Lo que falta en `frame_source` |
 |---|---|---|
@@ -535,7 +536,7 @@ flowchart LR
 - **Definitivo: pedir al ROA que añada FFmpeg a opencv4 [Decidido].** Entonces `VideoFileSource` usa `cv::VideoCapture`. Hay que comprobar con la versión del entorno (OpenCV 4.14) que entrega los valores RAW8 **sin alterar**, antes de darla por buena. Riesgo (SUPUESTO): el backend FFmpeg puede devolver el fotograma en 3 canales o con conversión de rango. Prueba de aceptación: los valores deben ser idénticos, píxel a píxel, a los de la secuencia PNG convertida.
 - **Plan B [Decidido]:** lector RIFF propio (`AviRiffSource`), solo si no se consigue FFmpeg. Problema que habría que documentar y resolver: el AVI de ejemplo pesa 5,9 GB, más que un RIFF clásico (2 GB), por lo que probablemente usa OpenDML (extensiones `RIFF AVIX` e índices `ix##`). Además hay que tratar el relleno de filas y el orden de filas del DIB. SUPUESTO: ASICap escribe OpenDML (a verificar con la cabecera real).
 - **Descartada: QtMultimedia [Decidido]**, porque obligaría a poner la fuente en `apps/gui` (regla de Qt), dejaría fuera la CLI y los tests, y podría convertir a color los fotogramas (§3).
-- **Descartada: `cv::VideoCapture` con la configuración actual**, porque opencv4 se compiló sin FFmpeg (§3, §9). Es la opción definitiva *si* se añade FFmpeg.
+- **Descartada: `cv::VideoCapture` con la configuración actual**, porque opencv4 se compiló sin FFmpeg (§3 y §7 del contexto). Es la opción definitiva *si* se añade FFmpeg.
 
 ### 6.3 `DegorasAsiSource` (futuro)
 
@@ -584,15 +585,15 @@ Fuente que sirve una lista de fotogramas ya construidos en memoria. Permite prob
 | `.txt` con finales de línea CRLF o LF | Se aceptan los dos |
 | PNG sin `.txt` | Usa los ajustes del fotograma anterior (del siguiente si es el primero) y avisa en `ReadResult::warnings`; si ningún fotograma tiene `.txt`, `open()` falla salvo que la configuración aporte lo mínimo **[Decidido]** |
 | Ganancia, exposición, temperatura o `black_level` distintos entre fotogramas de la misma serie | Es lo normal: cada `Frame` lleva los suyos y no hay aviso **[Decidido]** |
-| Cámara, tamaño, recorte, `Flip` o formato distintos entre los `.txt` de una misma serie | Aviso en `warnings` de ese fotograma; sigue con `SeriesInfo` **[DECIDIDO]** |
-| `frame_times.csv` sin fila para un fotograma | Ese fotograma toma la hora de la sesión o del nombre y avisa **[DECIDIDO]** |
-| `Flip ≠ None` en una cámara con mosaico | Aviso en `warnings`: la fase Bayer podría haber cambiado **[DECIDIDO]** |
+| Cámara, tamaño, recorte, `Flip` o formato distintos entre los `.txt` de una misma serie | Aviso en `warnings` de ese fotograma; sigue con `SeriesInfo` **[Decidido]** |
+| `frame_times.csv` sin fila para un fotograma | Ese fotograma toma la hora de la sesión o del nombre y avisa **[Decidido]** |
+| `Flip ≠ None` en una cámara con mosaico | Aviso en `warnings`: la fase Bayer podría haber cambiado **[Decidido]** |
 
 ---
 
 ## 8. Cómo se probará
 
-Los tests siguen la regla de: datos sintéticos de solución conocida y, cuando los haya, recortes reales en `tests/data/`. Se compila con ucrt64 y, si es posible, con clang64.
+Los tests siguen la regla del proyecto: datos sintéticos de solución conocida y, cuando los haya, recortes reales en `tests/data/`. Se compila con ucrt64 y, si es posible, con clang64.
 
 **Tests unitarios con series sintéticas** (los PNG se generan en un directorio temporal, con el valor de cada píxel función del índice y la posición):
 
@@ -661,13 +662,13 @@ Pensado para la memoria de I+D.
 
 **Revisión con `dpot` (2026-11-23).** Las cinco decisiones de Juan de esta ronda (tipo de imagen, `.txt` por fotograma, prioridad de la hora, ASI585MC y uso de `dpot`) están marcadas **[Decidido]**: D1, D3, D4 y D12 se han reescrito y D14, D15 y D16 son nuevas.
 
-**Revisión de la PR #8.** Juan corrige la incertidumbre del CSV (la exposición es anterior a la escritura: `CSV − 0,65 s ± 0,45 s`) y acepta como **[Decidido]**: no modificar `dpot`, validar la cabecera IHDR, `warnings` en `ReadResult`, `TimeBasis` y `series_txt`. La estimación desde la carpeta de sesión se revisa con el mismo criterio y sigue como **[DECIDIDO]**. La pregunta 9 al ROA pasa a ser si el reloj del PC de captura está sincronizado (NTP). Se copia a `tests/data/asicap/` un `.txt` real de la ASI585MC y se usa en el test de parseo.
+**Revisión de la PR #8.** Juan corrige la incertidumbre del CSV (la exposición es anterior a la escritura: `CSV − 0,65 s ± 0,45 s`) y acepta como **[Decidido]**: no modificar `dpot`, validar la cabecera IHDR, `warnings` en `ReadResult`, `TimeBasis` y `series_txt`. Se acepta también la estimación desde la carpeta de sesión **[Decidido]**. La pregunta 9 al ROA pasa a ser si el reloj del PC de captura está sincronizado (NTP). Se copia a `tests/data/asicap/` un `.txt` real de la ASI585MC y se usa en el test de parseo.
 
 | # | Decisión | Alternativas descartadas y motivo | Etiqueta |
 |---|---|---|---|
 | D1 | `dpot::common::Frame` (`uint16`, datos de 8 bits ×257, `raw(x,y)` da el original) dentro del `Frame` del núcleo, más `bits_per_sample` y `white_level`. `white_level` y `black_level` en unidades originales del sensor (*raw*), con la traducción a la escala ×257 de §2.2. Vista `cv::Mat` sobre el mismo buffer, sin copia, para los algoritmos propios. No se asume `2^bits − 1`. **Sustituye** a la versión anterior (`cv::Mat` en `CV_8U`/`CV_16U`). | *`cv::Mat` propio (la versión anterior)*: obliga a convertir cada imagen de 26 MP para usar los algoritmos de `dpot` (D14). *Tipo fijo `uint8`*: impide RAW16 (§3). *Normalizar a `float`*: cuadruplica la memoria de una imagen de 26 MP y oculta el valor de saturación real. | [Decidido] |
 | D2 | Entrega en bruto (Mono o mosaico Bayer) con la fase ya corregida por `StartX`/`StartY`. El debayer, la extracción del verde y el superpíxel 2×2 son del preprocesado del núcleo. | *Debayer en la fuente*: pierde el valor original y mezcla el modo estrellas con el haz (§2, §5, §6). | [Decidido] |
-| D3 | `FrameTime` con `quality` e incertidumbre. Prioridad por fotograma (§2.3): `frame_times.csv` (`Estimated`, `CSV − 0,65 s ± 0,45 s`), carpeta de sesión + índice × periodo (`S + 0,5 s ± 0,5 s`), nombre + índice × periodo (`t0 + 3 s ± 3 s`, el nombre **trunca**), nada (`Unknown`). Caso aparte del AVI: inicio/fin del `.txt`. `TimeZone ≠ 0`: se aplica el desfase y se avisa. | *Solo índice*: impide cruzar con el registro de montura (§3). *`double` de segundos*: no distingue medido de estimado. *Tratar el CSV como `Measured`*: es la hora de escritura en el PC, no la de la exposición. *CSV tal cual con un semiancho simétrico (±1,1 s)*: la exposición es siempre anterior a la escritura, el intervalo no puede ser simétrico. *`t0 + 1,5 s ± 4,5 s` (truncado o redondeo)*: ya no hace falta, el truncado está confirmado. *Fallar con `TimeZone ≠ 0`*: bloquea material utilizable. | [Decidido] (prioridad, calidad `Estimated` del CSV, `CSV − 0,65 s ± 0,45 s`, truncado, zona horaria, UTC en series PNG); `S + 0,5 s ± 0,5 s` de la carpeta de sesión: [DECIDIDO] (SUPUESTO: la carpeta trunca al segundo; el rango de retardo se midió solo en el primer fotograma de cada sesión) |
+| D3 | `FrameTime` con `quality` e incertidumbre. Prioridad por fotograma (§2.3): `frame_times.csv` (`Estimated`, `CSV − 0,65 s ± 0,45 s`), carpeta de sesión + índice × periodo (`S + 0,5 s ± 0,5 s`), nombre + índice × periodo (`t0 + 3 s ± 3 s`, el nombre **trunca**), nada (`Unknown`). Caso aparte del AVI: inicio/fin del `.txt`. `TimeZone ≠ 0`: se aplica el desfase y se avisa. | *Solo índice*: impide cruzar con el registro de montura (§3). *`double` de segundos*: no distingue medido de estimado. *Tratar el CSV como `Measured`*: es la hora de escritura en el PC, no la de la exposición. *CSV tal cual con un semiancho simétrico (±1,1 s)*: la exposición es siempre anterior a la escritura, el intervalo no puede ser simétrico. *`t0 + 1,5 s ± 4,5 s` (truncado o redondeo)*: ya no hace falta, el truncado está confirmado. *Fallar con `TimeZone ≠ 0`*: bloquea material utilizable. | [Decidido] (prioridad, calidad `Estimated` del CSV, `CSV − 0,65 s ± 0,45 s`, truncado, zona horaria, UTC en series PNG; `S + 0,5 s ± 0,5 s` de la carpeta de sesión, con el SUPUESTO: la carpeta trunca al segundo; el rango de retardo se midió solo en el primer fotograma de cada sesión) |
 | D4 | `SeriesInfo` inmutable y compartido con **solo lo constante** (cámara, tamaño, recorte, volteo, formato, `sensor_pattern`); los ajustes que cambian viajan en cada `Frame`. Geometría separada en `calibration`. `camera_id` por la cabecera `[modelo]` del `.txt` (tabla modelo → `camera_id`), con respaldo por tamaño de imagen (sensor completo); si no casa, se exige en la configuración. | *Copiar todo en cada fotograma*: desperdicio. *Ganancia por serie (versión anterior)*: los `.txt` son por fotograma y los ajustes cambian dentro de la serie (D15). *Fichero aparte sin enlace*: sin vínculo con el fotograma. *Exigir siempre `camera_id` en la configuración*: más fricción cuando el tamaño ya lo identifica. *Fiarse del `camera_id` sin comprobarlo*: un `camera_id` equivocado da una calibración equivocada, con un error ×25 en arcsec; por eso hay comprobación cruzada con aviso. | [Decidido] |
 | — | `index` = `NNNN` − primer `NNNN` de la serie. | *`NNNN` tal cual*: el índice dependería de dónde empezó la numeración de ASICap. | [Decidido] |
 | D5 | *Pull* en esta fase. El adaptador con cola para DegorasASI se diseña al integrarla. | *Push con callback*: los tests del núcleo dependerían de la planificación de hilos. | [Decidido] |
@@ -675,7 +676,7 @@ Pensado para la memoria de I+D.
 | D7 | `shared_ptr<const Frame>`. La GUI retiene como máximo 2 fotogramas. | *Vista sin propiedad*: peligro de datos que se reutilizan. *`cv::Mat` por valor*: no protege los datos compartidos. | [Decidido] |
 | D8 | Ritmo y descarte fuera de la fuente (`PacedSource`): `Fast` nunca descarta; `Realtime(factor)` entrega el fotograma de la hora actual y suma los saltados a `dropped`. Reloj inyectable. | *Ritmo dentro de cada fuente*: código duplicado. *Política de descarte ligada a la fuente (fichero o vivo)*: el simulador no reproduciría el comportamiento de la cámara. | [Decidido] |
 | D9 | Capacidad opcional `skip_to(index)`, solo hacia delante, en lugar de un `seek` genérico. `PngSequenceSource` la implementa ya (saltar = avanzar en la lista de ficheros, sin decodificar). `PacedSource` `Realtime` la usa si la fuente la ofrece; si no, decodifica y lo anota. | *`seek` genérico (también hacia atrás)*: más complejo y nadie lo necesita todavía. *`seek` obligatorio*: la fuente en vivo no puede implementarlo. *Sin salto*: en `Realtime`, saltar obligaría a decodificar fotogramas de 26 MP que se van a descartar. | [Decidido] |
-| D10 | La fuente no transforma píxeles; informa del volteo y la calibración declara el que espera. | *Aplicar el volteo en la fuente*: §5 indica que no hace falta con este material y DegorasASI lo aplicará. | [Decidido] |
+| D10 | La fuente no transforma píxeles; informa del volteo y la calibración declara el que espera. | *Aplicar el volteo en la fuente*: §3 indica que no hace falta con este material y DegorasASI lo aplicará. | [Decidido] |
 | D11 | AVI: convertir a PNG ahora (PRUEBA); definitivo con FFmpeg en opencv4; lector RIFF como plan B. | *QtMultimedia*: viola la regla de Qt y puede convertir a color. *Lector RIFF propio como primera opción*: coste alto por OpenDML. | [Decidido] |
 | D12 | Lectura con `dpot::io::loadFrame` (stb); los huecos de numeración se informan. **Sustituye** a `cv::imread` con `IMREAD_UNCHANGED`. | *`cv::imread`*: obligaría a convertir a `dpot::common::Frame` cada imagen. *Lector PNG propio*: sin motivo, `dpot` ya lo hace. | [Decidido] |
 | D13 | Requisitos para DegorasASI de §4. | — | [Decidido] |
@@ -693,7 +694,6 @@ Pensado para la memoria de I+D.
 | D14 | **Adoptar `dpot` (en `libs/dpot/`)** como base del tipo de imagen, de la lectura de PNG y de la hora. Motivo: los algoritmos del ROA (detección, medida, plate solving, modelo de cámara) trabajan sobre `dpot::common::Frame`; entregarlo tal cual evita copiar y reescalar cada imagen de 26 MP (52 MB) dentro de un presupuesto de ~100 ms, y la lectura de PNG y la hora ya están hechas y probadas por el ROA. La GPL-3.0-or-later del repo está decidida. | *`cv::Mat` propio en la interfaz*: obliga a convertir cada imagen de 26 MP (copia y paso a `uint16` ×257, o reescribir los algoritmos de `dpot`) y no aporta nada, porque OpenCV sigue disponible como vista sin copia. *Reimplementar la lectura y la hora*: duplicar código del ROA. Coste asumido: RAW8 ocupa el doble en memoria (52 MB frente a 26 MB) y la fuente queda acoplada a `dpot::common`. | [Decidido] |
 | — | `frame_times.csv` como primera fuente de hora (`Estimated`, `CSV − 0,65 s ± 0,45 s`), después carpeta de sesión y nombre. | *Fiarse solo del nombre*: ±3 s y solo décimas de minuto. | [Decidido] |
 | — | **Aceptado en la revisión de la PR #8:** no modificar `dpot` por ahora (parches (a) y (b) de §6.1, en PR aparte); validación con la cabecera IHDR antes de decodificar; `ReadResult::warnings`; `TimeBasis` en `FrameTime`; `series_txt` para los AVI convertidos; `.txt` de la 585MC en `tests/data/asicap/`. | *Modificar `dpot` ya*: rompe la copia idéntica al original sin necesidad. | [Decidido] |
-| — | **Siguen pendientes de revisión**: `view()` de solo lectura y vigente mientras viva el `Frame`; `to_raw`/`to_scaled`; umbrales de OpenCV en escala ×257; coste de memoria de 52 MB; `SeriesInfo` desde el primer `.txt` disponible; `.txt` leído en cada `read()` y no en los saltados; aviso si una clave constante cambia dentro de la serie; aviso con `Flip ≠ None` en una cámara con mosaico; la estimación `S + 0,5 s ± 0,5 s` de la carpeta de sesión. | — | [DECIDIDO] |
 
 ---
 
