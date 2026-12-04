@@ -31,14 +31,20 @@ El módulo `result` actúa como la **capa de agregación y serialización** al f
 
 **Responsabilidades**
 1. Consolidar en una estructura única por fotograma el desvío (en píxeles y arcsec), el estado del seguimiento, el punto de referencia usado y los metadatos temporales.
+
 2. Garantizar que la salida sea **autocontenida**: ni la interfaz gráfica ni el sistema del ROA tienen que adivinar respecto a qué referencia se mide, qué cámara se usó o si el vector es reciente o congelado (`calibracion.md` §4.3).
+
 3. Serializar `FrameResult` a JSON válido **sin lanzar excepciones** y asegurando que ningún valor no finito (`NaN` o infinito) llegue al JSON (`calibracion.md` §13).
+
 4. Evaluar y publicar el aviso geométrico de aproximación plana («lejos del centro», delegado explícitamente por `calibracion.md` §8.4).
 
 **Fuera de `result`**
 - Detectar centroides, medir anchura (FWHM), detectar saturación o localizar el haz láser.
+
 - Convertir píxeles a arcsec, resolver puntos de referencia o calcular cotas de incertidumbre (pertenece a `calibration`).
+
 - Decidir transiciones de estado (`Searching`, `Tracking`, `Unstable`, `Lost`) o congelar vectores antiguos (pertenece a `tracking`).
+
 - El envío por red al sistema del ROA o el pintado en pantalla con Qt (`apps/gui`).
 
 
