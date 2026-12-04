@@ -391,8 +391,8 @@ La fuente no emite un `SeriesInfo` nuevo a mitad de serie: solo avisa en `warnin
 
 | Modo | Objetivo | Diferencias |
 |---|---|---|
-| Estrellas | La estrella principal (fuente quieta respecto al cielo) | M y N pequeños (3 y 5). Elegir la estrella principal queda fuera (issues 14 y 9). `Searching` puede depender del plate solving, que está fuera del bucle de 100 ms (§8.4 del contexto) |
-| Satélite | El satélite, relativo al centro de la cámara (§5 del contexto) | M y N mayores (5 y 10), para no confirmar con una estrella o un objeto que cruza. Puede desaparecer: un satélite LEO que entra en sombra no reaparece en el resto del pase. Por eso no hay vuelta automática desde `Lost` (§4.4) |
+| Estrellas | La estrella principal (fuente quieta respecto al cielo) | M y N pequeños (3 y 5). Elegir la estrella principal queda fuera (issues 8, 14 y 9). `Searching` puede depender del plate solving, que se mantiene fuera del bucle por fotograma (requisito del contexto §5: ~100 ms por fotograma; arranque de 4–5 s aceptable) |
+| Satélite | El satélite, relativo al centro de la cámara (§5 del contexto) | M y N mayores (5 y 10), para no confirmar con una estrella o un objeto que cruza. Puede desaparecer: un satélite LEO que entra en sombra no reaparece en el resto del pase. Por eso desde `Lost` solo se vuelve a `Tracking` por M confirmaciones (§4.1); no hay vuelta automática a `Searching` (§4.4) |
 | Haz láser | El haz, cuando es el modo elegido | Intermitente (§5 del contexto: «no siempre se verá»; más difícil en SFEL). N alto (10). En modo satélite o estrellas, el haz es detección secundaria y se añade a la salida si se ve |
 
 El umbral de salto está en arcsec en todos los modos (§4.5), porque las escalas de las dos cámaras difieren ×25. El seguimiento sidéreo de la montura **se ve en las imágenes**, así que no se pregunta al ROA.
