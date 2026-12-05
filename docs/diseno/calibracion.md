@@ -1,7 +1,7 @@
 # Contrato de calibración por cámara (`calibration`)
 
 **Estado:** borrador para revisión (2026-12-01; respuestas del ROA integradas el 2026-11-30) · **Autor del diseño:** Juan (equipo de imagen y apuntado) · **Revisores:** Manulo y Adriana
-**Issue:** «Contrato de calibración por cámara» (`docs/plan-issues.md` §3), milestone *Fase 1 – Contratos*.
+**Issue:** «Contrato de calibración por cámara» (issue 3 de `docs/plan-issues.md`), milestone *Fase 1 – Contratos*.
 **Requisitos que cubre:** `docs/contexto_proyecto.md` §2 (tabla de telescopios y cámaras y sus consecuencias) y §8.3.
 **Depende de:** el contrato de la fuente de fotogramas (`docs/diseno/fuente_fotogramas.md`: `camera_id`, recorte `StartX/StartY`, volteo de adquisición) y de la adopción de `dpot` (issue 8; `libs/dpot/`, PR #6).
 **Respuestas del ROA (2026-11-30, Ángel; `docs/contexto_proyecto.md` §2 y §12):** las cinco preguntas de la versión anterior quedan **respondidas** y pasan a **[Decidido]**: signo del desvío (D2), incertidumbres y escala de la RASA (D13), elevación (D14), diafragma y eje del receptor (D15) y validez de la calibración (D16). Cambios principales: escala de la RASA 1,9325″/px; cada σ lleva su tipo (`sigma_kind`); `receiver_axis` pasa a `assumed` (centro del sensor); la posición del diafragma es un dato de sesión; cada valor lleva fecha de medida y fuente, y §10.3 explica cómo rellena el ROA el JSON. Las preguntas respondidas se han quitado de §16.
