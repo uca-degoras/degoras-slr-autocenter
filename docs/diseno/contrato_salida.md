@@ -200,7 +200,7 @@ struct FrameResult {
 | **Cerca del cénit** (`cos(El) ≈ 0`) | `"Ok"` | `"Tracking"` | Presente | `dAzCosEl_arcsec` y `dEl_arcsec` presentes; `dAz_arcsec: null` y `daz_reason: "NearZenith"`. |
 | **Calibración ausente o desajustada** | `"Ok"` | `"Tracking"` | Presente | Desvío en píxeles (`dx_px`, `dy_px`) relleno; ángulos en arcsec a `null` y `daz_reason: "CalibrationWithheld"`. |
 | **Pérdida temporal o maniobra de montura** | `"Ok"` | `"Unstable"` o `"Lost"` | Presente (`"Held"`) | Mantiene el último vector válido congelado incrementando `age_frames` y `age_s` hasta superar el límite (`stale: true`). |
-| **Fotograma ilegible / corrupto** | `"NoImage"` | `"Unstable"` o `"Lost"` | `null` o `"Held"` | `target_metrics: null`, `laser_beam.detected: false`, `stars: []` y aviso registrado en `warnings`. |
+| **Fotograma ilegible / corrupto** | `"NoImage"` | `"Searching"`, `"Unstable"` o `"Lost"` | `"Held"` (si había vector previo) o `null` (si estaba en `"Searching"`) | Mantiene congelado (`"Held"`) el último vector válido en sesión (y `null` únicamente si ocurre en `Searching` sin detección previa); `target_metrics: null`, `laser_beam.detected: false`, `stars: []` y aviso registrado en `warnings`. |
 
 ### Ejemplo de salida JSON (seguimiento nominal con calibración activa)
 
