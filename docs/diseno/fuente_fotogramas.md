@@ -1,7 +1,7 @@
 # Contrato de la interfaz de fuente de fotogramas (`frame_source`)
 
 **Estado:** borrador para revisión, actualizado con la librería `dpot` (2026-11-23); última revisión: 2026-12-03 · **Autor del diseño:** Juan (equipo de imagen y apuntado) · **Revisores:** Javi y Ramón
-**Issue:** «Contrato de la interfaz de fuente de fotogramas» (`docs/plan-issues.md` §1), milestone *Fase 1 – Contratos*.
+**Issue:** «Contrato de la interfaz de fuente de fotogramas» (issue 1 de `docs/plan-issues.md`), milestone *Fase 1 – Contratos*.
 **Requisitos que cubre:** `docs/contexto_proyecto.md` §5 (Entrada: la arquitectura debe permitir DegorasASI) y §8.2.
 **Revisión con `dpot` (2026-11-23):** la librería del ROA ya está en `libs/dpot/` (PR #6) y `docs/contexto_proyecto.md` §4 recoge sus hallazgos. Esta revisión adopta su `Frame`, `io::loadFrame` e `io::captureTime`, y corrige tres supuestos del borrador anterior: el `.txt` es **por fotograma** (no por serie), hay **hora por fotograma** (`frame_times.csv`) y el nombre del fichero **trunca** las décimas de minuto. 
 
