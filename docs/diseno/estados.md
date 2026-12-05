@@ -5,6 +5,7 @@
 **Requisitos que cubre:** `docs/contexto_proyecto.md` §5 (pérdida de blanco sin excepciones ni cierres; señal de montura) y §6 (estabilidad y máquina de estados).
 **Depende de:** el contrato de la fuente de fotogramas (`docs/diseno/fuente_fotogramas.md`: `ReadStatus`, `index`, descartados en `Realtime`), el contrato de calibración (`docs/diseno/calibracion.md`: `CalibrationState`, `DazReason`) y, para el formato de lo que se publica, la issue 2 (contrato de salida, aún sin redactar). La señal de montura la define la issue 5; la elección del objetivo, las issues 8 (estrella principal), 14 (satélite) y 9 (elección en la interfaz).
 **Revisión del 2026-12-03 (tras la primera revisión de Juan).** Pasan a **[Decidido]**: la función pura, el holdoff, `stale_after_frames` y las causas de `Unstable` y `Lost` (salvo `SeriesInconsistent` como causa de `Lost`, que sigue como **[Propuesta]**); M de K opcional y desactivado por defecto, seguir detectando con la señal activa y derivar el tiempo del índice solo con hora `Unknown`; `ReferenceUnusable` con píxeles respecto a `frame_center` (indicando la referencia pedida y el error); el tratamiento de `Corrupt` y `Timeout` de las filas 6 a 8 de §8; el criterio de que un `Timeout` suma 1 al reloj de inestabilidad (el valor sigue siendo SUPUESTO); y los umbrales en píxeles opcionales, con el criterio de salto desactivado **con aviso visible** cuando no hay escala ni umbral en píxeles (§4.5). Siguen como **[Propuesta]** la forma exacta de los campos de §2 (la fija la issue 2), la interfaz de §11 (la revisan Ramón y Mireya) y el candidato «sin usar» en el overlay (issue 9).
+**Revisión del 2026-12-05 (revisión de Mireya: QA y pruebas).** (1) Los contadores y la transición de `StepResult` pasan de un comentario a los tipos `Counters` y `Transition` (§11), que son lo que comprueba el test 2 de §13. (2) La candidata trae el desvío completo ya calculado por `calibration` (`calibration::Deviation`, que agrupa el desvío en píxeles, la referencia y el `SkyOffset`; `calibracion.md` §11), porque la máquina nunca convierte (§1); la elevación llega dentro de ese desvío. Cuando cambia la referencia o la calibración, el llamante recalcula el desvío del vector retenido y se lo pasa con `rebind` (§9.2). (3) Se aclara que, al desactivarse la señal, los contadores de `Searching` y `Lost` se reinician a 0 (§6.1).
 **Revisión del 2026-12-05 (respuestas del ROA, Jesús Relinque y Ángel Vera).** Se aplican las respuestas a las preguntas de §15: el vector retenido no caduca por defecto y su edad máxima es configurable (§7.1); un corte del enlace de la señal de montura, que será de microsegundos, no interrumpe el procesado: se conserva el último valor y solo se marca si dura más de `mount_link_timeout` (§6.2), con lo que desaparece la causa `MountLinkLost`; el haz no tiene un tiempo normal sin verse y se publica si se ve o no (§7.5); y se recoge la sugerencia del ROA de una futura entrada `laser_firing` (§6.4). Lo que viene de las respuestas se cita como «requisito (ROA, 05/12)»; los nombres y valores nuevos son **[Propuesta]**. La pregunta sobre el estado en cada fotograma sigue abierta, reformulada (§15).
 
 ## Cómo leer este documento
@@ -55,12 +56,12 @@ La máquina es una **función de transición pura** **[Decidido]**: recibe un `S
 | `read` | `ReadStatus` (`Ok`, `Corrupt`, `Timeout`, `EndOfSource`, `Fatal`) | Fuente (`fuente_fotogramas.md` §4) |
 | `index` | Índice del fotograma. Los huecos (descartados, corruptos) se ven como saltos | Fuente |
 | `time` | Hora del fotograma y su calidad (`TimeQuality`), si existe | Fuente (§2.3 de la fuente) |
-| `candidate` | Detección candidata del objetivo (centroide en píxeles del fotograma) o ninguna. Solo con `read = Ok` | Detección (issues 8, 14 y 9) |
+| `candidate` | Detección candidata del objetivo o ninguna. Solo con `read = Ok`. Trae el centroide en píxeles del fotograma y su **desvío completo ya calculado** por `calibration` (`calibration::Deviation`, `calibracion.md` §11): desvío en píxeles respecto a la referencia, la referencia usada (y la pedida, si es `ReferenceUnusable`) y el `SkyOffset` (`calibracion.md` §11), ausente si no hay escala utilizable y con `dAz` ausente y su `DazReason` (`calibracion.md` §8.2) si no hay elevación o es `NaN` | Detección (issues 8, 14 y 9) y `calibration` (`to_sky`) |
 | `blur_flag`, `global_change_flag` | El fotograma está emborronado o la imagen cambia globalmente (§5) | Análisis de estabilidad del núcleo |
 | `series_inconsistent` | El fotograma trae un aviso de que cámara, tamaño, recorte, volteo o formato no coinciden con `SeriesInfo` (`fuente_fotogramas.md` §7) | Fuente |
 | `mount` | `NotConfigured`, `Inactive` o `Active` (§6), y `mount_link_lost` si el corte del enlace supera `mount_link_timeout` (§6.2) | `mount_signal` (issue 5) |
 | `scale` | Escala utilizable en arcsec por píxel del fotograma (tras reducción), o ninguna | `calibration` (`Ready` o `MismatchAccepted`) |
-| `calibration` | `CalibrationState` y si hay elevación | `calibration` |
+| `calibration` | `CalibrationState` | `calibration` |
 | `reset` | Motivo de reinicio, si lo hay (§9) | Llamante |
 
 ### 2.2 Salida por paso
@@ -75,8 +76,8 @@ La máquina es una **función de transición pura** **[Decidido]**: recibe un `S
 | `mount_signal` | Estado de la señal de montura usado en este paso y si el enlace se dio por perdido (`mount_link_lost`, §6.2) |
 | `calibration` | Estado de la calibración, tal como lo da `calibration` |
 | `jump_check` | Cómo se evalúa el criterio de salto en este paso (`ArcsecScale`, `PixelThreshold` o `Disabled`) y, si está desactivado, el aviso visible (§4.5) |
-| `counters` | Confirmaciones, fallos, estables, reloj de inestabilidad, descartados y reinicios |
-| `transition` | La transición ocurrida en este paso, si la hubo (para el registro y la GUI) |
+| `counters` | `Counters` (§11): confirmaciones, fallos, estables, holdoff pendiente, reloj de inestabilidad, descartados y reinicios |
+| `transition` | `Transition` (§11): estado de origen y de destino, causas y reinicio, si hubo transición en este paso (para el registro y la GUI) |
 
 **[Decidido]** la máquina recibe «detección candidata o ninguna». **[Propuesta]** la forma exacta de los campos de §2: la fija el contrato de salida (issue 2).
 
@@ -171,7 +172,7 @@ Todos los contadores cuentan **fotogramas procesados**, no segundos; el tiempo s
 
 - **Entrar [Decidido]:** a la **primera** marca de inestabilidad (señal de montura, salto, emborronamiento o cambio global). Es la opción conservadora de §6 del contexto («sin usarlo para el vector»). El fotograma que dispara la entrada no se usa.
 - **Salir a `Tracking` [Decidido]:** tras `settle_frames` S fotogramas **estables con detección**. La posición nueva se acepta como la del objetivo: un salto que se queda quieto es el resultado de la maniobra.
-- **Holdoff tras la señal [Decidido]:** al desactivarse la señal, se esperan `post_signal_holdoff_frames` fotogramas entregados (`Ok`) antes de contar estables. Durante ese tiempo la causa es `Settling` y no se cuentan fallos.
+- **Holdoff tras la señal [Decidido]:** en `Searching` y `Lost`, al desactivarse la señal los contadores se reinician a 0 (§6.1, fila 19 de §8). En `Unstable`, se esperan `post_signal_holdoff_frames` fotogramas entregados (`Ok`) antes de contar estables. Durante ese tiempo la causa es `Settling` y no se cuentan fallos.
 - **Fallos en `Unstable`:** con la señal activa o el holdoff pendiente no se cuentan. Sin causa activa, un fotograma sin candidata, `Corrupt`, `Timeout` o con `series_inconsistent` es un fallo y pone `stable_count = 0`; con N fallos pasa a `Lost` (`TargetNotFound`, `NoImage` o `SeriesInconsistent` **[Propuesta]**).
 - **Duración máxima [Decidido, D7]:** el reloj de inestabilidad cuenta fotogramas desde la entrada y **se detiene mientras la señal de montura está activa**. Al llegar a `unstable_timeout_frames`, pasa a `Lost` con causa `UnstableTimeout`. El vector `Held` se conserva y nunca se ofrece como actual (`freshness = Held`, §7.1).
   - El reloj avanza por el incremento del `index` entre pasos (los descartados y los corruptos son tiempo transcurrido). Un `Timeout` suma 1 **[Decidido]**. El valor es SUPUESTO: en directo, un `Timeout` equivale a un periodo.
@@ -261,7 +262,7 @@ La señal de montura activa fuerza `Unstable` con causa `MountSignal`, **por enc
 
 - en `Tracking`, se pasa a `Unstable` en ese mismo fotograma, que no se usa;
 - en `Unstable`, la causa se mantiene, `stable_count = 0`, el holdoff se reinicia y el reloj de §4.3 se detiene;
-- en `Searching` y en `Lost`, los contadores se **congelan** y no hay transición;
+- en `Searching` y en `Lost`, los contadores se **congelan** y no hay transición. Al desactivarse la señal se **reinician a 0** (fila 19 de §8), porque las detecciones anteriores a la maniobra no son comparables con las posteriores;
 - no se cuentan fallos ni confirmaciones.
 
 La detección se sigue calculando si el presupuesto de ~100 ms lo permite **[Decidido]**, **sin cambiar el estado ni el vector** y sin alimentar los contadores.
@@ -326,7 +327,7 @@ Cada uno es una prueba obligatoria (§13):
 1. **I1.** `Fresh` solo en `Tracking`, con medida de este fotograma y edad 0.
 2. **I2.** En `Unstable` y `Lost`, el `vector` no cambia salvo su edad (y `stale`).
 3. **I3.** Sin valor previo (primera búsqueda), el `vector` está **ausente**, nunca a cero.
-4. **I4.** Un `Held` conserva sus arcsec tal como se calcularon: no se recalculan solos entre fotogramas. Solo un cambio de referencia o de calibración los recalcula (§9.2).
+4. **I4.** Un `Held` conserva sus arcsec tal como se calcularon: no se recalculan solos entre fotogramas. Solo un cambio de referencia o de calibración los sustituye: lo recalcula el llamante y lo pasa con `rebind` (§9.2).
 5. **I5.** Con la señal de montura activa nunca se ofrece un vector `Fresh`. Un `Held` pasa a `stale` solo si hay una edad máxima configurada y se supera (§7.1).
 6. **I6.** Ningún `vector` publicado contiene NaN o infinito.
 
@@ -360,12 +361,12 @@ La **señal de montura** (filas 4, 8, 19 y 21) se evalúa **antes** que el resul
 | 10 | `EndOfSource` o `request_stop()` | Sesión `Finished`. Estado `Searching` conservado. `input` = `Finished`. Sin vector. Los pasos posteriores no cambian nada | Sesión `Finished`. Estado `Tracking` conservado. `input` = `Finished`. `vector` conservado, con su frescura | Sesión `Finished`. Estado `Unstable` conservado. `input` = `Finished`. `vector` `Held` conservado | Sesión `Finished`. Estado `Lost` conservado. `input` = `Finished`. `vector` `Held` conservado |
 | 11 | `Fatal` | Sesión `Failed`. Estado `Searching` conservado. `input` = `Failed`. Sin vector. Hay que cerrar y reabrir | Sesión `Failed`. Estado `Tracking` conservado. `input` = `Failed`. `vector` conservado, con su edad. Cerrar y reabrir | Sesión `Failed`. Estado `Unstable` conservado. `input` = `Failed`. `vector` `Held` conservado. Cerrar y reabrir | Sesión `Failed`. Estado `Lost` conservado. `input` = `Failed`. `vector` `Held` conservado. Cerrar y reabrir |
 | 12 | Reinicio (`open()` nuevo, cambio de modo o de geometría, orden del operador; §9) | Se queda en `Searching`; contadores a 0; `resets` + 1 | Pasa a `Searching`; contadores a 0; vector retenido descartado; `resets` + 1 | Pasa a `Searching`; contadores a 0; vector retenido descartado; `resets` + 1 | Pasa a `Searching`; contadores a 0; vector retenido descartado; `resets` + 1 |
-| 13 | Cambia la referencia o los valores de calibración (sin cambio de geometría; §9.2) | No hay vector que recalcular. Sin cambio de estado | Sin cambio de estado. El último vector se recalcula desde su centroide en píxeles con la nueva referencia | Sin cambio de estado. El vector `Held` se recalcula desde su centroide en píxeles | Sin cambio de estado. El vector `Held` se recalcula desde su centroide en píxeles |
+| 13 | Cambia la referencia o los valores de calibración (sin cambio de geometría; §9.2) | No hay vector que recalcular. Sin cambio de estado | Sin cambio de estado. El llamante recalcula el desvío desde el centroide y lo pasa con `rebind`; la máquina solo lo reemplaza en el `Held` (§9.2) | Sin cambio de estado. El llamante recalcula el desvío y lo pasa con `rebind`; la máquina solo lo reemplaza en el `Held` | Sin cambio de estado. El llamante recalcula el desvío y lo pasa con `rebind`; la máquina solo lo reemplaza en el `Held` |
 | 14 | Calibración `Missing` | Sin cambio de estado. Solo píxeles respecto a `frame_center`; referencia indicada | Sin cambio de estado. `vector` en píxeles, sin arcsec; referencia indicada | Sin cambio de estado. `Held` en píxeles, sin arcsec | Sin cambio de estado. `Held` en píxeles, sin arcsec |
 | 15 | Calibración `Mismatch` | Sin cambio de estado. Píxeles; arcsec retenidos | Sin cambio de estado. `vector` en píxeles; arcsec retenidos | Sin cambio de estado. `Held` en píxeles; arcsec retenidos | Sin cambio de estado. `Held` en píxeles; arcsec retenidos |
 | 16 | Calibración `MismatchAccepted` | Sin cambio de estado. Arcsec publicados y marcados como no fiables | Sin cambio de estado. `vector` con arcsec marcados | Sin cambio de estado. `Held` con arcsec marcados | Sin cambio de estado. `Held` con arcsec marcados |
 | 17 | Calibración `ReferenceUnusable` | **No impide arrancar** [Decidido]. Se trata como `Missing`: solo píxeles, error de configuración visible. Sin cambio de estado | Igual: solo píxeles, error visible. Sin cambio de estado | Igual: `Held` en píxeles, error visible. Sin cambio de estado | Igual: `Held` en píxeles, error visible. Sin cambio de estado |
-| 18 | Sin elevación | Sin cambio de estado. `dAz` ausente con `DazReason` | Sin cambio de estado. `dAz` ausente con `DazReason` | Sin cambio de estado. `dAz` ausente con `DazReason` | Sin cambio de estado. `dAz` ausente con `DazReason` |
+| 18 | Sin elevación (o `NaN`): la candidata llega con `SkyOffset` sin `dAz` y con `DazReason` (`ElevationUnavailable`, `calibracion.md` §8.2 y §13) | Sin cambio de estado. `dAz` ausente con `DazReason` | Sin cambio de estado. `dAz` ausente con `DazReason` | Sin cambio de estado. `dAz` ausente con `DazReason` | Sin cambio de estado. `dAz` ausente con `DazReason` |
 | 19 | La señal de montura se desactiva | Reanuda los contadores desde 0 (`confirm_count` = 0) | No aplica (no se está en `Tracking` con la señal activa) | Inicia el holdoff (`Settling`); el reloj de §4.3 reanuda | Reanuda los contadores desde 0 (`confirm_count` = 0) |
 | 20 | Señal no configurada | Se trata como inactiva: sin efecto | Se trata como inactiva: sin efecto | Se trata como inactiva: sin efecto | Se trata como inactiva: sin efecto |
 | 21 | Corte del enlace de la señal de montura (§6.2) | Hasta `mount_link_timeout`: se conserva el último valor y se sigue procesando; el corte no cambia el estado ni los contadores. Más allá: se trata como inactiva (si estaba activa, como la fila 19: reanuda los contadores desde 0) y `mount_link_lost` = `true` | Hasta `mount_link_timeout`: se conserva el último valor y se sigue procesando; el corte no cambia el estado ni el vector. Más allá: se trata como inactiva (ya lo estaba, pues con la señal activa no se está en `Tracking`) y `mount_link_lost` = `true`; sin cambio de estado | Hasta `mount_link_timeout`: se conserva el último valor y se sigue procesando; el corte no cambia el estado. Más allá: si el último valor era activo, equivale a su desactivación (fila 19: inicia el holdoff, `Settling`); si no, sin efecto; `mount_link_lost` = `true` | Hasta `mount_link_timeout`: se conserva el último valor y se sigue procesando; el corte no cambia el estado ni el vector. Más allá: se trata como inactiva (si estaba activa, como la fila 19: reanuda los contadores desde 0) y `mount_link_lost` = `true` |
@@ -391,14 +392,14 @@ Cuando cambia algo que hace **incomparables los píxeles** (o un cambio de modo)
 - un cambio de modo (estrellas, satélite, haz);
 - un reinicio explícito del operador.
 
-### 9.2 Sin reinicio: el vector se recalcula
+### 9.2 Sin reinicio: el llamante recalcula el desvío **[Propuesta]**
 
-No reinicia, y el último vector se **recalcula** a partir de su centroide en píxeles, que se guarda junto a él:
+No reinicia. La máquina **nunca convierte** (§1): el llamante (`core`) recalcula con `calibration` el desvío del vector retenido, a partir de su centroide en píxeles (que `TrackedVector` expone), y se lo pasa a la máquina con `rebind(Deviation)`. La máquina solo **reemplaza el desvío del `Held`**: la frescura, la edad y el índice de origen no cambian, y sin `Held` no hace nada. Se recalcula cuando cambia:
 
 - el cambio del punto de referencia (nombre, `manual_reference`, medida de sesión del diafragma);
 - la recarga del JSON de calibración con valores nuevos.
 
-Mover el punto de referencia en la GUI es normal y no debe tirar el seguimiento. Si el recálculo cambia el estado de la calibración (por ejemplo a `Mismatch`), solo se retiran los arcsec; la máquina de estados no cambia.
+Mover el punto de referencia en la GUI es normal y no debe tirar el seguimiento. Si el recálculo cambia el estado de la calibración (por ejemplo a `Mismatch`), el desvío que recibe la máquina ya viene sin arcsec; la máquina de estados no cambia.
 
 ### 9.3 Discrepancia dentro de una serie
 
@@ -422,7 +423,7 @@ El umbral de salto está en arcsec en todos los modos (§4.5), porque las escala
 
 ## 11. Interfaz **[Propuesta]** (pendiente de la revisión de Ramón y Mireya)
 
-C++20, sin implementación, nombres provisionales. Reutiliza `calibration::CalibrationState`, `calibration::SkyOffset` y `frame_source::ReadStatus`. Ninguna función lanza.
+C++20, sin implementación, nombres provisionales. Reutiliza `calibration::CalibrationState`, `calibration::SkyOffset` y `calibration::Deviation` (`calibracion.md` §11) y `frame_source::ReadStatus`. Ninguna función lanza.
 
 ```cpp
 namespace tracking {
@@ -443,7 +444,8 @@ enum class UnstableCause : std::uint8_t {
 
 enum class ResetReason { NewSeries, ModeChange, GeometryChange, Operator };
 
-struct Candidate { double x_px, y_px; };              // en píxeles del fotograma (reducido si reduction_k > 1)
+// Desvío completo que produce calibration (calibration::Deviation, calibracion.md §11): la máquina nunca convierte (§1).
+struct Candidate { double x_px, y_px; calibration::Deviation deviation; };   // centroide en píxeles del fotograma (reducido si reduction_k > 1)
 
 struct Params {                                       // §4.5; valores iniciales por modo, todos SUPUESTO
     int confirm_frames, settle_frames, post_signal_holdoff_frames;
@@ -470,13 +472,26 @@ struct StepInput {
 };
 
 struct TrackedVector {
-    double centroid_x_px, centroid_y_px;              // se guarda para poder recalcular (§9.2)
-    calibration::SkyOffset sky;                       // ausente si se retienen arcsec (§7.4)
+    double centroid_x_px, centroid_y_px;              // expuesto: el llamante recalcula el desvío desde aquí (§9.2)
+    calibration::Deviation deviation;                 // sky ausente si se retienen arcsec (§7.4)
     Freshness freshness;
     std::uint64_t source_frame_index;
     std::uint64_t age_frames;
     std::optional<double> age_s;
     bool stale;
+};
+
+// Contadores y transición [Propuesta]: lo que comprueba el test 2 de §13 y lo que se registra y se ve en la GUI.
+struct Counters {
+    int confirm_count, miss_count, stable_count, holdoff_remaining;
+    std::uint64_t unstable_elapsed_frames, dropped, resets;
+};
+
+struct Transition {
+    TrackState from, to;
+    std::uint8_t unstable_causes;                     // máscara de UnstableCause
+    LostCause lost_cause;
+    std::optional<ResetReason> reset;
 };
 
 struct StepResult {
@@ -489,14 +504,15 @@ struct StepResult {
     std::optional<TrackedVector> vector;              // ausente si nunca hubo uno (I3)
     JumpCheck jump_check;                             // Disabled -> warnings no vacío, nunca en silencio
     std::vector<std::string> warnings;                // avisos visibles de este paso (§4.5)
-    // contadores y última transición, para el registro y la GUI
+    Counters counters;
+    std::optional<Transition> transition;             // ausente si no hubo transición en este paso
 };
 
 class TrackingMachine {
 public:
     TrackingMachine(Mode, Params) noexcept;
     StepResult step(const StepInput&) noexcept;       // función de transición; no lanza
-    void rebind_calibration(const calibration::BoundCalibration&) noexcept;   // §9.2: recalcula el vector retenido
+    void rebind(const calibration::Deviation&) noexcept;   // §9.2 [Propuesta]: reemplaza el desvío del Held; sin Held, no hace nada
 };
 
 } // namespace tracking
@@ -524,7 +540,7 @@ public:
 | Corte del enlace de la señal de montura | Hasta `mount_link_timeout`: se conserva el último valor y se sigue procesando. Más allá: se trata como inactiva y se marca `mount_link_lost` (§6.2) |
 | Reloj de inestabilidad con la señal activa de forma indefinida | No se agota (§4.3): queda `Unstable` y el vector, `Held` |
 | Sin escala ni umbral en píxeles | Criterio de salto desactivado, con `jump_check = Disabled` y aviso visible en cada resultado (§4.5) |
-| Cambio de referencia durante `Lost` | El vector retenido se recalcula (§9.2); el estado no cambia |
+| Cambio de referencia durante `Lost` | El llamante recalcula el desvío del vector retenido y la máquina lo reemplaza con `rebind` (§9.2); el estado no cambia |
 
 ---
 
@@ -533,21 +549,21 @@ public:
 Los tests siguen la regla del proyecto: datos sintéticos de solución conocida y, si los hay, recortes reales en `tests/data/`. Se compila con ucrt64 y, si es posible, con clang64. La máquina es una función pura, así que las pruebas 1 a 9 no necesitan imágenes.
 
 1. **Transiciones con índices exactos.** Con `MemoryFrameSource` en `Fast` (o directamente con `StepInput` sintéticos): el objetivo presente → ausente → presente. Para M, N y S dados, el test comprueba el **índice exacto** de cada transición (`Searching` → `Tracking` en el M-ésimo, `Tracking` → `Lost` en el N-ésimo fallo, `Lost` → `Tracking` en el M-ésimo).
-2. **Tabla de eventos × estados (§8).** Para **cada celda** de §8 (21 filas × 4 estados) hay un test que parte del estado de la columna, aplica el evento de la fila y comprueba el estado siguiente, los contadores, `freshness` y la edad. Una celda sin test no se considera cubierta.
+2. **Tabla de eventos × estados (§8).** Para **cada celda** de §8 (21 filas × 4 estados) hay un test que parte del estado de la columna, aplica el evento de la fila y comprueba el estado siguiente, los `Counters`, la `Transition`, `freshness` y la edad. Una celda sin test no se considera cubierta.
 3. **Invariantes de la salida (I1 a I6, §7.3), obligatorios [Decidido].** Se comprueban **en cada paso** de todas las pruebas, no solo en una:
    - I1: `Fresh` solo en `Tracking` con medida y edad 0.
    - I2: en `Unstable` y `Lost` el vector no cambia salvo edad y `stale`.
    - I3: sin valor previo, vector ausente (no cero).
-   - I4: un `Held` conserva sus arcsec; solo un cambio de referencia o calibración los recalcula.
+   - I4: un `Held` conserva sus arcsec; solo un cambio de referencia o calibración los sustituye, mediante `rebind` con el desvío que recalcula el llamante.
    - I5: con la señal activa, nunca `Fresh`; el `Held` pasa a `stale` solo si hay edad máxima configurada y se supera.
    - I6: nada de NaN ni infinito en lo publicado.
-4. **Señal de montura (D9).** Señal no configurada → inactiva. Corte del enlace (§6.2, fila 21): hasta `mount_link_timeout` se conserva el último valor y no cambia el estado; más allá, se trata como inactiva con `mount_link_lost` = `true`, sin pasar a `Unstable` por el corte (el temporizador se prueba en `mount_signal`, con reloj inyectado). Señal activa en cada estado (filas 4, 8, 19). Prioridad sobre el salto, el emborronamiento y el cambio global en el mismo fotograma. Al desactivarse: holdoff y luego `S` estables.
+4. **Señal de montura (D9).** Señal no configurada → inactiva. Corte del enlace (§6.2, fila 21): hasta `mount_link_timeout` se conserva el último valor y no cambia el estado; más allá, se trata como inactiva con `mount_link_lost` = `true`, sin pasar a `Unstable` por el corte (el temporizador se prueba en `mount_signal`, con reloj inyectado). Señal activa en cada estado (filas 4, 8, 19). Prioridad sobre el salto, el emborronamiento y el cambio global en el mismo fotograma. Al desactivarse: en `Unstable`, holdoff y luego `S` estables; en `Searching` y `Lost`, los contadores reanudan desde 0 (fila 19).
 5. **Inestabilidad (D7).** Con imagen: tras `unstable_timeout_frames`, `Lost` con causa `UnstableTimeout`. Con señal activa: el reloj **no** avanza y el estado no pasa a `Lost`; el `Held` se conserva y es `stale` solo si hay edad máxima configurada y se supera.
 6. **Huecos y descartados.** `index` con saltos: los contadores no cambian, `dropped` suma y el salto no se juzga si el hueco supera G. `age_frames` crece por el salto.
-7. **Reinicios (D11).** Una serie nueva, un cambio de modo o de geometría: `Searching`, contadores a 0, vector descartado, `resets` + 1. Un cambio de referencia o de valores de calibración: sin reinicio y vector recalculado desde su centroide. Un fotograma con `series_inconsistent`: fallo con causa `SeriesInconsistent`, sin volver a enlazar.
+7. **Reinicios (D11).** Una serie nueva, un cambio de modo o de geometría: `Searching`, contadores a 0, vector descartado, `resets` + 1. Un cambio de referencia o de valores de calibración: sin reinicio; el llamante recalcula el desvío desde el centroide y la máquina lo reemplaza con `rebind` (sin `Held`, `rebind` no hace nada; frescura, edad e índice de origen no cambian). Un fotograma con `series_inconsistent`: fallo con causa `SeriesInconsistent`, sin volver a enlazar.
 8. **Calibración (§8 filas 14 a 18).** `Missing`, `Mismatch`, `MismatchAccepted`, `ReferenceUnusable` y sin elevación: el estado de seguimiento **no cambia**. Con `ReferenceUnusable`, la aplicación **arranca**, publica solo píxeles respecto a `frame_center` con el error de configuración y el nombre de la referencia visibles, y no cambia de referencia en silencio. **Salto sin escala:** con la calibración `Missing` y `jump_threshold_px` configurado, se usa el umbral en píxeles (`PixelThreshold`); sin escala ni umbral en píxeles, el salto queda desactivado y la salida lleva `jump_check = Disabled` con un aviso en **cada** resultado mientras dure, nunca en silencio.
 9. **Sesión.** `EndOfSource` y `request_stop()`: `Finished`, estado conservado, pasos posteriores sin efecto. `Fatal`: `Failed`. Ninguno pasa a `Lost`.
-10. **Inyección de fallos, sin excepciones ni cierres [Decidido].** Cada evento (`Corrupt`, `Timeout`, `EndOfSource`, `Fatal`, señal que se activa y desactiva, calibración `Missing`/`Mismatch`/`ReferenceUnusable`, elevación `NaN`, centroide `NaN`, lista de detecciones vacía, imagen toda negra o saturada, cambio de tamaño a mitad de serie, PNG truncado real en `tests/data/`) se inyecta en cada estado. El test envuelve la llamada en `try/catch` y **falla si escapa cualquier excepción**.
+10. **Inyección de fallos, sin excepciones ni cierres [Decidido].** Cada evento (`Corrupt`, `Timeout`, `EndOfSource`, `Fatal`, señal que se activa y desactiva, calibración `Missing`/`Mismatch`/`ReferenceUnusable`, elevación `NaN` (la candidata trae un `SkyOffset` sin `dAz`, con `DazReason`), centroide `NaN`, lista de detecciones vacía, imagen toda negra o saturada, cambio de tamaño a mitad de serie, PNG truncado real en `tests/data/`) se inyecta en cada estado. El test envuelve la llamada en `try/catch` y **falla si escapa cualquier excepción**.
 11. **Prueba aleatoria con semilla.** Secuencias de eventos al azar (semilla fija, registrada). En cada paso se comprueba: no escapa ninguna excepción; solo ocurren transiciones de la tabla de §8; se cumplen I1 a I6; los contadores nunca son negativos. Se ejecutan al menos 10⁶ pasos y la memoria no crece (las trayectorias guardan coordenadas, no fotogramas, `fuente_fotogramas.md` §5).
 12. **Determinismo.** La misma secuencia de entradas da la misma secuencia de salidas, dos veces seguidas.
 13. **Datos reales con el blanco perdido a propósito.** Sobre series de calibración (`tests/data/`), se borra el objetivo (se pinta fondo sobre la estrella) a partir del fotograma k. Se espera `Lost` en k + N. Se ejecuta con la CLI en ucrt64 y clang64: código de salida 0, cero excepciones, sin cierre. Medida de la latencia de transición y de las transiciones falsas, anotada en `docs/experimentos/` **[Decidido]** (valores iniciales de §4.5 a validar).
@@ -575,7 +591,7 @@ Pensado para la memoria de I+D. Juan tomó las decisiones el 2026-12-03. Las res
 | D8 | Valor congelado siempre, con edad. `stale` solo si hay edad máxima configurada (`stale_after_s`), **desactivada por defecto** | *Retirarlo al caducar*: §5 pide «último valor congelado» y el ROA mantiene la posición aunque no se encuentre (05/12). *Caducar a los 5 s por defecto*: era SUPUESTO y contradice esa respuesta | [Decidido] el valor congelado siempre; edad máxima configurable y desactivada por defecto: requisito (ROA, 05/12) |
 | D9 | La señal de montura tiene prioridad absoluta: activa, fuerza `Unstable` **[Decidido]**. No configurada → inactiva **[Decidido]**. Un corte del enlace conserva el último valor y se sigue procesando (requisito (ROA, 05/12)); si dura más de `mount_link_timeout` (1 s por defecto, **[Propuesta]**), se trata como inactiva y el resultado lo marca (`mount_link_lost`) | *Estado «pausa» propio*: un estado más sin necesidad. *Solo una bandera*: no impediría usar el vector. *Enlace perdido = montura activa* (propuesta anterior, SUPUESTO): los cortes serán de microsegundos y el algoritmo debe seguir (ROA, 05/12) | [Decidido] la prioridad y «no configurada → inactiva»; requisito (ROA, 05/12) conservar el valor y seguir; [Propuesta] `mount_link_timeout` y la marca |
 | D10 | Un solo `vector` con `freshness` (`Fresh` / `Held`), edad y `stale` (solo con edad máxima configurada: el `Held` no caduca por defecto, requisito (ROA, 05/12)). Los invariantes I1–I6 son pruebas obligatorias | *Dos bloques* (`current` y `held`): invita a leer `held` como actual. *Vector solo con medida actual*: `Unstable` y `Tracking` con fallos quedarían sin valor que mostrar | [Decidido] |
-| D11 | Reinicio a `Searching` solo cuando cambian los píxeles comparables (serie, geometría, modo, operador). Un cambio de referencia o de calibración recalcula el vector sin reiniciar | *Reiniciar con cualquier cambio*: mover la referencia en la GUI tiraría el seguimiento. *Nada reinicia*: un volteo o un recorte nuevos invalidarían el vector retenido | [Decidido] |
+| D11 | Reinicio a `Searching` solo cuando cambian los píxeles comparables (serie, geometría, modo, operador). Un cambio de referencia o de calibración no reinicia: el llamante recalcula el desvío y la máquina lo reemplaza (`rebind`, §9.2) | *Reiniciar con cualquier cambio*: mover la referencia en la GUI tiraría el seguimiento. *Nada reinicia*: un volteo o un recorte nuevos invalidarían el vector retenido | [Decidido] que cambiar referencia o calibración no reinicie; [Propuesta] el mecanismo (`rebind` con el desvío que recalcula el llamante) |
 | D12 | Los descartados en `Realtime` son neutros. El salto solo se juzga si el hueco ≤ G | *Contarlos como fallos*: no se leyeron. *Escalar el umbral por el tiempo*: depende de una hora con incertidumbre | [Decidido] |
 | D13 | Una máquina, parámetros por modo. Modos excluyentes en el objetivo principal; el haz es detección secundaria en satélite | *Tres máquinas*: duplicaría la lógica | [Decidido] |
 | D14 | `ReferenceUnusable` **no impide arrancar**: se trata como `Missing`, solo píxeles respecto a `frame_center`, indicando la referencia pedida y el error de configuración. Nunca se cambia de referencia en silencio | *Impedir arrancar*: cerraría la aplicación por una errata de configuración (§5 del contexto) | [Decidido] |
