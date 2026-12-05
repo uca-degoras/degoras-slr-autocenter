@@ -545,6 +545,18 @@ struct Elevation { double rad; ElevationSource source; };
 SkyOffset to_sky(const BoundCalibration&, double x, double y,
                  const std::optional<Elevation>&, const BindOptions&) noexcept;
 
+// [Propuesta] Desvío de un centroide respecto a la referencia: en píxeles del fotograma y, si la calibración lo permite, en arcsec.
+// Lo produce `to_deviation`, la función de conversión de `calibration`; es lo que recibe la máquina de estados (estados.md §11).
+struct Deviation {
+    double dx_px, dy_px;                              // centroide − referencia, en píxeles del fotograma (D1)
+    std::string reference_used;                       // nombre de la referencia usada (§4.3)
+    std::optional<std::string> reference_requested;   // solo con ReferenceUnusable: la pedida y no usable
+    std::optional<SkyOffset> sky;                     // ausente sin escala utilizable; dAz ausente con DazReason (§8.2)
+};
+// Llama a `to_sky` y añade los píxeles y la referencia. Misma regla de robustez: NaN o infinito -> sin `sky` y sin lanzar.
+Deviation to_deviation(const BoundCalibration&, double x, double y,
+                       const std::optional<Elevation>&, const BindOptions&) noexcept;
+
 struct CalibrationBound {
     double sigma_arcsec;      // solo informativa (§9)
     bool complete;            // false si falta alguna sigma
@@ -660,6 +672,7 @@ Pensado para la memoria de I+D. Juan tomó las 12 primeras decisiones el 2026-11
 | — | Comprobaciones de validación concretas de §10.2 (lista de errores y avisos), incluidos los nombres reservados, el aviso con `\|roll\| > 10°` y las de `sigma_kind`, `measured_on`, `source`, `validity` y `equals`. | — | [Decidido] la validación sin excepciones y con todos los errores; [Propuesta] las comprobaciones concretas |
 | — | Aproximación plana de §8.4 (error `ρ²·tan(El)/2`, hasta `ρ²·tan(El)/√3` según la dirección; comprobada contra la fórmula esférica exacta, test 13) y marcar «lejos del centro». | *No acotarla*: en la RASA, a 1° del centro con El = 60° serían ~54″ (hasta 63″). *Fórmula esférica exacta en cada fotograma*: innecesaria cerca del centro, donde trabaja el bucle. | [Decidido] marcar «lejos del centro»; el umbral lo decide la issue de salida. La cota está comprobada (test 13) |
 | — | Interfaz de §11 (tipos, `bind`, `to_sky`, `calibration_bound`). | — | [Propuesta] |
+| — | `Deviation` y `to_deviation` (§11): agrupan el desvío en píxeles, la referencia usada (y la pedida si es `ReferenceUnusable`) y el `SkyOffset`, para que la máquina de estados nunca convierta (`estados.md` §9.2). | *Pasar a la máquina solo el `SkyOffset`*: no lleva el desvío en píxeles ni la referencia. *Que la máquina convierta*: mezcla estado y calibración | [Propuesta] |
 
 ---
 
