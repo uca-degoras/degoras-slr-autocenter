@@ -1,6 +1,6 @@
 # Contexto del proyecto: centrado automático por imagen – Estación SLR del ROA
 
-Última actualización: 03/12/2026 (versión consolidada con todas las respuestas del ROA hasta el 30/11/2026; historial al final).
+Última actualización: 05/12/2026 (versión consolidada del 03/12/2026 más las respuestas del ROA del 05/12/2026; historial al final).
 
 ## 1. Dominio
 **SLR (Satellite Laser Ranging).** La estación dispara pulsos láser a satélites con retrorreflectores y mide el tiempo de ida y vuelta (d = c·t/2) con precisión milimétrica. Usos: órbitas, geodesia, sistemas de referencia y, cada vez más, basura espacial. La estación San Fernando (SFEL) forma parte de la red ILRS.
@@ -77,14 +77,15 @@ Librería estática C++17 `DegorasOpticalTracking` (namespace `dpot`), integrada
 - **Entrada**: ficheros (imágenes y vídeos). En el sistema real se leerá de las cámaras con **DegorasASI** (wrapper del ROA sobre el SDK de ZWO). No es obligatorio integrarlo, pero **la arquitectura debe permitirlo fácilmente**.
 - **Una sola aplicación con tres modos**: **estrellas**, **satélite** y **haz láser**, sobre el mismo núcleo (propuesta de Ángel, «lo más elegante»).
 - **Salida**: estructura C++ **serializable a JSON** (nlohmann-json), mostrada como etiquetas y overlay. Campos mínimos: desvío en **píxeles y en arcsec**, con el acimut en las dos formas (cielo y encoder), posición del centroide y estado de detección; ampliable (seeing/FWHM, haz láser, saturación…).
+- **Objetivos**: satélites con retrorreflector y también **basura espacial** (ROA, 05/12/2026).
 - **Satélites: trabajo relativo al punto de referencia.** No hace falta su posición real en el cielo: basta la distancia al punto de referencia con la escala calibrada.
-- **Señal "montura aplicando offsets / en tránsito"**: hoy no existe; el ROA la añadirá. La aplicación debe estar preparada para recibirla y **dejar de actuar mientras esté activa**. El filtrado de maniobras por análisis de imagen es complementario.
-- **Haz láser**: lo hacemos nosotros. Color → canal verde; monocroma → por forma o diferencia temporal. No siempre se verá; si se detecta, se añade a la salida.
+- **Señal "montura aplicando offsets / en tránsito"**: hoy no existe; el ROA la añadirá. La aplicación debe estar preparada para recibirla y **dejar de actuar mientras esté activa**. **La definición de la señal la proponemos nosotros**, y los cortes del enlace serán de microsegundos: el algoritmo debe seguir (ROA, 05/12/2026). El filtrado de maniobras por análisis de imagen es complementario.
+- **Haz láser**: lo hacemos nosotros. Color → canal verde; monocroma → por forma o diferencia temporal. No siempre se verá; si se detecta, se añade a la salida. No hay un tiempo normal sin verlo; en el futuro podría haber una señal de "láser disparando" (ROA, 05/12/2026).
 - **Plate solving**: con faster-astap dentro de `dpot`. Con posición de la montura, resolución acotada; sin ella, a ciegas. Una vez resuelta una placa, volver a resolver es rápido.
 - **Satélites**: no hay herramienta conocida; toca investigar.
 - **Python + OpenCV** permitido para experimentos.
 - **Tiempo real de operador**: ~100 ms por fotograma; arranque de 4–5 s aceptable.
-- **Pérdida de blanco**: estado "perdido", último valor congelado, sin excepciones ni cierres.
+- **Pérdida de blanco**: estado "perdido", último valor congelado, sin excepciones ni cierres. Una vez detectado el satélite, la posición se mantiene aunque no se encuentre; para basura espacial vale el mismo criterio o uno configurable (ROA, 05/12/2026).
 - **Red (ZMQ)**: solo si da tiempo (zeromq/cppzmq no están en la configuración del entorno).
 - **Licencia**: el repositorio va bajo **GPL-3.0-or-later**, como `dpot`. El copyright de nuestro código va a nombre de los autores; el ROA nos citará como colaboradores al integrarlo. Los ficheros de faster-astap conservan su licencia MPL-2.0.
 
@@ -116,7 +117,7 @@ Targets CMake separados; Qt solo en `apps/gui`.
 3. **calibration**: parámetros por cámara desde un JSON, construidos sobre `pointing::CameraModel`; puntos de referencia y conversión px → arcsec. Contrato: `docs/diseno/calibracion.md`.
 4. **core** (C++ puro): estabilidad, preprocesado, detección, centroide, haz, conversión y máquina de estados. Devuelve siempre un resultado con estado. Contrato de estados: `docs/diseno/estados.md`.
 5. **astrometry**: plate solving (faster-astap vía `dpot`) y Az/El observados con SuperNOVAS.
-6. **mount_signal**: entrada de la señal de montura (hoy simulada o manual).
+6. **mount_signal**: entrada de la señal de montura (hoy simulada o manual; se propone ampliarlo a señales externas, incluida la futura `laser_firing`).
 7. **result**: estructura de salida y serialización JSON.
 8. **gui** (Qt Widgets): vídeo, overlay y etiquetas; procesado en otro hilo.
 9. **cli + tests**: procesar series sin GUI y volcar CSV/JSON para la memoria de I+D.
@@ -142,14 +143,16 @@ Targets CMake separados; Qt solo en `apps/gui`.
 - Fecha de medida de la calibración actual: se asume el 28/10/2026, pendiente de confirmar con el ROA.
 - Si la calibración se hizo sin agrupar (Bin 1), como cree Ángel; pendiente de su revisión.
 - Cuándo se medirá el píxel del C-SPAD (hasta entonces, se supone centrado).
-- Formato de la señal de montura (nivel o evento, retraso, qué hacer si falla el enlace).
-- Qué hace el bucle del ROA con un vector retenido o caducado y cuánto tiempo sin objetivo aceptan; si quieren el estado en cada fotograma o solo los cambios; cuánto tiempo sin ver el haz es normal.
+- Si el bucle del ROA necesita el estado del seguimiento en cada resultado o solo cuando cambia (el ROA no entendió la pregunta el 05/12; reformulada en `docs/diseno/estados.md` §15).
 - Añadir FFmpeg a OpenCV en la configuración del entorno.
+- Registro meteorológico de la estación (presión, temperatura y humedad) de la noche del 28/10, para la refracción; preguntado a Ángel.
+- Si nuestro código debe ser C++17 para integrarlo en Degoras (hoy C++20); preguntado a Ángel.
+- Cómo entrega DegorasASI los fotogramas (callback, lectura bloqueante o cola propia); preguntado a Ángel.
 - Unidades de xp, yp en `novas_make_frame` y tratamiento de los segundos intercalares en SuperNOVAS 1.8.0.
 - Si al final hay ZMQ, añadir zeromq/cppzmq a la configuración.
 
 ## 11. Organización
-- **Comunicación**: Discord con Ángel Vera (entorno, arquitectura, ASTAP) y los técnicos de la estación.
+- **Comunicación**: Discord con Ángel Vera (entorno, arquitectura, ASTAP), Jesús Relinque Madroñal (contacto técnico del ROA) y los técnicos de la estación.
 - **Repositorio oficial**: `uca-degoras/degoras-slr-autocenter`. Todo cambio entra por pull request con al menos una revisión; las tareas están en `docs/plan-issues.md` y en las issues de GitHub.
 - **Plazo**: final del cuatrimestre.
 - **Registro de experimentos** desde el primer día (técnica, parámetros, datos, resultado, decisión), también de lo descartado.
@@ -162,6 +165,7 @@ Targets CMake separados; Qt solo en `apps/gui`.
 - **23/11/2026**: overlay de SuperNOVAS 1.8.0 con el parche para MinGW.
 - **30/11/2026**: respuestas sobre la calibración (signo, incertidumbres, escala de la RASA, elevación, diafragma, eje del C-SPAD y validez).
 - **03/12/2026**: versión consolidada de este documento.
+- **05/12/2026**: respuestas sobre vector retenido (la posición se mantiene aunque no se encuentre el satélite; basura espacial, mismo criterio o uno configurable), señal de montura (la definición la proponemos nosotros; cortes de microsegundos, el algoritmo sigue) y haz (no hay un tiempo normal sin verlo).
 
 **Correspondencia con la numeración anterior** (los contratos y el plan de issues escritos antes del 03/12 citan la antigua):
 
