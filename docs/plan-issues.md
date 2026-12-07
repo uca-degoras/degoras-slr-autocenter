@@ -417,7 +417,7 @@ después de la #36, quedan como plan N = #(N+19); si no, se anota aquí su núme
 |---|---|---|---|---|---|
 | Juan | Diseñador | 1, 3, 4, 6 | 18 (lidera), 23 | 6 | 2, 8, 9, 14, 20, 24, 25 |
 | Guille | Diseñador | 5, 6, 8 | 22 (con Dani) | 4 | 16, 17, 27 |
-| Adrián (McTuko en GitHub) | Programador | 12, 16 | 18, 21 | 4 | 5, 8, 13, 17, 23, 27 |
+| Adrián | Programador | 12, 16 | 18, 21 | 4 | 5, 8, 13, 17, 23, 27 |
 | Manulo | Programador | 11, 17 | 19 | 3 | 3, 7, 10, 16, 21, 26 |
 | Javi | Programador | 10, 15 | 20 | 3 | 1, 6, 11, 19, 23, 26 |
 | Ramón | Programador | 13, 14 | 20 | 3 | 1, 4, 7, 12, 22, 25 |
