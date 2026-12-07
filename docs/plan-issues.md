@@ -1,17 +1,20 @@
-# Plan de issues – Fases 1 y 2
+# Plan de issues – Fases 1 a 3
 
 Issues del proyecto. Cada issue describe la tarea; el diseño se redacta en `docs/diseno/`, el
 código en `libs/`, `apps/` o `prototypes/`, y todo se revisa mediante pull request.
 
 **Milestones:** issues 1–9 → *Fase 1 – Contratos* (diseño). Issues 10–17 → *Fase 2 – Pipeline con
-datos de calibración* (implementación y prototipos que ya se pueden empezar).
-**Referencias:** apartados (§) de `docs/contexto_proyecto.md` (versión del 03/12/2026).
-**Reparto:** por carga de trabajo, no por equipos de ámbito (ver la tabla del final). Cada persona
+datos de calibración* (implementación y prototipos que ya se pueden empezar). Issues 18–28 → *Fase 3 –
+Integración y validación* (núcleo, aplicaciones y pruebas del sistema).
+**Referencias:** apartados (§) de `docs/contexto_proyecto.md` (versión del 05/12/2026).
+**Reparto:** por carga de trabajo, no por equipos de ámbito (ver la tabla de carga del final). Cada persona
 redacta o programa al menos una issue y revisa varias. Los responsables son orientativos y se
 pueden cambiar de común acuerdo.
 **Orden recomendado:** Fase 1: 1 → 3 → 2 → 4 → 5 → 6; la 7, la 8 y la 9 en paralelo.
 Fase 2: la 13 y la 16 pueden empezar ya; la 10 cuando se apruebe la 1; la 11 cuando exista la 10; la 12 en paralelo, cuando se apruebe la 1; la 14 y la 15
-cuando exista la 13; la 17 cuando se apruebe la 8 (solo para el cálculo de Az/El; la instalación ya está hecha).
+cuando exista la 13; la 17 en paralelo con la 8 (la instalación ya está hecha).
+Fase 3: la 18 cuando se aprueben la 2, la 3, la 4 y la 6 y exista la 11; la 19 y la 20 tras la 18; la 21, la 22 y la 23 en paralelo con ellas;
+la 24 al empezar la fase; la 25, la 26 y la 27 con el sistema montado; la 28 al final.
 **Revisión:** basta con una aprobación para fusionar (regla de `main`). Cuando una issue tiene
 varios revisores, se espera la opinión de todos antes de fusionar; los marcados como
 opcionales no bloquean. Quien hace una PR no la aprueba.
@@ -22,7 +25,7 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 
 - **Labels:** `diseño`, `docs`
 - **Responsable:** Juan · **Revisores:** Javi, Ramón
-- **Estado:** actualizado con el paquete `dpot` (Frame de `dpot`, `.txt` y ajustes por fotograma, hora desde `frame_times.csv`); en revisión (`docs/diseno/fuente_fotogramas.md`).
+- **Estado:** actualizado con el paquete `dpot` (Frame de `dpot`, `.txt` y ajustes por fotograma, hora desde `frame_times.csv`); en revisión (PR #3 del oficial; `docs/diseno/fuente_fotogramas.md`).
 - **Objetivo:** Documentar el contrato de `frame_source` que permita sustituir los ficheros (PNG, vídeo) por DegorasASI sin tocar el core.
 - **Requisito que cubre:** §3 (formato de las capturas, hora estimada, metadatos del `.txt`), §5 (Entrada; la arquitectura debe permitir DegorasASI) y §8.2.
 - **Depende de:** —
@@ -37,7 +40,8 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 ## 2. Contrato de salida (resultado y JSON)
 
 - **Labels:** `diseño`, `docs`, `pregunta-ROA`
-- **Responsable:** Dani · **Revisores:** Jose (cumplimiento del §5 y del DERS), Juan
+- **Responsable:** Dani · **Revisores:** Jose (cumplimiento del §5 y del DERS, documento de requisitos del equipo de análisis), Juan
+- **Estado:** en revisión (PR #32 del oficial; `docs/diseno/contrato_salida.md`).
 - **Objetivo:** Documentar la estructura de resultado que produce el core y su serialización a JSON (nlohmann-json).
 - **Requisito que cubre:** §5 (Salida) y §8.7.
 - **Depende de:** 1 (índice, hora y calidad del fotograma; descartados) y 3 (conversión px → arcsec).
@@ -52,24 +56,26 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 
 - **Labels:** `diseño`, `docs`, `pregunta-ROA`
 - **Responsable:** Juan · **Revisores:** Manulo, Adriana
+- **Estado:** aprobada (PR #12 del oficial, `docs/diseno/calibracion.md`; ampliada con `calibration::Deviation` en la PR #35).
 - **Objetivo:** Documentar los parámetros de calibración de cada cámara, la conversión de píxeles a arcsec Az/El y el formato del fichero JSON que los carga, partiendo del `pointing::CameraModel` de `dpot` (escala, giro, paridad y eje ya implementados) y completando lo que le falta.
 - **Requisito que cubre:** §2 (tabla de telescopios y cámaras y sus consecuencias) y §8.3.
 - **Depende de:** 1 (`camera_id`, recorte StartX/StartY, volteo de adquisición).
 - **Relacionadas:** 8 (el `CameraModel` de `dpot` cubre parte de la calibración).
 - **Criterios de terminado:**
-  - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
-  - [ ] Cada parámetro está ligado a la fila de la tabla de §2 de la que procede, con su incertidumbre.
-  - [ ] Recoge la convención del giro confirmada por el ROA (ángulo de la cruz Az/El en la imagen, antihorario positivo, valor fijo por cámara) y la de los ejes, con la fórmula px → arcsec y un ejemplo numérico por cámara.
-  - [ ] Añade lo que `CameraModel` no tiene: carga desde JSON, `camera_id`, volteo de adquisición (distinto de `mirrored`), tamaño del sensor y dAz del encoder.
-  - [ ] Define los puntos de referencia (centro de imagen por defecto, diafragma, eje del receptor) y cómo les afecta el recorte.
-  - [ ] Define qué ocurre si el `camera_id` no tiene calibración o no casa con la serie.
-  - [ ] Queda claro qué valores están confirmados y cuáles no (eje del receptor/C-SPAD, patrón Bayer).
-  - [ ] Las dudas abiertas están listadas como preguntas al ROA.
+  - [x] Documento en `docs/diseno/` revisado y aprobado por el equipo.
+  - [x] Cada parámetro está ligado a la fila de la tabla de §2 de la que procede, con su incertidumbre.
+  - [x] Recoge la convención del giro confirmada por el ROA (ángulo de la cruz Az/El en la imagen, antihorario positivo, valor fijo por cámara) y la de los ejes, con la fórmula px → arcsec y un ejemplo numérico por cámara.
+  - [x] Añade lo que `CameraModel` no tiene: carga desde JSON, `camera_id`, volteo de adquisición (distinto de `mirrored`), tamaño del sensor y dAz del encoder.
+  - [x] Define los puntos de referencia (centro de imagen por defecto, diafragma, eje del receptor) y cómo les afecta el recorte.
+  - [x] Define qué ocurre si el `camera_id` no tiene calibración o no casa con la serie.
+  - [x] Queda claro qué valores están confirmados y cuáles no (eje del receptor/C-SPAD, patrón Bayer).
+  - [x] Las dudas abiertas están listadas como preguntas al ROA.
 
 ## 4. Máquina de estados del seguimiento
 
 - **Labels:** `diseño`, `docs`
 - **Responsable:** Juan · **Revisores:** Ramón, Mireya; opcional: Santi (requisito de robustez, §5)
+- **Estado:** en revisión (PR #13 del oficial; `docs/diseno/estados.md`).
 - **Objetivo:** Documentar los estados del seguimiento y las condiciones de transición entre ellos.
 - **Requisito que cubre:** §5 (pérdida de blanco sin excepciones ni cierres) y §6 (estabilidad y máquina de estados).
 - **Depende de:** 1 (fotogramas ilegibles y descartados) y 2 (qué se publica en cada estado).
@@ -80,23 +86,26 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
   - [ ] Define la prioridad entre «inestable» y la señal de montura activa (issue 5).
   - [ ] Indica cómo se comprobará en un experimento que no hay cierres ni excepciones al perder el blanco.
 
-## 5. Contrato de la señal de montura
+## 5. Contrato de las señales externas (señal de montura y `laser_firing`)
 
 - **Labels:** `diseño`, `docs`, `pregunta-ROA`
 - **Responsable:** Guille · **Revisores:** Adrián, Jose
-- **Objetivo:** Documentar la entrada `mount_signal` («montura aplicando offsets / en tránsito») y el comportamiento del core mientras está activa.
-- **Requisito que cubre:** §5 (señal de montura) y §8.6 (`mount_signal`).
+- **Objetivo:** Documentar la señal de montura («montura aplicando offsets / en tránsito») y la futura `laser_firing` como entradas del módulo de señales externas (`mount_signal`). La definición de la señal la propone el equipo (requisito, ROA 05/12); los cortes del enlace serán de microsegundos y el procesado sigue.
+- **Requisito que cubre:** §5 (señal de montura) y §8.6 (`mount_signal`, señales externas).
 - **Depende de:** 4.
 - **Criterios de terminado:**
   - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
-  - [ ] Indica qué hace el core mientras la señal está activa y al desactivarse.
+  - [ ] Indica qué hace el core con la señal activa y al desactivarse, de forma coherente con `estados.md` §6.
+  - [ ] Definición propuesta de la señal: nivel o evento, cuándo se desactiva, retraso respecto a la imagen y `mount_link_timeout`.
+  - [ ] `laser_firing` prevista y solo informativa (no cambia el estado del objetivo).
   - [ ] Define cómo se simula o se activa a mano mientras el ROA no la tenga.
-  - [ ] El formato en que el ROA enviará la señal figura como pregunta pendiente para Discord.
+  - [ ] Propuesta enviada al ROA para su visto bueno.
 
 ## 6. Arquitectura de módulos y dependencias
 
 - **Labels:** `diseño`, `docs`
 - **Responsable:** Guille, con Juan · **Revisores:** Javi, Dani
+- **Estado:** borrador (PR #34 del oficial; `docs/diseno/arquitectura.md`).
 - **Objetivo:** Cerrar la arquitectura de la fase: módulos, responsabilidades, dependencias entre targets CMake y modos de la aplicación (estrellas, satélite, haz láser).
 - **Requisito que cubre:** §5 (una aplicación con tres modos; Qt solo en la interfaz) y §8 (módulos).
 - **Depende de:** 1–5.
@@ -118,19 +127,18 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
   - [ ] Formato de volcado de la CLI definido (columnas del CSV o esquema JSON).
   - [ ] Revisado y aprobado por el equipo.
 
-## 8. Modo estrellas: adopción de la librería `dpot` y Az/El con SuperNOVAS
+## 8. Modo estrellas: adopción de la librería `dpot`
 
 - **Labels:** `diseño`, `mapeo-estrellas`, `docs`
 - **Responsable:** Guille · **Revisores:** Adrián, Juan
-- **Objetivo:** Decidir y documentar cómo se usa la librería del ROA (`DegorasOpticalTracking`, `dpot`) en el modo estrellas, y diseñar el cálculo de Az/El observados con SuperNOVAS en lugar de `pointing/horizon.h`.
-- **Requisito que cubre:** §4 (librería dpot y método de referencia del ROA), §5 (plate solving, modo estrellas) y §9 (astrometría precisa).
+- **Objetivo:** Documento corto de diseño del modo estrellas sobre la librería del ROA (`DegorasOpticalTracking`, `dpot`): qué se usa tal cual, qué se sustituye y cómo se elige la estrella principal. El cálculo de Az/El con SuperNOVAS se diseña e implementa en la issue 17.
+- **Requisito que cubre:** §4 (librería dpot y método de referencia del ROA) y §5 (plate solving, modo estrellas).
 - **Depende de:** —
 - **Relacionadas:** 3 (el `CameraModel` de `dpot` cubre parte de la calibración), 16 (verificación de `dpot`) y 17 (instalación de SuperNOVAS y cálculo de Az/El).
 - **Criterios de terminado:**
   - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
-  - [ ] Lista qué partes de `dpot` se usan tal cual (detección, medida, plate solving, modelo de cámara) y qué falta para el modo estrellas.
-  - [ ] Cálculo de Az/El con SuperNOVAS 1.8.0 diseñado: unidades de cada función comprobadas en `novas.h`, EOP del §9 interpolados por imagen, TAI−UTC y posición de `pointing::sfelSite()`.
-  - [ ] Refracción con presión (en la estación, no QNH), temperatura y humedad de la noche del 28/10, citando la fuente; si no se encuentran, atmósfera estándar.
+  - [ ] Tabla de las funciones de `dpot` que se usan tal cual (carga, hora, detección, medida, plate solving, WCS, `frameToMount`) y cuáles se sustituyen (`toHorizon` → SuperNOVAS, issue 17).
+  - [ ] Cómo se elige la estrella principal y cómo se obtiene la posición predicha que exige `measureStar` (plate solving → `skyToFrame`).
 
 ## 9. Diseño de la interfaz: bocetos de los tres modos y overlay
 
@@ -245,29 +253,181 @@ entrada en `docs/experimentos/` (también lo descartado).
 
 - **Labels:** `mapeo-estrellas`
 - **Responsable:** Manulo · **Revisores:** Adrián, Guille
-- **Objetivo:** Dejar SuperNOVAS instalable en los dos toolchains (SuperNOVAS 1.8.0 con el overlay de Ángel y su parche `mingw-srwlock.patch`, instalado con `vcpkg install "supernovas[cpp]" --overlay-ports=vcpkg-overlays`) e implementar el cálculo de Az/El observados según el diseño de la issue 8.
-- **Requisito que cubre:** §9 (SuperNOVAS, EOP, refracción).
-- **Depende de:** 8 (solo para el cálculo de Az/El; la instalación ya está hecha).
+- **Objetivo:** Dejar SuperNOVAS instalable en los dos toolchains (SuperNOVAS 1.8.0 con el overlay de Ángel y su parche `mingw-srwlock.patch`, instalado con `vcpkg install "supernovas[cpp]" --overlay-ports=vcpkg-overlays`), y diseñar e implementar el cálculo de Az/El observados de las estrellas en sustitución de `pointing::toHorizon`.
+- **Requisito que cubre:** §7 (entorno: instalación de SuperNOVAS) y §9 (SuperNOVAS, EOP, refracción).
+- **Depende de:** —
+- **Relacionadas:** 8 (qué se usa de `dpot` y elección de la estrella principal).
 - **Criterios de terminado:**
   - [x] Instalación documentada en el README y probada en ucrt64 y clang64.
+  - [ ] Diseño breve en `docs/diseno/` revisado por el equipo: EOP del §9 interpolados por imagen, TAI−UTC, posición de `pointing::sfelSite()`, flujo `novas_make_frame` → `novas_sky_pos` → `novas_app_to_hor` y unidades de xp/yp comprobadas en `novas.h`.
+  - [ ] Refracción con presión (en la estación, no QNH), temperatura y humedad de la noche del 28/10, citando la fuente; de un histórico meteorológico o del registro de la estación (preguntado al ROA); mientras tanto, atmósfera estándar marcada como SUPUESTO.
   - [ ] Az/El de estrellas FK5 de las series del 28/10 comparados con la aproximación de `pointing/horizon.h` y anotados en el registro de experimentos.
 
 ---
 
-## Reparto de carga
+# Fase 3 – Integración y validación
 
-| Persona | Rol | Redacta / programa | Revisa |
-|---|---|---|---|
-| Juan | Diseñador | 1, 3, 4 (y 6 con Guille) | 2, 8, 9, 14 |
-| Guille | Diseñador | 5, 6, 8 | 16, 17 |
-| Dani | Diseñador | 2, 9 | 6, 15 |
-| Javi | Programador | 10, 15 | 1, 6, 11 |
-| Ramón | Programador | 13, 14 | 1, 4, 7, 12 |
-| Manulo | Programador | 11, 17 | 3, 7, 10, 16 |
-| Adrián | Programador | 12, 16 | 5, 8, 13, 17 |
-| Mireya | Tester | 7 (con Adriana) | 4, 9, 11, 14, 15 |
-| Adriana | Tester | 7 (con Mireya) | 3, 10, 12, 13 |
-| Jose | Analista | DERS y DAFO | 2, 5 |
-| Santi | Analista | DERS y actas | 4 (opcional) |
-| Antonio | Líder | Supervisión y documento final | — |
+Núcleo, aplicaciones y pruebas del sistema completo. Mismas reglas comunes que la Fase 2. A partir de la
+Fase 3, las testers revisan las issues de sus programadores (Adriana: Manulo y Adrián; Mireya: Javi y
+Ramón). En las Fases 1 y 2 se mantienen los revisores ya asignados. Las issues 24 a 27 son las pruebas
+que solo se pueden hacer con el sistema montado.
 
+**Numeración en GitHub:** las issues 1–17 son plan N = #(N+13). Si las 18–28 se crean seguidas
+después de la #36, quedan como plan N = #(N+19); si no, se anota aquí su número real.
+
+## 18. Núcleo: pipeline por fotograma (`core`)
+
+- **Labels:** `integracion`
+- **Responsable:** Juan, con Adrián · **Revisores:** Adriana, Mireya
+- **Objetivo:** Implementar `core::Pipeline` (un paso por fotograma, sin hilos) y `core::Session` (bucle en el hilo de procesado) según la arquitectura: leer de la fuente, detectar, convertir con `calibration::to_deviation`, aplicar la máquina de estados y producir el `FrameResult`.
+- **Requisito que cubre:** §5 (salida, pérdida de blanco, ~100 ms por fotograma), §6 (flujo) y §8.4 (`core`).
+- **Depende de:** 2, 3, 4, 6 y 11.
+- **Relacionadas:** 19 y 20 (modos).
+- **Criterios de terminado:**
+  - [ ] `core` sin Qt; ninguna excepción sale del hilo de procesado (barrera de `arquitectura.md` §7).
+  - [ ] `Session` entrega `FrameOutput` (fotograma + `FrameResult`) al `ResultSink`; parada limpia con `request_stop()`.
+  - [ ] Tests de integración con `MemoryFrameSource`: secuencia conocida → estados y vectores esperados.
+  - [ ] Tiempo por fotograma (lectura y procesado) medido y anotado en el registro de experimentos.
+
+## 19. Modo estrellas en el núcleo
+
+- **Labels:** `integracion`, `mapeo-estrellas`
+- **Responsable:** Manulo · **Revisores:** Adriana, Javi
+- **Objetivo:** Integrar en `core` el modo estrellas: plate solving con `dpot`, elección de la estrella principal y medida con posición predicha (diseño de la issue 8), y Az/El con SuperNOVAS (issue 17).
+- **Requisito que cubre:** §4, §5 (modo estrellas, plate solving) y §9.
+- **Depende de:** 8, 17 y 18.
+- **Criterios de terminado:**
+  - [ ] Sobre las series del 28/10 se obtiene el desvío de la estrella principal en px y arcsec, en las dos cámaras.
+  - [ ] El plate solving no se hace en cada fotograma (solo al buscar o perder la placa); tiempo de arranque medido.
+  - [ ] Comparación con los desvíos medidos por el ROA (Matar: −18″ / −40″) anotada en el registro de experimentos.
+
+## 20. Modos satélite y haz en el núcleo
+
+- **Labels:** `integracion`, `imagen-apuntado`
+- **Responsable:** Javi y Ramón · **Revisores:** Juan, Mireya
+- **Objetivo:** Pasar a C++ las técnicas elegidas en los prototipos de detección del satélite (14) y del haz (15) e integrarlas en `core` como estrategias de detección (`arquitectura.md` §5).
+- **Requisito que cubre:** §5 (satélite relativo a la referencia; haz) y §6.
+- **Depende de:** 14, 15 y 18.
+- **Criterios de terminado:**
+  - [ ] Las técnicas elegidas, implementadas sin Qt y sin excepciones; las descartadas, documentadas en el registro.
+  - [ ] Sobre imágenes sintéticas (13): error de centroide y falsos positivos/negativos dentro de lo medido en los prototipos.
+  - [ ] Modo satélite: pérdida y recuperación del blanco según `estados.md`; modo haz: «visto / no visto» en cada resultado.
+
+## 21. CLI: procesado sin interfaz y volcado
+
+- **Labels:** `integracion`
+- **Responsable:** Adrián · **Revisores:** Adriana, Manulo
+- **Objetivo:** Aplicación de consola que procesa una serie (PNG, y vídeo cuando haya FFmpeg) sin GUI y vuelca un `FrameResult` por fotograma en CSV/JSON con el formato de la issue 7, para la memoria de I+D y las pruebas.
+- **Requisito que cubre:** §8.9 (cli + tests) y §11 (registro de experimentos).
+- **Depende de:** 7 y 18.
+- **Criterios de terminado:**
+  - [ ] `apps/cli`: parámetros de serie, cámara, modo, referencia y ritmo (Fast/Realtime).
+  - [ ] Volcado CSV y JSON válido; código de salida 0 aunque se pierda el blanco.
+  - [ ] Funciona en ucrt64 y clang64.
+
+## 22. GUI con vídeo y overlay
+
+- **Labels:** `integracion`, `gui`
+- **Responsable:** Dani, con Guille · **Revisores:** Mireya, Ramón
+- **Objetivo:** Interfaz Qt Widgets sobre los bocetos de la issue 9: vídeo, overlay (colores de referencia del ROA), etiquetas de resultado y estado, elección de modo y de referencia. El procesado va en otro hilo (`arquitectura.md` §6).
+- **Requisito que cubre:** §4 (overlay de referencia), §5 (aplicación Qt, tres modos) y §8.8 (gui).
+- **Depende de:** 9 y 18.
+- **Criterios de terminado:**
+  - [ ] Qt solo en `apps/gui`; recibe `FrameOutput` sin bloquear el procesado («último gana»).
+  - [ ] Overlay completo: objetivo, otras estrellas, trayectoria, centro, diafragma, campo del C-SPAD, ejes +Az/+El, escala y texto con desvío.
+  - [ ] Estados y avisos siempre visibles (`Lost` con el último vector, `jump_check = Disabled`, calibración `Missing`…).
+  - [ ] La interfaz no se congela ni se cierra al perder el blanco.
+
+## 23. Simulador «en vivo»
+
+- **Labels:** `integracion`
+- **Responsable:** Juan · **Revisores:** Adrián, Javi
+- **Objetivo:** Reproducir series reales o sintéticas a la cadencia real de la cámara (Realtime) como si fuera la cámara en directo, con opción de inyectar incidencias (blanco perdido, imagen negra, fotogramas corruptos, señal de montura).
+- **Requisito que cubre:** §5 (entrada; tiempo real de operador) y §8.2 (frame_source).
+- **Depende de:** 11, 12 y 13.
+- **Criterios de terminado:**
+  - [ ] Reproduce a 0,285 s (RASA) y 0,240 s (SFEL) por fotograma, o al periodo configurado.
+  - [ ] Incidencias configurables y reproducibles (semilla fija).
+  - [ ] Usable desde la CLI y la GUI.
+
+## 24. QA: plan de pruebas del sistema
+
+- **Labels:** `qa`, `docs`
+- **Responsable:** Adriana, Mireya y Jose (trazabilidad con el DERS) · **Revisores:** Juan, Santi
+- **Objetivo:** Documento con las pruebas del sistema completo: qué se prueba, con qué datos (sintéticos, series del 28/10, vídeos de pasadas cuando lleguen), criterio de aprobado y trazabilidad requisito → prueba.
+- **Requisito que cubre:** §5 (todos los requisitos) y DERS.
+- **Depende de:** 2, 4 y 6.
+- **Criterios de terminado:**
+  - [ ] Documento en `docs/` revisado y aprobado por el equipo.
+  - [ ] Cada requisito de §5 del contexto y del DERS tiene al menos una prueba.
+  - [ ] Recoge las pruebas que ya piden los contratos (estados §13, calibración §14, fuente) sin duplicarlas.
+
+## 25. QA: robustez
+
+- **Labels:** `qa`
+- **Responsable:** Mireya y Santi · **Revisores:** Ramón, Juan
+- **Objetivo:** Comprobar con el sistema completo que la aplicación nunca lanza excepciones ni se cierra: pérdida de blanco, imagen negra o saturada, fotogramas corruptos, cortes de la señal de montura y calibración ausente.
+- **Requisito que cubre:** §5 (pérdida de blanco sin excepciones ni cierres).
+- **Depende de:** 18, 21 y 23.
+- **Criterios de terminado:**
+  - [ ] Cada incidencia del plan de pruebas ejecutada con el simulador: cero excepciones y cero cierres; estado y vector retenido correctos.
+  - [ ] Prueba larga (al menos 1 h en Realtime) sin crecimiento de memoria.
+  - [ ] Resultados en el registro de experimentos.
+
+## 26. QA: rendimiento y precisión
+
+- **Labels:** `qa`
+- **Responsable:** Adriana · **Revisores:** Manulo, Javi
+- **Objetivo:** Medir con el sistema completo el tiempo por fotograma y el arranque, y la precisión del desvío frente a la solución conocida.
+- **Requisito que cubre:** §5 (~100 ms por fotograma, arranque de 4–5 s) y §2 (nivel del arcosegundo).
+- **Depende de:** 18, 19, 20 y 21.
+- **Criterios de terminado:**
+  - [ ] Tiempo por etapa y total, por cámara y por toolchain; arranque con plate solving.
+  - [ ] Error del desvío frente a imágenes sintéticas y frente a los valores del ROA (Matar).
+  - [ ] Conclusiones y límites anotados en el registro de experimentos.
+
+## 27. QA: portabilidad
+
+- **Labels:** `qa`
+- **Responsable:** Adriana y Mireya · **Revisores:** Guille, Adrián
+- **Objetivo:** Comprobar que todo compila y pasa los tests en ucrt64, clang64 y Linux (GCC), sin APIs de Windows.
+- **Requisito que cubre:** §7 (dos toolchains y código portable a Linux/UNIX).
+- **Depende de:** 18, 21 y 22.
+- **Criterios de terminado:**
+  - [ ] Compilación y `ctest` sin fallos en los tres entornos; resultados anotados.
+  - [ ] Sin `windows.h` ni APIs propietarias (búsqueda en el código).
+
+## 28. Demo y entrega al ROA
+
+- **Labels:** `docs`
+- **Responsable:** Antonio (coordina), con Santi (memoria y actas) · **Revisores:** todo el equipo
+- **Objetivo:** Preparar la demostración para el ROA y cerrar la memoria de I+D con el registro de experimentos.
+- **Requisito que cubre:** §11 (organización, plazo y registro de experimentos).
+- **Depende de:** 24, 25, 26 y 27.
+- **Criterios de terminado:**
+  - [ ] Guion de la demo y prueba previa con el simulador y datos reales.
+  - [ ] Memoria de I+D con decisiones, alternativas descartadas y resultados medidos.
+  - [ ] Entrega acordada con el ROA (código, documentación e instrucciones de compilación).
+
+---
+
+## Carga por persona (issues como responsable, no revisiones)
+
+| Persona | Rol | Fases 1–2 | Fase 3 | Total | Revisa |
+|---|---|---|---|---|---|
+| Juan | Diseñador | 1, 3, 4, 6 | 18 (lidera), 23 | 6 | 2, 8, 9, 14, 20, 24, 25 |
+| Guille | Diseñador | 5, 6, 8 | 22 (con Dani) | 4 | 16, 17, 27 |
+| Adrián (McTuko en GitHub) | Programador | 12, 16 | 18, 21 | 4 | 5, 8, 13, 17, 23, 27 |
+| Manulo | Programador | 11, 17 | 19 | 3 | 3, 7, 10, 16, 21, 26 |
+| Javi | Programador | 10, 15 | 20 | 3 | 1, 6, 11, 19, 23, 26 |
+| Ramón | Programador | 13, 14 | 20 | 3 | 1, 4, 7, 12, 22, 25 |
+| Dani | Diseñador | 2, 9 | 22 | 3 | 6, 15 |
+| Adriana | Tester | 7 | 24, 26, 27 | 4 | 3, 10, 12, 13, 18, 19, 21 |
+| Mireya | Tester | 7 | 24, 25, 27 | 4 | 4, 9, 11, 14, 15, 18, 20, 22 |
+| Jose | Analista | — | 24 | 1 (+ DERS) | 2, 5 |
+| Santi | Analista | — | 25, 28 | 2 (+ actas) | (4), 24 |
+| Antonio | Líder | — | 28 | 1 (+ coordinación y memoria) | — |
+
+Las issues compartidas cuentan para cada persona. «Revisa» se calcula con los revisores de las issues 1–27; los paréntesis son revisiones opcionales, y la issue 28 la revisa todo el equipo. La carga de Juan es mayor a propósito: sus
+contratos de la Fase 1 están entregados y en revisión. Jose, Santi y Antonio tienen además el
+análisis, las actas y la coordinación.
