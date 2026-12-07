@@ -3,56 +3,73 @@
 
 
 
-**Estado:** borrador para revisión (2026-12-04)  
+**Estado:** borrador para revisión (07-12-2026)  
 **Autor del diseño:** Daniel  
 **Revisores:** Juan y Jose  
 **Issue:** #15 «Contrato de salida (resultado y JSON)» (`docs/plan-issues.md`), milestone *Fase 1 - Contratos*.  
-**Requisitos que cubre:** `docs/contexto_proyecto.md` §5 (salida como estructura C++ serializable a JSON con `nlohmann-json`, campos mínimos, pérdida de blanco con último valor congelado) y §8.7 (`result`).  
+
+**Requisitos que cubre:** `docs/contexto_proyecto.md` §5 (salida como estructura C++ serializable a JSON con `nlohmann-json`, campos mínimos, pérdida de blanco con último valor congelado), §8.7 (`result`) y requisitos del ROA del 05-12-2026.  
+
 **Depende de:**
 - `docs/diseno/fuente_fotogramas.md` (issue #14): índice, hora y calidad temporal del fotograma (`FrameTime`), cámara (`camera_id`) y fotogramas descartados (`SourceStats::dropped`).
-- `docs/diseno/calibracion.md` (issue #16): estado de calibración (`BoundCalibration`), desvío en cielo (`SkyOffset`, `DazReason`) y formato de la referencia usada (§4.3).
+
+- `docs/diseno/calibracion.md` (issue #16): estado de calibración (`BoundCalibration`), desvío completo (`calibration::Deviation`, `SkyOffset`, `DazReason`) y formato de la referencia usada y pedida (§4.3 y §11).
+
+- `docs/diseno/estados.md` (issue #4): estados del seguimiento (`TrackState`), sesión (`SessionState`), entrada (`InputStatus`), señal de montura (`MountSignalStatus`, `mount_link_lost`), criterio de salto (`JumpCheck`), contadores (`Counters`) y transiciones (`Transition`).
+
+
+
 
 ## Cómo leer este documento
 
-Cada decisión lleva una etiqueta siguiendo el criterio del repositorio:
+Cada decisión lleva una etiqueta según `docs/diseno/README.md` («Etiquetas de decisión»):
 
-- **[Decidido]**: Heredado como requisito confirmado del ROA, del contexto del proyecto o decidido en los contratos previos (`fuente_fotogramas.md`, `calibracion.md`, `tracking.md`).
+- **[Decidido]**: Decidido de forma explícita en el diseño del proyecto o en los contratos previos (`fuente_fotogramas.md`, `calibracion.md`, `estados.md`).
+
 - **[Propuesta]**: Diseño propuesto en este contrato para cubrir los puntos delegados a la salida, pendiente de revisión por el equipo.
+
 - **SUPUESTO**: Parámetro o detalle pendiente de confirmar con el ROA o validar con datos reales.
 
+- **Requisito (ROA, fecha)**: Pedido o confirmado directamente por el ROA; se respeta y no se discute aquí.
+
 Todo el pseudocódigo es C++20 sin implementación y no se ha compilado. Los nombres de campos JSON van en `snake_case` con la unidad explícita en el nombre (`_px`, `_arcsec`, `_s`), siguiendo la convención de `calibracion.md`.
+
+---
 
 
 
 
 ## 1. Propósito y responsabilidades
 
-El módulo `result` actúa como la **capa de agregación y serialización** al final del procesamiento de cada fotograma. Recoge las salidas de los módulos anteriores (`tracking`, `calibration` y `frame_source`) y las empaqueta en una única estructura C++ (`FrameResult`) serializable a JSON mediante `nlohmann-json`.
+El módulo `result` actúa como la **capa de agregación y serialización** al final del procesamiento de cada fotograma. Recoge las salidas de los módulos anteriores (`estados`, `calibration` y `frame_source`) y las empaqueta en una única estructura C++ (`FrameResult`) serializable a JSON mediante `nlohmann-json`.
 
 **Responsabilidades**
-1. Consolidar en una estructura única por fotograma el desvío (en píxeles y arcsec), el estado del seguimiento, el punto de referencia usado y los metadatos temporales.
+1. Consolidar en una estructura única por fotograma el desvío (en píxeles y arcsec), el estado del seguimiento, los contadores/transiciones de diagnóstico, el punto de referencia usado (y pedido, si aplica) y los metadatos temporales.
 
-2. Garantizar que la salida sea **autocontenida**: ni la interfaz gráfica ni el sistema del ROA tienen que adivinar respecto a qué referencia se mide, qué cámara se usó o si el vector es reciente o congelado (`calibracion.md` §4.3).
+2. Garantizar que la salida sea **autocontenida**: ni la interfaz gráfica ni el sistema del ROA tienen que adivinar respecto a qué referencia se mide, qué cámara se usó, si los arcosegundos son fiables (`MismatchAccepted`) o si el vector es reciente o congelado (`calibracion.md` §4.3).
 
-3. Serializar `FrameResult` a JSON válido **sin lanzar excepciones** y asegurando que ningún valor no finito (`NaN` o infinito) llegue al JSON (`calibracion.md` §13).
+3. Serializar `FrameResult` a JSON válido **sin lanzar excepciones** y asegurando que ningún valor no finito (`NaN` o infinito) llegue al JSON (`calibracion.md` §13) **[Decidido]**.
 
 4. Evaluar y publicar el aviso geométrico de aproximación plana («lejos del centro», delegado explícitamente por `calibracion.md` §8.4).
 
 **Fuera de `result`**
+
 - Detectar centroides, medir anchura (FWHM), detectar saturación o localizar el haz láser.
 
 - Convertir píxeles a arcsec, resolver puntos de referencia o calcular cotas de incertidumbre (pertenece a `calibration`).
 
-- Decidir transiciones de estado (`Searching`, `Tracking`, `Unstable`, `Lost`) o congelar vectores antiguos (pertenece a `tracking`).
+- Decidir transiciones de estado (`Searching`, `Tracking`, `Unstable`, `Lost`) o congelar vectores antiguos (pertenece a la máquina de estados, `estados.md`).
 
 - El envío por red al sistema del ROA o el pintado en pantalla con Qt (`apps/gui`).
+
+---
 
 
 
 
 ## 2. Estructura de salida en C++ (`FrameResult`) **[Propuesta]**
 
-Reutiliza directamente los tipos definidos en `frame_source`, `calibration` y `tracking` para evitar conversiones redundantes.
+Reutiliza directamente los tipos definidos en `frame_source`, `calibration` y `tracking` (`estados.md` §11) para evitar conversiones redundantes.
 
 ```cpp
 #pragma once
@@ -65,18 +82,25 @@ Reutiliza directamente los tipos definidos en `frame_source`, `calibration` y `t
 // Cabeceras de los contratos previos de los que depende este módulo
 // #include "frame_source.hpp"
 // #include "calibration.hpp"
-// #include "tracking.hpp"
+// #include "estados.hpp" // namespace tracking
 
 namespace result {
 
-// Detección secundaria del haz láser (o principal si estamos en modo Beam)
+// Estado informativo de la señal de disparo del láser (estados.md §6.4 [Propuesta])
+enum class LaserFiringStatus {
+    NotConfigured,
+    Inactive,
+    Active
+};
+
+// Detección del haz láser (secundaria en modo Satellite/Stars o principal en modo Beam; estados.md §7.5)
 struct LaserBeamOutput {
-    bool detected = false;                  // true si se ve el láser en esta foto o false en caso contrario
-    std::optional<double> centroid_x_px;    // Coordenadas (X,Y) en píxeles de dónde está el láser (vacío si detected == false)
+    bool beam_seen = false;                 // true si el haz se ve en este fotograma o false en caso contrario (estados.md §7.5)
+    std::optional<double> centroid_x_px;    // Coordenadas (X,Y) en píxeles de dónde está el láser (vacío si beam_seen == false)
     std::optional<double> centroid_y_px;
 };
 
-// Detección puntual de una estrella de campo (para pintar en pantalla o en modo estrellas)
+// Detección puntual de una estrella de campo (para pintar en pantalla o en modo Stars)
 struct StarDetection {
     double x_px;                            // Posición (X,Y) de cada estrella en píxeles del fotograma
     double y_px;
@@ -86,106 +110,115 @@ struct StarDetection {
 // Métricas sobre el brillo y nitidez del objetivo que estamos siguiendo (ampliable según §5 del contexto)
 struct TargetMetrics {
     std::optional<double> fwhm_px;          // Anchura de la mancha de luz del objetivo en píxeles (mide si está borroso)
-    std::optional<double> fwhm_arcsec;      // Esa misma anchura pasada a arcosegundos (vacío si no hay calibración)
-    std::optional<double> peak_adu;         // Brillo máximo alcanzado por el píxel más brillante del objetivo
+    std::optional<double> fwhm_arcsec;      // Esa misma anchura pasada a arcosegundos (vacío si no hay escala utilizable)
+    std::optional<double> peak_adu;         // Brillo pico del objetivo en ADU: escala RAW8 (0–255) o reescalada 16-bit de dpot (×257, 0–65535)
     bool saturated = false;                 // true si el brillo ha llegado al tope del sensor (white_level) y se ha quemado
 };
 
-// Bloque con toda la información del punto de referencia usado en esta foto (pedido en calibracion.md §4.3)
+// Bloque con toda la información del punto de referencia usado y pedido (calibracion.md §4.3 y §11)
 struct ReferenceOutput {
-    std::string name;                       // Nombre de la referencia: "sensor_center", "field_stop", "receiver_axis", "frame_center" o "manual"
+    std::string name;                       // Referencia efectivamente usada: "sensor_center", "field_stop", "receiver_axis", "frame_center" o "manual"
+    std::optional<std::string> requested_name; // Si calibration_state == ReferenceUnusable, indica la referencia pedida que falló (calibracion.md §11)
     calibration::ParamStatus status;        // Fiabilidad del dato: Confirmed, Measured, Assumed, Pending o Unknown
     calibration::ReferenceOrigin origin;    // De dónde salió: Json, Session, Manual o Derived
-    double x_px;                            // Coordenadas (X,Y) de la referencia en píxeles de este fotograma (ya recortado y reducido)
+    double x_px;                            // Coordenadas (X,Y) de la referencia usada en píxeles de este fotograma (ya recortado y reducido)
     double y_px;
     std::optional<double> radius_px;        // Radio del círculo en píxeles (solo tiene sentido cuando la referencia es el diafragma "field_stop")
 };
 
-// Vector de desvío listo para enviar/guardar (junta el estado del seguimiento con los ángulos calculados)
+// Vector de desvío listo para enviar/guardar (construido a partir de TrackedVector y calibration::Deviation)
 struct VectorOutput {
     // Desvío en píxeles (convención: posición del objeto - posición de la referencia)
     double dx_px;                           // Diferencia horizontal en píxeles
     double dy_px;                           // Diferencia vertical en píxeles
 
-    // Posición exacta donde se detectó el objetivo en esta foto (en píxeles del fotograma)
+    // Posición exacta donde se detectó el objetivo en este fotograma (en píxeles del fotograma)
     double centroid_x_px;
     double centroid_y_px;
 
-    // Desvío en ángulos reales del cielo (vacíos si no hay calibración válida o hay desajuste de cámara)
+    // Desvío en ángulos reales del cielo (proveniente de calibration::Deviation / SkyOffset, calibracion.md §11)
     std::optional<double> dAzCosEl_arcsec;  // Desvío horizontal proyectado en el cielo (dAz * cos(El))
-    std::optional<double> dEl_arcsec;       // Desvío vertical en elevación (dEl)
+    std::optional<double> dEl_arcsec;       // Desvío vertical en elevación (dEl; crece hacia -Y en el sensor)
     std::optional<double> dAz_arcsec;       // Giro real del eje acimutal del telescopio (dAzCosEl / cos(El)); vacío si no se puede calcular
     calibration::DazReason daz_reason;      // Explica por qué falta dAz_arcsec (None, ElevationUnavailable, NearZenith o CalibrationWithheld)
+    bool arcsec_unreliable = false;         // true cuando se publican arcsec bajo CalibrationState::MismatchAccepted (estados.md §8 fila 16)
 
-    // Si el dato es nuevo de esta foto o es el último valor bueno congelado (viene de tracking.md)
-    tracking::Freshness freshness;          // Fresh (recién medido en esta foto) o Held (valor congelado de una foto anterior)
-    std::uint64_t source_frame_index;       // Número de la foto en la que se midió realmente este vector
-    std::uint64_t age_frames;               // Cuántas fotos han pasado desde que se congeló (0 si es Fresh)
-    std::optional<double> age_s;            // Cuántos segundos han pasado desde que se congeló (vacío si no hay hora)
-    bool stale;                             // true si lleva demasiado tiempo congelado y ya no es fiable
+    // Frescura y antigüedad del vector (viene de estados.md §7.1 y §11)
+    tracking::Freshness freshness;          // Fresh (recién medido en este fotograma) o Held (último valor bueno congelado)
+    std::uint64_t source_frame_index;       // Número del fotograma en el que se midió realmente este vector
+    std::uint64_t age_frames;               // Fotogramas transcurridos desde source_frame_index (0 si es Fresh)
+    std::optional<double> age_s;            // Segundos transcurridos desde que se congeló (vacío si no hay hora ni periodo)
+    bool stale = false;                     // false por defecto (requisito ROA 05/12: no caduca salvo que se configure stale_after_s/frames)
 
     // Aviso geométrico pedido en calibracion.md §8.4
-    bool far_from_center = false;           // true si el objeto está muy lejos del centro y la fórmula plana pierde precisión
+    bool far_from_center = false;           // true si el objeto está muy lejos del centro y la aproximación plana pierde precisión
 };
 
 // Caja principal que agrupa todo el resultado de analizar UN fotograma
 struct FrameResult {
 
     // 1. Identificación y hora del fotograma (viene de #14 frame_source)
-    std::string camera_id;                      // Cámara que hizo la foto ("ASI2600MM" o "ASI585MC")
+    std::string camera_id;                      // Cámara que tomó el fotograma ("ASI2600MM" o "ASI585MC")
     tracking::Mode mode;                        // Modo de trabajo activo: Stars (estrellas), Satellite (satélite) o Beam (haz)
-    std::uint64_t frame_index;                  // Número secuencial de la foto (0, 1, 2...)
-    std::optional<std::string> timestamp_utc;   // Hora UTC de la foto en texto ISO-8601 (vacío si no se conoce la hora)
+    std::uint64_t frame_index;                  // Número secuencial del fotograma (0, 1, 2...)
+    std::optional<std::string> timestamp_utc;   // Hora UTC del fotograma en texto ISO-8601 (vacío si no se conoce la hora)
     frame_source::TimeQuality time_quality;     // Fiabilidad de esa hora: "Measured", "Estimated" o "Unknown" (fuente_fotogramas.md §2.1)
 
-    // 2. Estado de la sesión, de la imagen y del seguimiento (viene de tracking.md)
+    // 2. Estado de la sesión, de la imagen, del seguimiento y de señales externas (viene de estados.md §11)
     tracking::SessionState session_state;       // Estado general: Running (en marcha), Finished (terminada) o Failed (fallo grave)
-    tracking::InputStatus input_status;         // Estado de la foto leída: Ok, NoImage (foto corrupta/hueco), Finished o Failed
-    tracking::TrackState track_state;           // Estado del seguimiento: Searching (buscando), Tracking (siguiendo), Unstable (inestable) o Lost (perdido)
-    std::uint8_t unstable_causes_mask;          // Código numérico interno con las causas de inestabilidad
-    std::vector<std::string> unstable_causes;   // Lista de textos legibles con el motivo de inestabilidad (ej. "MountSignal", "Blur")
-    tracking::LostCause lost_cause;             // Motivo por el que se perdió el objetivo (None, TargetNotFound, NoImage, UnstableTimeout)
-    tracking::MountSignalStatus mount_signal;   // Estado de la señal de la montura (NotConfigured, Inactive, Active, LinkLost)
+    tracking::InputStatus input_status;         // Estado de la lectura: Ok, NoImage (corrupto/timeout), Finished o Failed
+    tracking::TrackState track_state;           // Estado del seguimiento: Searching, Tracking, Unstable o Lost
+    std::uint8_t unstable_causes_mask;          // Máscara de bits con las causas activas de Unstable (estados.md §11)
+    std::vector<std::string> unstable_causes;   // Lista legible de causas activas ("MountSignal", "Jump", "Blur", "GlobalChange", "Settling")
+    tracking::LostCause lost_cause;             // Motivo de pérdida: None, TargetNotFound, NoImage, SeriesInconsistent o UnstableTimeout
+    tracking::MountSignalStatus mount_signal;   // Estado de la señal de la montura: NotConfigured, Inactive o Active (estados.md §6.2)
+    bool mount_link_lost = false;               // true si el corte del enlace de la señal de montura supera mount_link_timeout (estados.md §6.2)
+    LaserFiringStatus laser_firing = LaserFiringStatus::NotConfigured; // Señal informativa opcional de disparo láser (estados.md §6.4)
 
-    // 3. Contadores de diagnóstico
-    std::uint64_t dropped_frames = 0;           // Total de fotos saltadas por ir en tiempo real (viene de SourceStats::dropped en #14)
+    // 3. Contadores y transición de la máquina de estados (viene de estados.md §11)
+    std::uint64_t dropped_frames = 0;           // Total de fotogramas descartados por ir en tiempo real (coincide con counters.dropped)
+    std::optional<tracking::Counters> counters; // Contadores internos (confirm, miss, stable, holdoff, unstable_elapsed, dropped, resets)
+    std::optional<tracking::Transition> transition; // Transición de estado ocurrida en este paso (vacío si no hubo cambio de estado)
 
     // 4. Estado de la calibración y punto de referencia usado (viene de #16 calibracion.md)
     calibration::CalibrationState calibration_state;    // Ready, Missing, Mismatch, MismatchAccepted o ReferenceUnusable
     bool calibration_provisional = true;                // true mientras el ROA no dé la calibración definitiva del nuevo sistema óptico
-    ReferenceOutput reference;                          // La caja de arriba con el nombre y coordenadas del punto de referencia usado
+    ReferenceOutput reference;                          // Referencia usada (y pedida si hubo ReferenceUnusable)
 
     // 5. Vector de desvío principal (vacío mientras estamos en Searching y aún no se ha visto nada)
     std::optional<VectorOutput> vector;
 
     // 6. Campos opcionales / ampliables
     std::optional<TargetMetrics> target_metrics;    // Métricas de brillo y nitidez del objetivo (si se han calculado)
-    LaserBeamOutput laser_beam;                     // Datos del haz láser verde (detected = false si no aparece)
+    LaserBeamOutput laser_beam;                     // Detección del haz láser (beam_seen = false si no aparece)
     std::vector<StarDetection> stars;               // Lista de estrellas detectadas (se rellena en modo Stars)
 
     // 7. Diagnóstico y avisos para el operador (nunca se oculta un problema en silencio)
-    tracking::JumpCheck jump_check;             // Comprobación de si el objetivo ha dado un salto brusco irreal entre fotos
-    std::vector<std::string> warnings;          // Lista de avisos acumulados en este fotograma (sin .txt, referencia fuera de recorte, etc.)
+    tracking::JumpCheck jump_check;             // Criterio de salto aplicado: ArcsecScale, PixelThreshold o Disabled (estados.md §4.5)
+    std::vector<std::string> warnings;          // Avisos acumulados en este fotograma (si jump_check == Disabled, siempre incluye aviso)
 };
 
 } // namespace result
-
 ```
+
+---
 
 
 
 
 ## 3. Reglas de serialización JSON (`nlohmann-json`) **[Propuesta]**
 
-- **Convención de nombres:** Todas las claves JSON usan `snake_case` con la unidad explícita (`_px`, `_arcsec`, `_s`).
+- **Convención de nombres:** Todas las claves JSON usan `snake_case` con la unidad explícita (`_px`, `_arcsec`, `_s`), con la única excepción de `dAzCosEl_arcsec`, `dEl_arcsec` y `dAz_arcsec`, que conservan la notación astronómica estándar de `SkyOffset` en `calibracion.md` (§11).
 
-- **Enumerados (`enum class`):** Se serializan como cadenas de texto legibles iguales a su identificador en C++ (por ejemplo, `TimeQuality::Measured` → `"Measured"`, `TrackState::Tracking` → `"Tracking"`, `Freshness::Held` → `"Held"`).
+- **Enumerados (`enum class`):** Se serializan como cadenas de texto legibles iguales a su identificador en C++ (por ejemplo, `TimeQuality::Measured` → `"Measured"`, `TrackState::Tracking` → `"Tracking"`, `Freshness::Held` → `"Held"`, `JumpCheck::ArcsecScale` → `"ArcsecScale"`).
 
 - **Campos opcionales (`std::optional`):** Cuando no tienen valor (`std::nullopt`), se serializan explícitamente como `null` para mantener un esquema fijo y predecible tanto para la GUI como para el ROA.
 
-- **Robustez y valores no finitos (`calibracion.md` §13):** La serialización nunca lanza excepciones. Antes de escribir un número en coma flotante en el objeto JSON, se comprueba con `std::isfinite`: cualquier `NaN` o infinito se sustituye por `null` y se registra un aviso en `warnings`.
+- **Robustez y valores no finitos (`calibracion.md` §13) [Decidido]:** La serialización nunca lanza excepciones. Antes de escribir un número en coma flotante en el objeto JSON, se comprueba con `std::isfinite`: cualquier `NaN` o infinito se sustituye por `null` y se registra un aviso en `warnings`.
 
 - **Aviso «lejos del centro» (`calibracion.md` §8.4) [SUPUESTO]:** Si `|d| > far_from_center_threshold_arcsec` (valor inicial propuesto: `120.0` arcsec, equivalente a 2 arcmin), se marca `vector.far_from_center = true` y se añade un aviso en `warnings`.
+
+---
 
 
 
@@ -194,22 +227,28 @@ struct FrameResult {
 
 | Situación | `input_status` | `track_state` | `vector` | Comportamiento detallado |
 | :--- | :--- | :--- | :--- | :--- |
-| **Búsqueda inicial** (aún sin detección) | `"Ok"` | `"Searching"` | `null` | No existe ningún vector previo que congelar. |
-| **Seguimiento normal con calibración lista** | `"Ok"` | `"Tracking"` | Presente (`"Fresh"`) | `age_frames = 0`, `stale = false`, ángulos en arcsec rellenos. |
+| **Búsqueda inicial** (aún sin detección) | `"Ok"` | `"Searching"` | `null` | No existe ningún vector previo que congelar (`estados.md` §7.3, invariante 13). |
+| **Seguimiento normal con calibración lista** | `"Ok"` | `"Tracking"` | Presente (`"Fresh"`) | `age_frames = 0`, `stale = false`, `arcsec_unreliable = false`, ángulos en arcsec rellenos. |
 | **Elevación desconocida** (`dAz` no calculable) | `"Ok"` | `"Tracking"` | Presente | `dAzCosEl_arcsec` y `dEl_arcsec` presentes; `dAz_arcsec: null` y `daz_reason: "ElevationUnavailable"`. |
 | **Cerca del cénit** (`cos(El) ≈ 0`) | `"Ok"` | `"Tracking"` | Presente | `dAzCosEl_arcsec` y `dEl_arcsec` presentes; `dAz_arcsec: null` y `daz_reason: "NearZenith"`. |
-| **Calibración ausente o desajustada** | `"Ok"` | `"Tracking"` | Presente | Desvío en píxeles (`dx_px`, `dy_px`) relleno; ángulos en arcsec a `null` y `daz_reason: "CalibrationWithheld"`. |
-| **Pérdida temporal o maniobra de montura** | `"Ok"` | `"Unstable"` o `"Lost"` | Presente (`"Held"`) | Mantiene el último vector válido congelado incrementando `age_frames` y `age_s` hasta superar el límite (`stale: true`). |
-| **Fotograma ilegible / corrupto** | `"NoImage"` | `"Searching"`, `"Unstable"` o `"Lost"` | `"Held"` (si había vector previo) o `null` (si estaba en `"Searching"`) | Mantiene congelado (`"Held"`) el último vector válido en sesión (y `null` únicamente si ocurre en `Searching` sin detección previa); `target_metrics: null`, `laser_beam.detected: false`, `stars: []` y aviso registrado en `warnings`. |
+| **Calibración `Missing`, `Mismatch` o `ReferenceUnusable`** | `"Ok"` | `"Tracking"` | Presente | Desvío en píxeles (`dx_px`, `dy_px`) relleno; ángulos en arcsec a `null` y `daz_reason: "CalibrationWithheld"`. En `ReferenceUnusable` mide respecto a `frame_center` e indica `requested_name`. |
+| **Calibración `MismatchAccepted`** | `"Ok"` | `"Tracking"` | Presente | Publica los ángulos en arcsec pero marca `arcsec_unreliable: true` y registra aviso en `warnings`. |
+| **Pérdida temporal o maniobra de montura** | `"Ok"` | `"Unstable"` o `"Lost"` | Presente (`"Held"`) | Mantiene siempre congelado el último vector válido incrementando `age_frames` y `age_s`. Por defecto `stale: false` (no caduca salvo que se configure `stale_after_s`/`stale_after_frames`, **requisito (ROA, 05/12)**). |
+| **Fotograma ilegible / corrupto** | `"NoImage"` | `"Searching"`, `"Tracking"` (1 a N−1 fallos), `"Unstable"` o `"Lost"` | `"Held"` (si ya hubo objetivo confirmado) o `null` (solo en `"Searching"` sin detección previa) | Nunca mezcla ni alterna criterios: en `"Searching"` sin vector previo viaja `null`; una vez confirmado un objetivo (`"Tracking"`, `"Unstable"` o `"Lost"`), conserva siempre el último vector como `"Held"`. Tras N fallos pasa a `"Lost"` (`lost_cause: "NoImage"`). `target_metrics: null`, `laser_beam.beam_seen: false`, `stars: []` y aviso en `warnings`. |
+
+
+
 
 ### Ejemplo de salida JSON (seguimiento nominal con calibración activa)
+
+> **Cálculo exacto según `calibracion.md` (§2.2 y §3):** Para la cámara `ASI2600MM` a resolución completa (`6248 × 4176` px, centro en `(3123.5, 2087.5)`), escala `1.9325″/px` y giro `roll_deg = -0.76°` (cos(−0.76°) ≈ 0.999912, sin(−0.76°) ≈ −0.013264): con `dx_px = -12.4` px y `dy_px = +8.1` px (la fila crece hacia abajo, dirección `−El`), resulta ux = −23.963″, uy = −15.653″, `dAzCosEl_arcsec = -23.75″` y `dEl_arcsec = -15.97″`. Con elevación El = 45° (cos 45° = 0.70711), `dAz_arcsec = -33.59″`.
 
 ```json
 {
   "camera_id": "ASI2600MM",
   "mode": "Satellite",
   "frame_index": 42,
-  "timestamp_utc": "2026-12-04T18:30:12.450Z",
+  "timestamp_utc": "2026-12-07T18:30:12.450Z",
   "time_quality": "Measured",
   "session_state": "Running",
   "input_status": "Ok",
@@ -218,26 +257,40 @@ struct FrameResult {
   "unstable_causes": [],
   "lost_cause": "None",
   "mount_signal": "Inactive",
+  "mount_link_lost": false,
+  "laser_firing": "NotConfigured",
   "dropped_frames": 0,
+  "counters": {
+    "confirm_count": 5,
+    "miss_count": 0,
+    "stable_count": 0,
+    "holdoff_remaining": 0,
+    "unstable_elapsed_frames": 0,
+    "dropped": 0,
+    "resets": 0
+  },
+  "transition": null,
   "calibration_state": "Ready",
   "calibration_provisional": true,
   "reference": {
     "name": "sensor_center",
+    "requested_name": null,
     "status": "Confirmed",
     "origin": "Json",
-    "x_px": 1562.0,
-    "y_px": 1044.0,
+    "x_px": 3123.5,
+    "y_px": 2087.5,
     "radius_px": null
   },
   "vector": {
     "dx_px": -12.4,
     "dy_px": 8.1,
-    "centroid_x_px": 1549.6,
-    "centroid_y_px": 1052.1,
-    "dAzCosEl_arcsec": -4.65,
-    "dEl_arcsec": 3.04,
-    "dAz_arcsec": -6.58,
+    "centroid_x_px": 3111.1,
+    "centroid_y_px": 2095.6,
+    "dAzCosEl_arcsec": -23.75,
+    "dEl_arcsec": -15.97,
+    "dAz_arcsec": -33.59,
     "daz_reason": "None",
+    "arcsec_unreliable": false,
     "freshness": "Fresh",
     "source_frame_index": 42,
     "age_frames": 0,
@@ -246,39 +299,45 @@ struct FrameResult {
     "far_from_center": false
   },
   "target_metrics": {
-    "fwhm_px": 4.2,
-    "fwhm_arcsec": 1.58,
+    "fwhm_px": 2.2,
+    "fwhm_arcsec": 4.25,
     "peak_adu": 41200.0,
     "saturated": false
   },
   "laser_beam": {
-    "detected": false,
+    "beam_seen": false,
     "centroid_x_px": null,
     "centroid_y_px": null
   },
   "stars": [],
-  "jump_check": {
-    "checked": true,
-    "rejected": false
-  },
+  "jump_check": "ArcsecScale",
   "warnings": []
 }
 ```
+
+
+
+
 #### Cómo leer este ejemplo JSON (bloque a bloque)
 
-Este ejemplo muestra un fotograma (n.º 42) en modo seguimiento de satélite, con calibración válida y objetivo detectado sin incidencias:
+Este ejemplo muestra un fotograma nominal (n.º 42) en modo seguimiento de satélite, con calibración válida y objetivo detectado sin incidencias:
 
 - **Identificación y tiempo (`camera_id` … `time_quality`):** La imagen proviene de la cámara `ASI2600MM` en modo `Satellite`, corresponde al fotograma `42` y tiene marca temporal UTC medida directamente por la cámara/driver (`"Measured"`).
 
-- **Estado del seguimiento y sesión (`session_state` … `dropped_frames`):** La sesión está activa (`"Running"`), la imagen se leyó bien (`"Ok"`) y el objetivo se está siguiendo con normalidad (`"Tracking"`). No hay causas de inestabilidad ni de pérdida activas, la señal externa de la montura está inactiva (`"Inactive"`) y no se ha descartado ningún fotograma (`0`).
+- **Estado del seguimiento, sesión y señales (`session_state` … `laser_firing`):** La sesión está activa (`"Running"`), la imagen se leyó bien (`"Ok"`) y el objetivo se está siguiendo con normalidad (`"Tracking"`). No hay causas de inestabilidad ni de pérdida activas, la señal externa de la montura está inactiva (`"Inactive"`), el enlace no se ha perdido (`"mount_link_lost": false`) y la señal futura del láser está sin configurar (`"NotConfigured"`).
 
-- **Calibración y referencia (`calibration_state`, `calibration_provisional`, `reference`):** La calibración está operativa (`"Ready"`), aunque marcada como provisional (`true`) a la espera de los parámetros definitivos del ROA. El desvío se mide respecto al centro del sensor (`"sensor_center"`), dato confirmado (`"Confirmed"`) cargado desde JSON en el píxel `(1562.0, 1044.0)`. Como no es un diafragma circular, `radius_px` viaja como `null`.
+- **Contadores y transiciones (`dropped_frames`, `counters`, `transition`):** No se ha descartado ningún fotograma (`0`), se exponen los contadores internos de la máquina de estados y `transition` es `null` porque en el paso 42 el sistema ya estaba en `Tracking` y no cambió de estado.
 
-- **Vector de desvío (`vector`):** El centroide se detectó en `(1549.6, 1052.1)`, lo que supone un desvío de `-12.4` px en horizontal y `+8.1` px en vertical (`objeto - referencia`). En cielo equivale a `-4.65` arcsec en `dAz·cos El`, `3.04` arcsec en `dEl` y `-6.58` arcsec en `dAz` de encoder (`daz_reason: "None"` porque la elevación es válida y no está cerca del cénit). Al ser `"Fresh"` con `age_frames: 0`, el dato es recién medido en este mismo fotograma y no está congelado ni lejos del centro (`far_from_center: false`).
+- **Calibración y referencia (`calibration_state`, `calibration_provisional`, `reference`):** La calibración está operativa (`"Ready"`), aunque marcada como provisional (`true`) a la espera de los parámetros definitivos del ROA. El desvío se mide respecto al centro completo del sensor (`"sensor_center"` en `(3123.5, 2087.5)`), dato confirmado (`"Confirmed"`) cargado desde JSON. Como no hay error de referencia ni es un diafragma circular, `requested_name` y `radius_px` viajan como `null`.
 
-- **Métricas ampliables (`target_metrics`, `laser_beam`, `stars`):** El objetivo presenta una anchura (FWHM) de `4.2` px (`1.58` arcsec) y un brillo pico de `41200.0` ADU sin saturar (`saturated: false`). No se ha detectado haz láser secundario (`detected: false`, coordenadas a `null`) y la lista `stars` está vacía por encontrarse en modo `Satellite`.
+- **Vector de desvío (`vector`):** El centroide se detectó en `(3111.1, 2095.6)`, lo que supone un desvío de `-12.4` px en horizontal y `+8.1` px en vertical (`objeto - referencia`). Aplicando la escala de `1.9325″/px` y el giro de `-0.76°` de `calibracion.md` (con `+Y` apuntando hacia `−El`), equivale a `-23.75″` en `dAz·cos El`, `-15.97″` en `dEl` y `-33.59″` en `dAz` de encoder (`daz_reason: "None"` y `arcsec_unreliable: false`). Al ser `"Fresh"` con `age_frames: 0`, el dato es recién medido en este mismo fotograma y no está congelado ni lejos del centro (`far_from_center: false`).
 
-- **Diagnóstico y avisos (`jump_check`, `warnings`):** El filtro de saltos bruscos validó la detección (`checked: true`, `rejected: false`) y no hay avisos activos para el operador (`[]`).
+- **Métricas ampliables (`target_metrics`, `laser_beam`, `stars`):** El objetivo presenta una anchura (FWHM) de `2.2` px (`4.25″`) y un brillo pico de `41200.0` ADU (en escala reescalada de 16 bits `0–65535`) sin saturar (`saturated: false`). No se ha detectado haz láser (`beam_seen: false`, coordenadas a `null`) y la lista `stars` está vacía por encontrarse en modo `Satellite`.
+
+- **Diagnóstico y avisos (`jump_check`, `warnings`):** El filtro de saltos bruscos operó usando la escala en arcosegundos (`"ArcsecScale"`) y no hay avisos activos para el operador (`[]`).
+
+---
+
 
 
 
