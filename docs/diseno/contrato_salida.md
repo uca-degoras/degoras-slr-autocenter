@@ -131,7 +131,7 @@ struct VectorOutput {
 
     // Desvío en ángulos reales del cielo (proveniente de calibration::Deviation / SkyOffset, calibracion.md §11)
     std::optional<double> dAzCosEl_arcsec;  // Desvío horizontal proyectado en el cielo (dAz * cos(El))
-    std::optional<double> dEl_arcsec;       // Desvío vertical en elevación (dEl > 0 es hacia arriba y decreciente)
+    std::optional<double> dEl_arcsec;       // Desvío vertical en elevación (dEl > 0 es hacia arriba, fila de píxel decreciente)
     std::optional<double> dAz_arcsec;       // Giro real del eje acimutal del telescopio (dAzCosEl / cos(El)); vacío si no se puede calcular
     calibration::DazReason daz_reason;      // Explica por qué falta dAz_arcsec (None, ElevationUnavailable, NearZenith o CalibrationWithheld)
     bool arcsec_unreliable = false;         // true cuando se publican arcsec bajo CalibrationState::MismatchAccepted (estados.md §8 fila 16)
@@ -219,7 +219,7 @@ struct FrameResult {
 
 | Situación | `input_status` | `track_state` | `vector` | Comportamiento detallado |
 | :--- | :--- | :--- | :--- | :--- |
-| **Búsqueda inicial** (aún sin detección) | `"Ok"` | `"Searching"` | `null` | No existe ningún vector previo que congelar (**[Decidido]** en `estados.md` §7.3, invariante 13). |
+| **Búsqueda inicial** (aún sin detección) | `"Ok"` | `"Searching"` | `null` | No existe ningún vector previo que congelar (**[Decidido]** en `estados.md` §7.3, invariante I3). |
 | **Seguimiento normal con calibración lista** | `"Ok"` | `"Tracking"` | Presente (`"Fresh"`) | `age_frames = 0`, `stale = false`, `arcsec_unreliable = false`, ángulos en arcsec rellenos. |
 | **Elevación desconocida** (`dAz` no calculable) | `"Ok"` | `"Tracking"` | Presente | `dAzCosEl_arcsec` y `dEl_arcsec` presentes; `dAz_arcsec: null` y `daz_reason: "ElevationUnavailable"`. |
 | **Cerca del cénit** (`cos(El) ≈ 0`) | `"Ok"` | `"Tracking"` | Presente | `dAzCosEl_arcsec` y `dEl_arcsec` presentes; `dAz_arcsec: null` y `daz_reason: "NearZenith"`. |
@@ -313,7 +313,7 @@ struct FrameResult {
 
 Este ejemplo muestra un fotograma nominal (n.º 42) en modo seguimiento de satélite, con calibración válida y objetivo detectado sin incidencias:
 
-- **Identificación y tiempo (`camera_id` … `time_quality`):** La imagen proviene de la cámara `ASI2600MM` en modo `Satellite`, corresponde al fotograma `42` y tiene marca temporal UTC medida directamente por la cámara/driver (`"Measured"`).
+- **Identificación y tiempo (`camera_id` … `time_quality`):** La imagen proviene de la cámara `ASI2600MM` en modo `Satellite`, corresponde al fotograma `42` y tiene marca temporal UTC medida directamente en captura en vivo con `DegorasASI` (`"Measured"`; en reproducción desde PNG de ASICap la hora saldría de `frame_times.csv` como `"Estimated"`).
 
 - **Estado del seguimiento, sesión y señales (`session_state` … `laser_firing`):** La sesión está activa (`"Running"`), la imagen se leyó bien (`"Ok"`) y el objetivo se está siguiendo con normalidad (`"Tracking"`). No hay causas de inestabilidad ni de pérdida activas, la señal externa de la montura está inactiva (`"Inactive"`), el enlace no se ha perdido (`"mount_link_lost": false`) y la señal futura del láser está sin configurar (`"NotConfigured"`).
 
