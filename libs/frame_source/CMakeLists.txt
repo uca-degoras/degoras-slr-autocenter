@@ -43,11 +43,13 @@ target_compile_options(frame_source PRIVATE -Wall -Wextra -Wpedantic)
 add_executable(frame_source_hello ${CMAKE_CURRENT_SOURCE_DIR}/app/main.cpp)
 target_link_libraries(frame_source_hello PRIVATE frame_source)
 
-# ----------------------------------------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------------------------------------------------------
 # TESTS
 
+# Sin enable_testing(), ctest no ve ningún test aunque BUILD_TESTING esté a ON.
+enable_testing()
+
 if(BUILD_TESTING)
-    # check.h se usa desde dpot directamente; no se copia.
     set(FRAME_SOURCE_TEST_INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/../dpot/testing/support)
 
     file(GLOB FRAME_SOURCE_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/UT_*.cpp)
@@ -56,6 +58,7 @@ if(BUILD_TESTING)
         add_executable(${_name} ${_test_src})
         target_link_libraries(${_name} PRIVATE frame_source)
         target_include_directories(${_name} PRIVATE ${FRAME_SOURCE_TEST_INCLUDES})
-        add_test(NAME ${_name} COMMAND ${_name})
+        # Las rutas de los datos son relativas a frame_source, sea cual sea el directorio desde el que se lance ctest
+        add_test(NAME ${_name} COMMAND ${_name} WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
     endforeach()
 endif()
