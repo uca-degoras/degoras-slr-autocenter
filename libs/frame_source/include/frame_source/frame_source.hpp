@@ -12,6 +12,7 @@
 #include <sstream>
 #include <istream>
 #include <map>
+#include <atomic>
 
 // THIRD PARTY INCLUDES
 #include <opencv2/core.hpp>
@@ -201,25 +202,45 @@ public:
     virtual bool skip_to(std::uint64_t index) noexcept = 0;
 };
 
+/// Contrato que cumplen todas las fuentes de fotogramas (contrato §4 y §5).
+///
+/// GARANTÍAS
+/// - Ninguna operación lanza excepciones. Los errores viajan en OpenResult y ReadResult.
+/// - read(): un solo consumidor. Las fuentes de fichero nunca devuelven Timeout.
+/// - EndOfSource es definitivo e idempotente: las lecturas posteriores devuelven lo mismo.
+/// - read() sin un open() correcto previo devuelve Fatal.
+/// - close() libera recursos. Un open() posterior reinicia desde el primer fotograma
+///   y borra cualquier petición de parada anterior.
+/// - request_stop() puede llamarse desde cualquier hilo. Despierta un read() bloqueado,
+///   que devuelve EndOfSource.
 class FrameSource
 {
 public:
     virtual ~FrameSource() = default;
 
+    /// Prepara la fuente. No lanza. Si ok == false, message explica el motivo.
     virtual OpenResult open() noexcept = 0;
+
+    /// Libera los recursos. Seguro llamarlo aunque la fuente no esté abierta.
     virtual void close() noexcept = 0;
+
+    /// Metadatos de la serie. Válido solo tras un open() correcto; en otro caso, nullptr.
     virtual std::shared_ptr<const SeriesInfo> series_info() const noexcept = 0;
 
-    /// Un solo consumidor. Ficheros: nunca devuelve Timeout.
+    /// Devuelve el siguiente fotograma. timeout solo importa en directo; los ficheros lo ignoran.
+    /// Ver las garantías de la clase: un solo consumidor, EndOfSource definitivo.
     virtual ReadResult read(std::chrono::milliseconds timeout) noexcept = 0;
 
-    /// Seguro desde cualquier hilo.
+    /// Pide parar. Seguro desde cualquier hilo.
     virtual void request_stop() noexcept = 0;
 
+    /// true si la fuente es una cámara en directo.
     virtual bool is_live() const noexcept = 0;
+
+    /// Contadores acumulados desde el último open().
     virtual SourceStats stats() const noexcept = 0;
 
-    /// nullptr si la fuente no sabe saltar sin decodificar.
+    /// Capacidad opcional de saltar sin decodificar. nullptr si la fuente no la tiene.
     virtual SkippableFrameSource* skipper() noexcept { return nullptr; }
 };
 
@@ -242,7 +263,8 @@ public:
 private:
     std::vector<std::shared_ptr<const Frame>> frames_;
     std::size_t cursor_ = 0;
-    bool stop_requested_ = false;
+    bool opened_ = false;                     // true entre un open() correcto y el siguiente close()
+    std::atomic<bool> stop_requested_{false};
     SourceStats stats_{};
 };
 
@@ -324,7 +346,7 @@ private:
     std::vector<Entry> entries_;              // ordenadas por NNNN
     std::shared_ptr<const SeriesInfo> series_;
     std::size_t cursor_ = 0;
-    bool stop_requested_ = false;
+    std::atomic<bool> stop_requested_{false}; // escrito desde cualquier hilo, leído por read()
     SourceStats stats_{};
 };
 

@@ -349,9 +349,19 @@ AsicapParseResult parse_asicap_txt(const std::string& path)
             res.warnings.push_back("FrameCount no válido: '" + keys.at("FrameCount") + "'");
     }
 
-    // Las horas se convierten en el paso 7 (parse_iso_utc). Hasta entonces quedan vacías.
-    if (keys.count("StartCapture")) res.series.start_capture = parse_iso_utc(keys.at("StartCapture"));
-    if (keys.count("EndCapture"))   res.series.end_capture   = parse_iso_utc(keys.at("EndCapture"));
+    // Horas del AVI: las convierte parse_iso_utc (paso 7). Si no se entienden, se avisa.
+    if (keys.count("StartCapture"))
+    {
+        res.series.start_capture = parse_iso_utc(keys.at("StartCapture"));
+        if (!res.series.start_capture)
+            res.warnings.push_back("StartCapture no válido: '" + keys.at("StartCapture") + "'");
+    }
+    if (keys.count("EndCapture"))
+    {
+        res.series.end_capture = parse_iso_utc(keys.at("EndCapture"));
+        if (!res.series.end_capture)
+            res.warnings.push_back("EndCapture no válido: '" + keys.at("EndCapture") + "'");
+    }
 
     // frame_period no viene en el .txt: lo configura PngSequenceConfig
     res.series.is_live = false;
@@ -409,6 +419,10 @@ AsicapParseResult parse_asicap_txt(const std::string& path)
         else
             res.warnings.push_back("TimeZone no válido: '" + keys.at("TimeZone") + "'");
     }
+
+    if (res.time_zone && *res.time_zone != 0)
+    res.warnings.push_back("TimeZone = " + std::to_string(*res.time_zone) +
+                            ": no se aplica desfase porque las horas del .txt llevan Z (UTC)");
 
     if (keys.count("Timestamp Frames") && keys.at("Timestamp Frames") == "ON")
         res.warnings.push_back("Timestamp Frames = ON: ASICap podría haber dibujado la hora sobre la imagen");
@@ -497,50 +511,161 @@ std::vector<std::string> check_geometry(const std::string& camera_id, int width,
 // ---------------------------------------------------------------------------------------------------------------------
 // PASO 7: HORAS (pendiente)
 
+
+namespace // AUXILIARES
+{
+
+/// Desplaza un instante por una duración, convirtiéndola a la resolución de system_clock.
+TimePoint shift(TimePoint t, Nanos d)
+{
+    return t + std::chrono::duration_cast<std::chrono::system_clock::duration>(d);
+}
+
+/// True si el texto no está vacío y todos sus caracteres son dígitos 0-9.
+bool all_digits(const std::string& s)
+{
+    return !s.empty() && std::all_of(s.begin(), s.end(),
+                                     [](unsigned char c) { return std::isdigit(c) != 0; });
+}
+
+} // namespace
+
 std::optional<TimePoint> parse_iso_utc(const std::string& text)
 {
-    // TODO(paso 7)
-    (void)text;
-    return std::nullopt;
+    // Formato: AAAA-MM-DDTHH:MM:SS, con fracción opcional de 1 a 9 cifras, y termina en 'Z' (UTC).
+    if (text.size() < 20 || text.back() != 'Z')
+        return std::nullopt;
+
+    if (text[4] != '-' || text[7] != '-' || text[10] != 'T' || text[13] != ':' || text[16] != ':')
+        return std::nullopt;
+
+    // Trocear cada campo por sus posiciones fijas
+    const std::string ys  = text.substr(0, 4);
+    const std::string mos = text.substr(5, 2);
+    const std::string ds  = text.substr(8, 2);
+    const std::string hs  = text.substr(11, 2);
+    const std::string mis = text.substr(14, 2);
+    const std::string sss = text.substr(17, 2);
+
+    if (!all_digits(ys) || !all_digits(mos) || !all_digits(ds) ||
+        !all_digits(hs) || !all_digits(mis) || !all_digits(sss))
+        return std::nullopt;
+
+    int y = 0, mo = 0, d = 0, h = 0, mi = 0, s = 0;
+    parse_number(ys, y);
+    parse_number(mos, mo);
+    parse_number(ds, d);
+    parse_number(hs, h);
+    parse_number(mis, mi);
+    parse_number(sss, s);
+
+    // Fracción de segundo: lo que hay entre los segundos y la 'Z'
+    Nanos frac{0};
+    const std::string tail = text.substr(19, text.size() - 20);
+    if (!tail.empty())
+    {
+        if (tail[0] != '.' || tail.size() < 2 || tail.size() > 10)
+            return std::nullopt;
+
+        const std::string digits = tail.substr(1);
+        if (!all_digits(digits))
+            return std::nullopt;
+
+        std::int64_t v = 0;
+        parse_number(digits, v);
+        // Completar hasta 9 cifras: "5" = 0,5 s = 500 000 000 ns
+        for (std::size_t i = digits.size(); i < 9; ++i)
+            v *= 10;
+        frac = Nanos{v};
+    }
+
+    // Rangos. year_month_day::ok() rechaza también días inexistentes (30 de febrero, etc.)
+    if (mo < 1 || mo > 12 || h > 23 || mi > 59 || s > 59)
+        return std::nullopt;
+
+    using namespace std::chrono;
+    const year_month_day ymd{year{y}, month{static_cast<unsigned>(mo)}, day{static_cast<unsigned>(d)}};
+    if (!ymd.ok())
+        return std::nullopt;
+
+    // Días desde 1970-01-01 + horas, minutos y segundos, todo convertido a la resolución de system_clock
+    const auto whole = sys_days{ymd}.time_since_epoch() + hours{h} + minutes{mi} + seconds{s};
+    return TimePoint{duration_cast<system_clock::duration>(whole) +
+                     duration_cast<system_clock::duration>(frac)};
 }
 
 FrameTime time_from_frames_csv(TimePoint write_time)
 {
-    // TODO(paso 7)
+    // Regla 1: el CSV guarda cuándo se ESCRIBIÓ el PNG. La exposición fue anterior, por eso se resta 0,65 s.
     FrameTime t;
-    t.utc = write_time;
+    t.utc = shift(write_time, std::chrono::milliseconds(-650));
+    t.uncertainty = std::chrono::milliseconds(450);
+    t.quality = TimeQuality::Estimated;
+    t.basis = TimeBasis::FramesCsv;
     return t;
 }
 
 FrameTime time_from_session(TimePoint session_start, Nanos period, std::uint64_t index)
 {
-    // TODO(paso 7)
-    (void)period; (void)index;
+    // Regla 2: inicio de la captura (al segundo, según la carpeta) + 0,5 s + índice × periodo.
+    // session_start debe venir ya truncado al segundo: lo hace quien construye la carpeta.
     FrameTime t;
-    t.utc = session_start;
+    t.utc = shift(session_start,
+                  std::chrono::milliseconds(500) + period * static_cast<std::int64_t>(index));
+    t.uncertainty = std::chrono::milliseconds(500);
+    t.quality = TimeQuality::Estimated;
+    t.basis = TimeBasis::SessionFolder;
     return t;
 }
 
 FrameTime time_from_filename(TimePoint t0, Nanos period, std::uint64_t index)
 {
-    // TODO(paso 7)
-    (void)period; (void)index;
+    // Regla 3: t0 es el INICIO de la ventana de 6 s que codifica el nombre (HHMM + d × 6 s),
+    // no HHMM. Quien llama lo calcula al parsear el nombre (paso 11).
+    // Sumamos 3 s, que es el centro de esa ventana, más índice × periodo.
     FrameTime t;
-    t.utc = t0;
+    t.utc = shift(t0, std::chrono::seconds(3) + period * static_cast<std::int64_t>(index));
+    t.uncertainty = std::chrono::seconds(3);
+    t.quality = TimeQuality::Estimated;
+    t.basis = TimeBasis::FileName;
     return t;
 }
 
 FrameTime time_from_avi(TimePoint start, TimePoint end, std::uint64_t frame_count, std::uint64_t index)
 {
-    // TODO(paso 7)
-    (void)end; (void)frame_count; (void)index;
     FrameTime t;
-    t.utc = start;
+    t.quality = TimeQuality::Estimated;
+    t.basis = TimeBasis::SeriesStartEnd;
+
+    // Sin fotogramas no hay nada que datar
+    if (frame_count == 0)
+    {
+        t.quality = TimeQuality::Unknown;
+        t.basis = TimeBasis::None;
+        return t;
+    }
+
+    const Nanos span = std::chrono::duration_cast<Nanos>(end - start);
+
+    // Un solo fotograma: no hay periodo. El contrato dice t = start.
+    // Como incertidumbre usamos la duración de la captura, porque el instante real está en algún punto de ella.
+    // SUPUESTO a confirmar con Juan: el contrato no fija la incertidumbre en este caso.
+    if (frame_count == 1)
+    {
+        t.utc = start;
+        t.uncertainty = span;
+        return t;
+    }
+
+    // Periodo = duración / (fotogramas - 1). La división en enteros de nanosegundos pierde menos de 1 ns.
+    const Nanos period = span / static_cast<std::int64_t>(frame_count - 1);
+    t.utc = shift(start, period * static_cast<std::int64_t>(index));
+    t.uncertainty = period;   // el contrato: incertidumbre inicial = un periodo
     return t;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// PASO 9: MemoryFrameSource (pendiente)
+// PASO 9: MemoryFrameSource
 
 MemoryFrameSource::MemoryFrameSource(std::vector<std::shared_ptr<const Frame>> frames)
     : frames_(std::move(frames))
@@ -549,22 +674,80 @@ MemoryFrameSource::MemoryFrameSource(std::vector<std::shared_ptr<const Frame>> f
 
 OpenResult MemoryFrameSource::open() noexcept
 {
-    // TODO(paso 9)
+    // Un open() empieza siempre de cero: cursor, contadores y parada pedida antes (contrato §4).
+    stop_requested_ = false;
+    cursor_ = 0;
+    stats_ = SourceStats{};
+    opened_ = false;
+
+    // Sin fotogramas no hay serie que leer: se falla igual que con un directorio vacío (§7).
+    if (frames_.empty())
+        return OpenResult{false, "MemoryFrameSource: la lista de fotogramas está vacía", {}};
+
+    opened_ = true;
     return OpenResult{true, "", {}};
 }
 
-void MemoryFrameSource::close() noexcept {}
+void MemoryFrameSource::close() noexcept
+{
+    // Se conservan los fotogramas: close() solo deja la fuente cerrada hasta el siguiente open().
+    opened_ = false;
+    cursor_ = 0;
+}
 
 std::shared_ptr<const SeriesInfo> MemoryFrameSource::series_info() const noexcept
 {
-    return nullptr;   // TODO(paso 9)
+    // Solo es válido con la fuente abierta (contrato §4).
+    if (!opened_ || !frames_.front())
+        return nullptr;
+    return frames_.front()->series;
 }
 
 ReadResult MemoryFrameSource::read(std::chrono::milliseconds) noexcept
 {
-    // TODO(paso 9)
     ReadResult r;
-    r.status = ReadStatus::EndOfSource;
+
+    // Garantía del contrato: leer sin open() correcto es un error fatal, no fin de serie.
+    if (!opened_)
+    {
+        r.status = ReadStatus::Fatal;
+        r.message = "read() sin open() previo";
+        return r;
+    }
+
+    // Parada pedida: se mantiene hasta un nuevo open().
+    if (stop_requested_)
+    {
+        r.status = ReadStatus::EndOfSource;
+        r.message = "parada solicitada";
+        return r;
+    }
+
+    // Fin de la serie. Es definitivo: las llamadas siguientes también llegan aquí.
+    if (cursor_ >= frames_.size())
+    {
+        r.status = ReadStatus::EndOfSource;
+        r.message = "fin de la serie";
+        return r;
+    }
+
+    const std::size_t position = cursor_;
+    ++cursor_;   // se avanza siempre, también si el fotograma está roto, para no quedarse atascado
+
+    // Puntero nulo: lo tratamos como fotograma perdido. El índice es la posición en la lista.
+    if (!frames_[position])
+    {
+        r.status = ReadStatus::Corrupt;
+        r.index = position;
+        r.message = "fotograma nulo en la posición " + std::to_string(position);
+        ++stats_.corrupt;
+        return r;
+    }
+
+    r.status = ReadStatus::Ok;
+    r.frame = frames_[position];
+    r.index = frames_[position]->index;
+    ++stats_.delivered;
     return r;
 }
 
@@ -652,7 +835,10 @@ PngSequenceSource::PngSequenceSource(PngSequenceConfig config)
 
 OpenResult PngSequenceSource::open() noexcept
 {
-    // TODO(paso 11)
+    stop_requested_ = false;     // un open() nuevo borra una parada anterior
+    cursor_ = 0;
+    stats_ = SourceStats{};
+    // TODO(paso 11): escanear config_.directory, ordenar por NNNN, leer el primer .txt, construir series_.
     return OpenResult{false, "PngSequenceSource::open no implementado", {}};
 }
 
