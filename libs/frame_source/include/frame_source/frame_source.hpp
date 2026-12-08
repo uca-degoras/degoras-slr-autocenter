@@ -354,7 +354,6 @@ private:
 // ---------------------------------------------------------------------------------------------------------------------
 // PASO 11: SECUENCIA DE PNG
 
-/* JAVI
 /// Configuración de PngSequenceSource.
 struct PngSequenceConfig
 {
@@ -421,75 +420,6 @@ private:
 /// expected_width/expected_height <= 0 desactivan la comprobación de tamaño.
 std::string validate_png_header(const std::uint8_t* bytes, std::size_t size,
                                 int expected_width, int expected_height);
-*/
-
-//MANULO
-
-/// Datos mínimos opcionales si ningún fotograma tiene .txt asociado.
-struct FallbackSeriesParams {
-    int width = 0;
-    int height = 0;
-    int bits_per_sample = 8;
-    std::uint32_t white_level = 255;
-    PixelFormat sensor_pattern = PixelFormat::Mono;
-    int roi_start_x = 0;
-    int roi_start_y = 0;
-    int bin = 1;
-    FlipMode acquisition_flip = FlipMode::None;
-    std::string colour_format = "RAW8";
-    bool raw_mosaic = false;
-    AcquisitionSettings default_acquisition{};
-};
-
-struct PngSequenceConfig {
-    std::filesystem::path directory;
-    std::optional<std::string> camera_id;
-    std::optional<std::chrono::nanoseconds> frame_period;
-    std::optional<std::filesystem::path> series_txt;
-    std::optional<FallbackSeriesParams> fallback_params;
-    bool require_period = false; // true cuando lo envuelve PacedSource en modo Realtime
-};
-
-class PngSequenceSource final : public FrameSource, public SkippableFrameSource {
-public:
-    explicit PngSequenceSource(PngSequenceConfig config) noexcept;
-    ~PngSequenceSource() override = default;
-
-    [[nodiscard]] OpenResult open() noexcept override;
-    void close() noexcept override;
-
-    [[nodiscard]] std::shared_ptr<const SeriesInfo> series_info() const noexcept override;
-    [[nodiscard]] ReadResult read(std::chrono::milliseconds timeout) noexcept override;
-    void request_stop() noexcept override;
-
-    [[nodiscard]] bool is_live() const noexcept override { return false; }
-    [[nodiscard]] SourceStats stats() const noexcept override;
-
-    [[nodiscard]] SkippableFrameSource* skipper() noexcept override { return this; }
-    bool skip_to(std::uint64_t index) noexcept override;
-
-private:
-    struct FrameEntry {
-        std::uint64_t nnnn = 0;
-        std::uint64_t index = 0;
-        bool is_gap = false;
-        std::filesystem::path png_path;
-        std::optional<std::filesystem::path> txt_path;
-    };
-
-    PngSequenceConfig config_;
-    bool is_open_ = false;
-    std::atomic<bool> stop_requested_{false};
-    std::shared_ptr<const SeriesInfo> series_;
-    std::vector<FrameEntry> timeline_;
-    std::size_t cursor_ = 0;
-    SourceStats stats_{};
-
-    std::optional<AcquisitionSettings> last_acquisition_;
-    std::optional<AcquisitionSettings> first_valid_acquisition_;
-    std::optional<std::chrono::system_clock::time_point> first_frame_utc_;
-    TimeBasis first_frame_basis_ = TimeBasis::None;
-};
 
 // ---------------------------------------------------------------------------------------------------------------------
 // PRUEBA DE ARRANQUE

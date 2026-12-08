@@ -46,8 +46,6 @@ target_link_libraries(frame_source_hello PRIVATE frame_source)
 # ----------------------------------------------------------------------------------------------------------------------
 # TESTS
 
-include(CTest)
-
 if(BUILD_TESTING)
     # check.h se usa desde dpot directamente; no se copia.
     set(FRAME_SOURCE_TEST_INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/../dpot/testing/support)
