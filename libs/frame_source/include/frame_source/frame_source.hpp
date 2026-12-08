@@ -284,7 +284,13 @@ public:
 
 std::shared_ptr<Clock> make_real_clock();
 
-/// Envuelve una fuente y fija el ritmo fuera de ella.
+/// Envuelve una fuente y fija el ritmo fuera de ella (contrato §4).
+///
+/// - Fast: entrega tal cual, sin esperar y sin descartar.
+/// - Realtime: exige frame_period en la serie. El fotograma i se reproduce en
+///   ancla + i * periodo / velocidad. Si el reloj va por delante, salta hasta el que toca
+///   (los saltados suman a dropped); si el fotograma aún no ha llegado, espera, o devuelve
+///   Timeout si la espera supera el timeout.
 class PacedSource final : public FrameSource
 {
 public:
@@ -300,11 +306,31 @@ public:
     SourceStats stats() const noexcept override;
 
 private:
+    /// Instante de reproducción del fotograma `index`: ancla + index * periodo / velocidad.
+    std::chrono::steady_clock::time_point due_time(std::uint64_t index) const noexcept;
+
+    /// Índice del fotograma que toca en el instante `now`.
+    std::uint64_t frame_index_at(std::chrono::steady_clock::time_point now) const noexcept;
+
+    /// Espera hasta `t` en trozos cortos. Devuelve false si se pidió parar mientras esperaba.
+    bool wait_until(std::chrono::steady_clock::time_point t) noexcept;
+
+    /// Avanza hasta `target` sin entregar nada. Usa skip_to si la fuente lo ofrece;
+    /// si no, lee y descarta. Devuelve un error si la fuente se acaba o falla por el camino.
+    std::optional<ReadResult> skip_forward(std::uint64_t target, std::chrono::milliseconds timeout) noexcept;
+
     std::unique_ptr<FrameSource> inner_;
     PaceMode mode_;
     double speed_factor_;
     std::shared_ptr<Clock> clock_;
-    SourceStats stats_{};
+
+    bool opened_ = false;
+    bool anchor_set_ = false;
+    std::chrono::steady_clock::time_point anchor_{};
+    Nanos period_{0};
+    std::uint64_t next_index_ = 0;            // siguiente índice pendiente de entregar o descartar
+    std::atomic<bool> stop_requested_{false};
+    SourceStats stats_{};                     // solo dropped y dropped_decoded; el resto viene de inner_
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -342,18 +368,26 @@ private:
         std::string txt_path;                 // vacío si no tiene .txt
     };
 
+    /// Hora del fotograma `index` según la primera regla disponible (AVI, sesión, nombre).
+    FrameTime time_for(std::uint64_t index) const noexcept;
+
     PngSequenceConfig config_;
     std::vector<Entry> entries_;              // ordenadas por NNNN
     std::shared_ptr<const SeriesInfo> series_;
-    std::size_t cursor_ = 0;
-    std::atomic<bool> stop_requested_{false}; // escrito desde cualquier hilo, leído por read()
+    std::uint64_t first_number_ = 0;          // NNNN del primer fichero: index = NNNN - first_number_
+    std::uint64_t next_index_ = 0;            // índice del siguiente fotograma a entregar
+    std::size_t cursor_ = 0;                  // posición del siguiente fichero en entries_
+    bool opened_ = false;
+    std::optional<TimePoint> session_start_;  // inicio de la carpeta de sesión, si tiene el formato
+    std::optional<TimePoint> filename_t0_;    // inicio de la ventana de 6 s del nombre
+    AcquisitionSettings last_acquisition_;    // ajustes del último fotograma leído (o heredados)
+    std::atomic<bool> stop_requested_{false};
     SourceStats stats_{};
 };
 
-/// Validación previa a la decodificación: lee la cabecera IHDR de un PNG (33 bytes) y comprueba tamaño y canales.
-/// Devuelve el motivo del fallo, o vacío si el PNG es válido.
+/// Valida la cabecera IHDR de un PNG (33 bytes) antes de decodificarlo.
+/// Devuelve el motivo del fallo, o cadena vacía si la cabecera es válida.
 std::string validate_png_header(const std::uint8_t* bytes, std::size_t size, int expected_width, int expected_height);
-
 // ---------------------------------------------------------------------------------------------------------------------
 // PRUEBA DE ARRANQUE (puede borrarse cuando tengas tu primera fuente)
 

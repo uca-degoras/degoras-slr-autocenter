@@ -1,11 +1,28 @@
 // C++ INCLUDES
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include "io/png_io.h"
 
 // PROJECT INCLUDES
 #include "frame_source/frame_source.hpp"
 
 using namespace frame_source;
+
+// Reloj de prueba: solo avanza cuando el test lo pide, así que no hay esperas reales.
+class FakeClock final : public Clock
+{
+public:
+    std::chrono::steady_clock::time_point now() const override { return now_; }
+    void sleep_until(std::chrono::steady_clock::time_point t) override
+    {
+        if (t > now_) now_ = t;
+    }
+    void advance(std::chrono::milliseconds d) { now_ += d; }
+
+private:
+    std::chrono::steady_clock::time_point now_{};
+};
 
 static int failures = 0;
 
@@ -338,6 +355,264 @@ int main()
         MemoryFrameSource with_series({f0});
         EXPECT(with_series.open().ok);
         EXPECT(with_series.series_info() == series);
+    }
+
+    // ---- Paso 10: PacedSource con reloj de prueba ----
+    {
+        // Serie de n fotogramas con el periodo indicado (nullopt = sin periodo)
+        auto make_seq = [](std::uint64_t n, std::optional<Nanos> period) {
+            auto series = std::make_shared<SeriesInfo>();
+            series->frame_period = period;
+            std::vector<std::shared_ptr<const Frame>> v;
+            for (std::uint64_t i = 0; i < n; ++i)
+            {
+                auto f = std::make_shared<Frame>();
+                f->index = i;
+                f->series = series;
+                v.push_back(f);
+            }
+            return v;
+        };
+        const auto ms = [](std::int64_t v) { return std::chrono::milliseconds(v); };
+
+        // Fast: entrega todo, sin esperar y sin descartar
+        {
+            auto clock = std::make_shared<FakeClock>();
+            PacedSource fast(std::make_unique<MemoryFrameSource>(make_seq(5, std::nullopt)),
+                            PaceMode::Fast, 1.0, clock);
+            EXPECT(fast.open().ok);
+            const auto start = clock->now();
+            for (std::uint64_t i = 0; i < 5; ++i)
+            {
+                ReadResult r = fast.read(ms(0));
+                EXPECT(r.status == ReadStatus::Ok && r.index == i);
+            }
+            EXPECT(fast.read(ms(0)).status == ReadStatus::EndOfSource);
+            EXPECT(clock->now() == start);          // no ha esperado
+            EXPECT(fast.stats().dropped == 0);
+        }
+
+        // Realtime sin frame_period: open() falla y lo dice
+        {
+            PacedSource nope(std::make_unique<MemoryFrameSource>(make_seq(3, std::nullopt)),
+                            PaceMode::Realtime, 1.0, std::make_shared<FakeClock>());
+            const OpenResult o = nope.open();
+            EXPECT(!o.ok);
+            EXPECT(o.message.find("frame_period") != std::string::npos);
+        }
+
+        // Antes de open(): Fatal
+        {
+            PacedSource rt(std::make_unique<MemoryFrameSource>(make_seq(3, ms(100))),
+                        PaceMode::Realtime, 1.0, std::make_shared<FakeClock>());
+            EXPECT(rt.read(ms(0)).status == ReadStatus::Fatal);
+        }
+
+        // Realtime: ritmo normal, descarte y espera
+        {
+            auto clock = std::make_shared<FakeClock>();
+            PacedSource rt(std::make_unique<MemoryFrameSource>(make_seq(5, ms(100))),
+                        PaceMode::Realtime, 1.0, clock);
+            EXPECT(rt.open().ok);
+            const auto start = clock->now();
+
+            // t = 0: el primer fotograma se entrega de inmediato
+            ReadResult a = rt.read(ms(1000));
+            EXPECT(a.status == ReadStatus::Ok && a.index == 0);
+
+            // El siguiente toca a los 100 ms: el reloj avanza hasta allí
+            ReadResult b = rt.read(ms(1000));
+            EXPECT(b.status == ReadStatus::Ok && b.index == 1);
+            EXPECT(clock->now() - start == ms(100));
+
+            // El reloj salta a 450 ms: el que toca es el 4. Se descartan el 2 y el 3.
+            clock->advance(ms(350));
+            ReadResult c = rt.read(ms(1000));
+            EXPECT(c.status == ReadStatus::Ok && c.index == 4);
+            EXPECT(rt.stats().dropped == 2);
+            EXPECT(rt.stats().dropped_decoded == 2);   // MemoryFrameSource no sabe saltar
+
+            // El siguiente toca a los 500 ms: se espera hasta allí y ya no quedan fotogramas
+            ReadResult d = rt.read(ms(1000));
+            EXPECT(d.status == ReadStatus::EndOfSource);
+            EXPECT(clock->now() - start == ms(500));
+        }
+
+        // Timeout: el fotograma no llega dentro del plazo y no se espera
+        {
+            auto clock = std::make_shared<FakeClock>();
+            PacedSource rt(std::make_unique<MemoryFrameSource>(make_seq(10, ms(100))),
+                        PaceMode::Realtime, 1.0, clock);
+            EXPECT(rt.open().ok);
+            const auto start = clock->now();
+            EXPECT(rt.read(ms(50)).status == ReadStatus::Ok);     // índice 0
+            EXPECT(rt.read(ms(50)).status == ReadStatus::Timeout); // índice 1 llega a 100 ms, espera 100 > 50
+            EXPECT(clock->now() == start);                         // no ha esperado
+            ReadResult ok = rt.read(ms(1000));
+            EXPECT(ok.status == ReadStatus::Ok && ok.index == 1);
+        }
+
+        // Velocidad x2: el fotograma 1 toca a los 50 ms
+        {
+            auto clock = std::make_shared<FakeClock>();
+            PacedSource rt2(std::make_unique<MemoryFrameSource>(make_seq(4, ms(100))),
+                            PaceMode::Realtime, 2.0, clock);
+            EXPECT(rt2.open().ok);
+            const auto start = clock->now();
+            EXPECT(rt2.read(ms(1000)).index == 0);
+            clock->advance(ms(50));
+            ReadResult second = rt2.read(ms(0));                  // no debe necesitar esperar
+            EXPECT(second.status == ReadStatus::Ok && second.index == 1);
+            EXPECT(clock->now() - start == ms(50));
+        }
+
+        // request_stop: EndOfSource hasta un nuevo open()
+        {
+            auto clock = std::make_shared<FakeClock>();
+            PacedSource rt(std::make_unique<MemoryFrameSource>(make_seq(3, ms(100))),
+                        PaceMode::Realtime, 1.0, clock);
+            EXPECT(rt.open().ok);
+            rt.request_stop();
+            EXPECT(rt.read(ms(1000)).status == ReadStatus::EndOfSource);
+            EXPECT(rt.open().ok);
+            EXPECT(rt.read(ms(1000)).status == ReadStatus::Ok);
+        }
+    }
+
+    // ---- Paso 11: PngSequenceSource ----
+    {
+        namespace fs = std::filesystem;
+        const fs::path dir = fs::temp_directory_path() / "frame_source_png_test";
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+        fs::create_directories(dir);
+
+        auto make_png = [](const fs::path& p, std::uint8_t value) {
+            dpot::common::Frame f;
+            f.width = 8;
+            f.height = 8;
+            f.bitDepth = 8;
+            f.px.assign(64, static_cast<std::uint16_t>(257 * value));
+            return dpot::io::saveFrame8(p.string(), f);
+        };
+        auto write_text = [](const fs::path& p, const std::string& s) {
+            std::ofstream out(p);
+            out << s;
+        };
+
+        // .txt sin cabecera de modelo: la cámara se fija en la configuración
+        const std::string txt_body =
+            "Exposure = 100ms\nGain = 517\nBin = 1\nCapture Area Size = 8 * 8\n"
+            "Flip = None\nColour Format = RAW8\nStartX = 0\nStartY = 0\n";
+
+        // t0 = 19:24:24 (HHMM 1924 + d = 4 × 6 s)
+        const std::string stem = "2026-10-28-1924_4-CapObj_";
+
+        // Números 0005, 0006, 0007 y 0009 buenos; 0008 ausente (hueco)
+        for (int n : {5, 6, 7, 9})
+        {
+            char num[16];
+            std::snprintf(num, sizeof num, "%04d", n);
+            const fs::path png = dir / (stem + num + ".PNG");
+            EXPECT(make_png(png, static_cast<std::uint8_t>(n)));
+            write_text(fs::path(png.string() + ".txt"), txt_body);
+        }
+        // 0010: fichero corrupto (no es un PNG)
+        write_text(dir / (stem + "0010.PNG"), "esto no es un png");
+        // Ruido en la carpeta: uno ignorado en silencio y otro que debe avisar
+        write_text(dir / "basura.avi", "x");
+        write_text(dir / "foto.PNG", "x");
+
+        PngSequenceConfig cfg;
+        cfg.directory = dir.string();
+        cfg.camera_id = "ASI2600MM";
+        cfg.frame_period = std::chrono::milliseconds(285);
+
+        // open(): correcto, con el aviso de foto.PNG
+        PngSequenceSource seq(cfg);
+        const OpenResult o = seq.open();
+        EXPECT(o.ok);
+        bool foto_warned = false;
+        for (const auto& w : o.warnings)
+            if (w.find("foto.PNG") != std::string::npos) foto_warned = true;
+        EXPECT(foto_warned);
+        EXPECT(seq.series_info() != nullptr && seq.series_info()->camera_id == "ASI2600MM");
+        EXPECT(seq.series_info() != nullptr && seq.series_info()->is_live == false);
+
+        const auto ms0 = std::chrono::milliseconds(0);
+
+        // Lectura completa: 0 ok, 1 ok, 2 ok, 3 hueco, 4 ok (0009), 5 corrupto (0010), fin
+        ReadResult r0 = seq.read(ms0);
+        EXPECT(r0.status == ReadStatus::Ok && r0.index == 0);
+        EXPECT(seq.read(ms0).index == 1);
+        EXPECT(seq.read(ms0).index == 2);
+        ReadResult gap = seq.read(ms0);
+        EXPECT(gap.status == ReadStatus::Corrupt && gap.index == 3);
+        ReadResult nine = seq.read(ms0);
+        EXPECT(nine.status == ReadStatus::Ok && nine.index == 4);
+        ReadResult bad = seq.read(ms0);
+        EXPECT(bad.status == ReadStatus::Corrupt && bad.index == 5);
+        EXPECT(seq.read(ms0).status == ReadStatus::EndOfSource);
+        EXPECT(seq.read(ms0).status == ReadStatus::EndOfSource);
+        EXPECT(seq.stats().delivered == 4);
+        EXPECT(seq.stats().corrupt == 2);
+
+        // Metadatos y horas (regla del nombre): t0 + 3 s en el fotograma 0
+        const TimePoint t0 = *parse_iso_utc("2026-10-28T19:24:24Z");
+        PngSequenceSource seq2(cfg);
+        EXPECT(seq2.open().ok);
+        ReadResult f0 = seq2.read(ms0);
+        EXPECT(f0.frame != nullptr);
+        EXPECT(f0.frame->image.width == 8 && f0.frame->image.height == 8);
+        EXPECT(f0.frame->pixel_format == PixelFormat::Mono);
+        EXPECT(f0.frame->bits_per_sample == 8);
+        EXPECT(f0.frame->white_level == 255);
+        EXPECT(f0.frame->acquisition.exposure_s > 0.0);
+        EXPECT(f0.frame->time.quality == TimeQuality::Estimated);
+        EXPECT(f0.frame->time.basis == TimeBasis::FileName);
+        EXPECT(f0.frame->time.utc &&
+            std::chrono::duration_cast<std::chrono::milliseconds>(*f0.frame->time.utc - t0).count() == 3000);
+        EXPECT(f0.frame->time.since_series_start &&
+            f0.frame->time.since_series_start->count() == 0);
+
+        // Fotograma 2 (número 0007): tiempo desde el primero = 2 × 285 ms
+        seq2.read(ms0);
+        ReadResult f2 = seq2.read(ms0);
+        EXPECT(f2.frame != nullptr && f2.index == 2);
+        EXPECT(f2.frame->time.since_series_start &&
+            std::chrono::duration_cast<std::chrono::milliseconds>(*f2.frame->time.since_series_start).count() == 570);
+
+        // skip_to: solo hacia delante; el hueco y el corrupto saltados no se decodifican
+        PngSequenceSource seq3(cfg);
+        EXPECT(seq3.open().ok);
+        EXPECT(seq3.skip_to(2));
+        EXPECT(seq3.read(ms0).index == 2);
+        EXPECT(!seq3.skip_to(1));                        // hacia atrás: no
+        EXPECT(seq3.skip_to(4));
+        EXPECT(seq3.read(ms0).index == 4);
+        EXPECT(seq3.skip_to(6));                         // salta el 5 (corrupto) sin abrirlo
+        EXPECT(seq3.read(ms0).status == ReadStatus::EndOfSource);
+        EXPECT(seq3.stats().corrupt == 0);
+
+        // Carpeta sin PNG: open() falla
+        const fs::path empty_dir = dir / "vacia";
+        fs::create_directories(empty_dir);
+        PngSequenceConfig empty_cfg;
+        empty_cfg.directory = empty_dir.string();
+        empty_cfg.camera_id = "ASI2600MM";
+        EXPECT(!PngSequenceSource(empty_cfg).open().ok);
+
+        // Cabecera IHDR: válida para 8x8, inválida para otro tamaño y para basura
+        {
+            std::ifstream in(dir / (stem + "0005.PNG"), std::ios::binary);
+            std::vector<std::uint8_t> head(33);
+            in.read(reinterpret_cast<char*>(head.data()), 33);
+            EXPECT(validate_png_header(head.data(), head.size(), 8, 8).empty());
+            EXPECT(!validate_png_header(head.data(), head.size(), 16, 16).empty());
+        }
+        EXPECT(!validate_png_header(nullptr, 0, 0, 0).empty());
+
+        fs::remove_all(dir, ec);
     }
 
     std::printf("%s (%d fallos)\n", failures == 0 ? "OK" : "REVISAR", failures);

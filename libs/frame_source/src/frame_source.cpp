@@ -13,6 +13,11 @@
 #include <thread>
 #include <utility>
 #include <vector>
+#include <filesystem>   // std::filesystem: recorrer la carpeta de la secuencia
+#include <iterator>     // std::begin, std::end
+#include <cstdio>       // std::snprintf (lo usan los tests)
+
+#include "io/png_io.h"  // dpot::io::loadFrame y dpot::io::saveFrame8 (dpot)
 
 // THIRD PARTY INCLUDES
 #include <opencv2/core.hpp>
@@ -758,18 +763,21 @@ bool MemoryFrameSource::is_live() const noexcept { return false; }
 SourceStats MemoryFrameSource::stats() const noexcept { return stats_; }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// PASO 10: RITMO (pendiente)
+// PASO 10: RITMO
 
 namespace
 {
 
-/// Reloj real, envoltorio de steady_clock.
+/// Reloj real: steady_clock.
 class RealClock final : public Clock
 {
 public:
     std::chrono::steady_clock::time_point now() const override { return std::chrono::steady_clock::now(); }
     void sleep_until(std::chrono::steady_clock::time_point t) override { std::this_thread::sleep_until(t); }
 };
+
+/// Tamaño de cada trozo de espera. Entre trozos se comprueba request_stop().
+constexpr std::chrono::steady_clock::duration kWaitSlice = std::chrono::milliseconds(10);
 
 } // namespace
 
@@ -789,12 +797,45 @@ PacedSource::PacedSource(std::unique_ptr<FrameSource> inner, PaceMode mode,
 
 OpenResult PacedSource::open() noexcept
 {
-    // TODO(paso 10)
-    return inner_ ? inner_->open() : OpenResult{false, "sin fuente interna", {}};
+    // Un open() empieza de cero, igual que el resto de fuentes.
+    stop_requested_ = false;
+    opened_ = false;
+    anchor_set_ = false;
+    next_index_ = 0;
+    stats_ = SourceStats{};
+
+    if (!inner_)
+        return OpenResult{false, "sin fuente interna", {}};
+
+    if (!(speed_factor_ > 0.0))
+        return OpenResult{false, "speed_factor debe ser mayor que 0", {}};
+
+    OpenResult result = inner_->open();
+    if (!result.ok)
+        return result;
+
+    if (mode_ == PaceMode::Realtime)
+    {
+        // Sin periodo no hay horas de reproducción. No hay valor por defecto (contrato §4).
+        const auto series = inner_->series_info();
+        if (!series || !series->frame_period || series->frame_period->count() <= 0)
+        {
+            inner_->close();
+            return OpenResult{false,
+                              "Realtime necesita frame_period en la serie: no hay valor por defecto",
+                              result.warnings};
+        }
+        period_ = *series->frame_period;
+    }
+
+    opened_ = true;
+    return result;
 }
 
 void PacedSource::close() noexcept
 {
+    opened_ = false;
+    anchor_set_ = false;
     if (inner_) inner_->close();
 }
 
@@ -803,18 +844,130 @@ std::shared_ptr<const SeriesInfo> PacedSource::series_info() const noexcept
     return inner_ ? inner_->series_info() : nullptr;
 }
 
+std::chrono::steady_clock::time_point PacedSource::due_time(std::uint64_t index) const noexcept
+{
+    const double offset_ns = static_cast<double>(period_.count())
+                           * static_cast<double>(index) / speed_factor_;
+    return anchor_ + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                         std::chrono::nanoseconds(static_cast<std::int64_t>(offset_ns)));
+}
+
+std::uint64_t PacedSource::frame_index_at(std::chrono::steady_clock::time_point now) const noexcept
+{
+    if (now <= anchor_)
+        return 0;
+
+    const auto elapsed_ns = std::chrono::duration_cast<Nanos>(now - anchor_).count();
+    return static_cast<std::uint64_t>(static_cast<double>(elapsed_ns) * speed_factor_
+                                      / static_cast<double>(period_.count()));
+}
+
+bool PacedSource::wait_until(std::chrono::steady_clock::time_point t) noexcept
+{
+    while (!stop_requested_)
+    {
+        const auto now = clock_->now();
+        if (now >= t)
+            return true;
+        clock_->sleep_until(std::min(t, now + kWaitSlice));
+    }
+    return false;
+}
+
+std::optional<ReadResult> PacedSource::skip_forward(std::uint64_t target,
+                                                    std::chrono::milliseconds timeout) noexcept
+{
+    const std::uint64_t count = target - next_index_;
+
+    // Camino rápido: la fuente salta sin decodificar.
+    SkippableFrameSource* skipper = inner_->skipper();
+    if (skipper && skipper->skip_to(target))
+    {
+        stats_.dropped += count;
+        next_index_ = target;
+        return std::nullopt;
+    }
+
+    // Camino lento: leer y descartar. Cada fotograma se decodifica, y se cuenta en dropped_decoded.
+    while (next_index_ < target)
+    {
+        ReadResult skipped = inner_->read(timeout);
+        if (skipped.status != ReadStatus::Ok && skipped.status != ReadStatus::Corrupt)
+            return skipped;                   // EndOfSource, Fatal o Timeout: se devuelve tal cual
+
+        ++stats_.dropped;
+        ++stats_.dropped_decoded;
+        next_index_ = skipped.index + 1;
+    }
+    return std::nullopt;
+}
+
 ReadResult PacedSource::read(std::chrono::milliseconds timeout) noexcept
 {
-    // TODO(paso 10)
-    (void)timeout;
     ReadResult r;
-    r.status = ReadStatus::Fatal;
-    r.message = "PacedSource::read no implementado";
-    return r;
+
+    if (!opened_)
+    {
+        r.status = ReadStatus::Fatal;
+        r.message = "read() sin open() previo";
+        return r;
+    }
+
+    if (stop_requested_)
+    {
+        r.status = ReadStatus::EndOfSource;
+        r.message = "parada solicitada";
+        return r;
+    }
+
+    // Fast: entrega tal cual, sin ritmo y sin descartar nada.
+    if (mode_ == PaceMode::Fast)
+        return inner_->read(timeout);
+
+    // Realtime. El ancla es el instante de la primera lectura.
+    if (!anchor_set_)
+    {
+        anchor_ = clock_->now();
+        anchor_set_ = true;
+    }
+
+    // Fotograma que toca según el reloj, y el siguiente pendiente. Nunca retrocedemos.
+    const std::uint64_t target = std::max(next_index_, frame_index_at(clock_->now()));
+
+    // Si el reloj va por delante, saltamos hasta el que toca.
+    if (target > next_index_)
+    {
+        if (auto error = skip_forward(target, timeout))
+            return *error;
+    }
+
+    // Esperar a la hora de reproducción del fotograma, si aún no ha llegado.
+    const auto due = due_time(target);
+    if (due > clock_->now())
+    {
+        if (due - clock_->now() > timeout)
+        {
+            r.status = ReadStatus::Timeout;
+            r.message = "el fotograma " + std::to_string(target) + " aún no ha llegado a su hora";
+            return r;
+        }
+        if (!wait_until(due))
+        {
+            r.status = ReadStatus::EndOfSource;
+            r.message = "parada solicitada";
+            return r;
+        }
+    }
+
+    ReadResult got = inner_->read(timeout);
+    if (got.status == ReadStatus::Ok || got.status == ReadStatus::Corrupt)
+        next_index_ = got.index + 1;
+    return got;
 }
 
 void PacedSource::request_stop() noexcept
 {
+    stop_requested_ = true;
     if (inner_) inner_->request_stop();
 }
 
@@ -823,10 +976,136 @@ bool PacedSource::is_live() const noexcept
     return inner_ ? inner_->is_live() : false;
 }
 
-SourceStats PacedSource::stats() const noexcept { return stats_; }
+SourceStats PacedSource::stats() const noexcept
+{
+    // Los contadores de entrega vienen de la fuente; los de descarte los lleva este envoltorio.
+    SourceStats s = inner_ ? inner_->stats() : SourceStats{};
+    s.dropped = stats_.dropped;
+    s.dropped_decoded = stats_.dropped_decoded;
+    return s;
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
-// PASO 11: PngSequenceSource (pendiente)
+// PASO 11: PngSequenceSource
+
+namespace
+{
+
+/// Lee un entero de 32 bits en orden big-endian, como en la cabecera PNG.
+std::uint32_t read_be32(const std::uint8_t* p)
+{
+    return (static_cast<std::uint32_t>(p[0]) << 24) | (static_cast<std::uint32_t>(p[1]) << 16) |
+           (static_cast<std::uint32_t>(p[2]) << 8)  |  static_cast<std::uint32_t>(p[3]);
+}
+
+/// True si el nombre termina en .PNG, sin distinguir mayúsculas.
+bool is_png_name(const std::string& name)
+{
+    if (name.size() < 4) return false;
+    std::string ext = name.substr(name.size() - 4);
+    for (auto& c : ext) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return ext == ".PNG";
+}
+
+/// NNNN de "...CapObj_NNNN.PNG": los dígitos que siguen al último '_'.
+std::optional<std::uint64_t> sequence_number(const std::string& file_name)
+{
+    const std::string stem = file_name.substr(0, file_name.size() - 4);
+    const auto us = stem.rfind('_');
+    if (us == std::string::npos) return std::nullopt;
+
+    const std::string digits = stem.substr(us + 1);
+    std::uint64_t n = 0;
+    if (!all_digits(digits) || !parse_number(digits, n)) return std::nullopt;
+    return n;
+}
+
+/// Inicio de la ventana de 6 s que codifica el nombre "AAAA-MM-DD-HHMM_d-…": t0 = HHMM + d × 6 s.
+std::optional<TimePoint> t0_from_file_name(const std::string& file_name)
+{
+    // Posiciones fijas: AAAA-MM-DD(0-9) '-'(10) HHMM(11-14) '_'(15) d(16) '-'(17)
+    if (file_name.size() < 18 || file_name[10] != '-' || file_name[15] != '_' || file_name[17] != '-')
+        return std::nullopt;
+    if (!all_digits(file_name.substr(11, 4)) || !all_digits(file_name.substr(16, 1)))
+        return std::nullopt;
+
+    const std::string iso = file_name.substr(0, 10) + "T" + file_name.substr(11, 2) + ":" +
+                            file_name.substr(13, 2) + ":00Z";
+    const auto base = parse_iso_utc(iso);
+    if (!base) return std::nullopt;
+
+    const int tenth = file_name[16] - '0';
+    return shift(*base, std::chrono::seconds(6 * tenth));
+}
+
+/// Inicio de la captura desde una carpeta "AAAA-MM-DD_HH_MM_SSZ" (contrato §2.3, regla 2).
+std::optional<TimePoint> session_start_from_folder(const std::string& folder)
+{
+    // Posiciones fijas: AAAA-MM-DD(0-9) '_'(10) HH(11-12) '_'(13) MM(14-15) '_'(16) SS(17-18) 'Z'(19)
+    if (folder.size() != 20 || folder[10] != '_' || folder[13] != '_' ||
+        folder[16] != '_' || folder[19] != 'Z')
+        return std::nullopt;
+
+    const std::string iso = folder.substr(0, 10) + "T" + folder.substr(11, 2) + ":" +
+                            folder.substr(14, 2) + ":" + folder.substr(17, 2) + "Z";
+    return parse_iso_utc(iso);
+}
+
+/// Lee los primeros 33 bytes del fichero y valida su cabecera. Después decodifica con dpot.
+/// Devuelve cadena vacía si todo va bien, o el motivo del fallo.
+std::string decode_png(const std::string& path, int width, int height, dpot::common::Frame& out)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return "no se puede abrir " + path;
+
+    std::uint8_t head[33] = {};
+    in.read(reinterpret_cast<char*>(head), sizeof(head));
+    const std::string header_error =
+        validate_png_header(head, static_cast<std::size_t>(in.gcount()), width, height);
+    if (!header_error.empty())
+        return header_error;
+
+    std::string error;
+    if (!dpot::io::loadFrame(path, out, &error))
+        return "PNG ilegible: " + error;
+
+    if (out.width != width || out.height != height)
+        return "tamaño " + std::to_string(out.width) + "x" + std::to_string(out.height) +
+               " distinto del de la serie";
+    return {};
+}
+
+} // namespace
+
+std::string validate_png_header(const std::uint8_t* bytes, std::size_t size,
+                                int expected_width, int expected_height)
+{
+    static constexpr std::uint8_t signature[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    static constexpr char ihdr[4] = {'I', 'H', 'D', 'R'};
+
+    if (!bytes || size < 33)
+        return "PNG demasiado corto para su cabecera";
+    if (!std::equal(std::begin(signature), std::end(signature), bytes))
+        return "no es un PNG (firma incorrecta)";
+    if (read_be32(bytes + 8) != 13 || !std::equal(std::begin(ihdr), std::end(ihdr), bytes + 12))
+        return "cabecera IHDR no encontrada";
+
+    const std::uint32_t width  = read_be32(bytes + 16);
+    const std::uint32_t height = read_be32(bytes + 20);
+    const std::uint8_t bit_depth  = bytes[24];
+    const std::uint8_t color_type = bytes[25];
+
+    if (color_type != 0)
+        return "PNG en color (tipo " + std::to_string(color_type) + "): se espera escala de grises";
+    if (bit_depth != 8 && bit_depth != 16)
+        return "profundidad no soportada: " + std::to_string(bit_depth);
+    if (expected_width > 0 &&
+        (width != static_cast<std::uint32_t>(expected_width) ||
+         height != static_cast<std::uint32_t>(expected_height)))
+        return "tamaño " + std::to_string(width) + "x" + std::to_string(height) +
+               " distinto del de la serie";
+    return {};
+}
 
 PngSequenceSource::PngSequenceSource(PngSequenceConfig config)
     : config_(std::move(config))
@@ -835,33 +1114,273 @@ PngSequenceSource::PngSequenceSource(PngSequenceConfig config)
 
 OpenResult PngSequenceSource::open() noexcept
 {
-    stop_requested_ = false;     // un open() nuevo borra una parada anterior
-    cursor_ = 0;
+    // Un open() empieza de cero (contrato §4).
+    close();
+    stop_requested_ = false;
     stats_ = SourceStats{};
-    // TODO(paso 11): escanear config_.directory, ordenar por NNNN, leer el primer .txt, construir series_.
-    return OpenResult{false, "PngSequenceSource::open no implementado", {}};
+
+    try
+    {
+        namespace fs = std::filesystem;
+        OpenResult result;
+
+        if (config_.directory.empty())
+            return OpenResult{false, "no se ha indicado la carpeta de la secuencia", {}};
+
+        std::error_code ec;
+        if (!fs::is_directory(config_.directory, ec))
+            return OpenResult{false, "no es una carpeta: " + config_.directory, {}};
+
+        // 1. Escanear la carpeta. Los .txt se ignoran; un PNG sin patrón de nombre se avisa.
+        std::vector<Entry> found;
+        for (fs::directory_iterator it(config_.directory, ec), last; !ec && it != last; it.increment(ec))
+        {
+            const fs::path p = it->path();
+            const std::string name = p.filename().string();
+            if (!is_png_name(name))
+                continue;
+
+            const auto number = sequence_number(name);
+            if (!number)
+            {
+                result.warnings.push_back("fichero ignorado (no sigue el patrón de nombre): " + name);
+                continue;
+            }
+
+            Entry e;
+            e.number = *number;
+            e.png_path = p.string();
+            const std::string txt = e.png_path + ".txt";
+            std::error_code ec_txt;
+            if (fs::exists(txt, ec_txt))
+                e.txt_path = txt;
+            found.push_back(std::move(e));
+        }
+        if (ec)
+            return OpenResult{false, "error al leer la carpeta: " + ec.message(), result.warnings};
+        if (found.empty())
+            return OpenResult{false, "no hay fotogramas PNG en la carpeta", result.warnings};
+
+        // 2. Ordenar por NNNN. Si un número se repite, se conserva el primero y se avisa (§7).
+        std::sort(found.begin(), found.end(),
+                  [](const Entry& a, const Entry& b) { return a.number < b.number; });
+
+        std::vector<Entry> unique;
+        for (auto& e : found)
+        {
+            if (!unique.empty() && unique.back().number == e.number)
+            {
+                result.warnings.push_back("NNNN repetido, se ignora el duplicado: " + e.png_path);
+                continue;
+            }
+            unique.push_back(std::move(e));
+        }
+        entries_ = std::move(unique);
+        first_number_ = entries_.front().number;
+
+        // 3. Metadatos de la serie: el .txt indicado en la configuración o el primero que exista
+        std::string txt_path = config_.series_txt.value_or("");
+        if (txt_path.empty())
+            for (const auto& e : entries_)
+                if (!e.txt_path.empty()) { txt_path = e.txt_path; break; }
+
+        if (txt_path.empty())
+            return OpenResult{false,
+                              "no hay ningún .txt de ASICap en la serie (la configuración mínima aún no está soportada)",
+                              result.warnings};
+
+        const AsicapParseResult txt = parse_asicap_txt(txt_path);
+        result.warnings.insert(result.warnings.end(), txt.warnings.begin(), txt.warnings.end());
+        if (!txt.ok)
+            return OpenResult{false, txt.error, result.warnings};
+
+        // 4. Identificador de cámara: manda la configuración; si no hay, el del .txt
+        const std::string camera = config_.camera_id.value_or(txt.series.camera_id);
+        if (config_.camera_id && !txt.series.camera_id.empty() && *config_.camera_id != txt.series.camera_id)
+            result.warnings.push_back("camera_id de la configuración ('" + *config_.camera_id +
+                                      "') distinto del de la cabecera ('" + txt.series.camera_id + "')");
+        if (camera.empty())
+            return OpenResult{false, "no se puede identificar la cámara: configure camera_id", result.warnings};
+
+        auto series = std::make_shared<SeriesInfo>(txt.series);
+        series->source_name = config_.directory;
+        series->camera_id   = camera;
+        series->is_live     = false;
+        series->frame_period = config_.frame_period;
+        if (!series->output_format)
+            series->output_format = "PNG";
+
+        const auto geometry = check_geometry(camera, series->width, series->height,
+                                             series->roi_start_x, series->roi_start_y);
+        result.warnings.insert(result.warnings.end(), geometry.begin(), geometry.end());
+
+        // 5. Bases para las horas: carpeta de sesión y nombre del primer fichero (contrato §2.3)
+        fs::path dir_path(config_.directory);
+        if (dir_path.filename().empty())
+            dir_path = dir_path.parent_path();
+        session_start_ = session_start_from_folder(dir_path.filename().string());
+        filename_t0_ = t0_from_file_name(fs::path(entries_.front().png_path).filename().string());
+
+        // 6. Estado inicial de la lectura
+        series_ = series;
+        last_acquisition_ = txt.acquisition;
+        cursor_ = 0;
+        next_index_ = 0;
+        opened_ = true;
+
+        result.ok = true;
+        return result;
+    }
+    catch (...)
+    {
+        return OpenResult{false, "error inesperado al abrir la secuencia", {}};
+    }
 }
 
 void PngSequenceSource::close() noexcept
 {
+    opened_ = false;
     entries_.clear();
     series_.reset();
     cursor_ = 0;
+    next_index_ = 0;
+    first_number_ = 0;
+    session_start_.reset();
+    filename_t0_.reset();
 }
 
 std::shared_ptr<const SeriesInfo> PngSequenceSource::series_info() const noexcept
 {
-    return series_;
+    return opened_ ? series_ : std::shared_ptr<const SeriesInfo>{};
 }
 
-ReadResult PngSequenceSource::read(std::chrono::milliseconds timeout) noexcept
+FrameTime PngSequenceSource::time_for(std::uint64_t index) const noexcept
 {
-    // TODO(paso 11)
-    (void)timeout;
+    if (!series_)
+        return FrameTime{};
+
+    // 1. Serie convertida desde AVI: inicio y fin del .txt del vídeo. No necesita periodo.
+    if (config_.series_txt && series_->start_capture && series_->end_capture && series_->frame_count)
+        return time_from_avi(*series_->start_capture, *series_->end_capture, *series_->frame_count, index);
+
+    // Las demás reglas necesitan periodo. Sin él, la hora queda Unknown (contrato §2.3, regla 4).
+    if (!series_->frame_period)
+        return FrameTime{};
+
+    // 2. Carpeta de sesión
+    if (session_start_)
+        return time_from_session(*session_start_, *series_->frame_period, index);
+
+    // 3. Nombre del fichero
+    if (filename_t0_)
+        return time_from_filename(*filename_t0_, *series_->frame_period, index);
+
+    return FrameTime{};
+}
+
+ReadResult PngSequenceSource::read(std::chrono::milliseconds) noexcept
+{
     ReadResult r;
-    r.status = ReadStatus::Fatal;
-    r.message = "PngSequenceSource::read no implementado";
-    return r;
+
+    try
+    {
+        if (!opened_)
+        {
+            r.status = ReadStatus::Fatal;
+            r.message = "read() sin open() previo";
+            return r;
+        }
+
+        if (stop_requested_)
+        {
+            r.status = ReadStatus::EndOfSource;
+            r.message = "parada solicitada";
+            return r;
+        }
+
+        if (cursor_ >= entries_.size())
+        {
+            r.status = ReadStatus::EndOfSource;
+            r.message = "fin de la serie";
+            return r;
+        }
+
+        const Entry& e = entries_[cursor_];
+        const std::uint64_t expected = next_index_;
+        const std::uint64_t actual = e.number - first_number_;
+
+        // Hueco en la numeración: cada índice que falta es un Corrupt. El fichero siguiente espera su turno.
+        if (actual > expected)
+        {
+            r.status = ReadStatus::Corrupt;
+            r.index = expected;
+            r.message = "falta el fotograma NNNN=" + std::to_string(first_number_ + expected) +
+                        " (hueco en la numeración)";
+            next_index_ = expected + 1;
+            ++stats_.corrupt;
+            return r;
+        }
+
+        // El fichero se consume siempre, esté bien o mal, para no quedarse atascado.
+        ++cursor_;
+        next_index_ = actual + 1;
+        r.index = actual;
+
+        dpot::common::Frame image;
+        const std::string error = decode_png(e.png_path, series_->width, series_->height, image);
+        if (!error.empty())
+        {
+            r.status = ReadStatus::Corrupt;
+            r.message = error;
+            ++stats_.corrupt;
+            return r;
+        }
+
+        // Ajustes de este fotograma: su .txt. Si no tiene o no se lee, los del anterior.
+        if (!e.txt_path.empty())
+        {
+            const AsicapParseResult t = parse_asicap_txt(e.txt_path);
+            if (t.ok)
+                last_acquisition_ = t.acquisition;
+            else
+                r.warnings.push_back("ajustes no leídos, se usan los del fotograma anterior: " + t.error);
+            r.warnings.insert(r.warnings.end(), t.warnings.begin(), t.warnings.end());
+        }
+        else
+        {
+            r.warnings.push_back("fotograma sin .txt: se usan los ajustes del fotograma anterior");
+        }
+
+        auto frame = std::make_shared<Frame>();
+        frame->index = actual;
+        frame->image = std::move(image);
+        frame->series = series_;
+        frame->acquisition = last_acquisition_;
+        frame->pixel_format = bayer_format_at(series_->sensor_pattern,
+                                              series_->roi_start_x, series_->roi_start_y);
+
+        const bool raw16 = series_->colour_format == "RAW16";
+        frame->bits_per_sample = raw16 ? 16 : 8;
+        frame->white_level = raw16 ? 65535u : 255u;
+
+        // Hora, y tiempo desde el primer fotograma de la serie si ambos usan la misma regla
+        frame->time = time_for(actual);
+        const FrameTime base = time_for(0);
+        if (frame->time.utc && base.utc && frame->time.basis == base.basis)
+            frame->time.since_series_start =
+                std::chrono::duration_cast<Nanos>(*frame->time.utc - *base.utc);
+
+        r.status = ReadStatus::Ok;
+        r.frame = frame;
+        ++stats_.delivered;
+        return r;
+    }
+    catch (...)
+    {
+        r.status = ReadStatus::Fatal;
+        r.message = "error inesperado al leer el fotograma";
+        return r;
+    }
 }
 
 void PngSequenceSource::request_stop() noexcept { stop_requested_ = true; }
@@ -874,17 +1393,17 @@ SkippableFrameSource* PngSequenceSource::skipper() noexcept { return this; }
 
 bool PngSequenceSource::skip_to(std::uint64_t index) noexcept
 {
-    // TODO(paso 11)
-    (void)index;
-    return false;
-}
+    // Solo hacia delante. Mueve el cursor sobre los nombres de fichero, sin abrirlos.
+    if (!opened_ || index < next_index_)
+        return false;
 
-std::string validate_png_header(const std::uint8_t* bytes, std::size_t size,
-                                int expected_width, int expected_height)
-{
-    // TODO(paso 11)
-    (void)bytes; (void)size; (void)expected_width; (void)expected_height;
-    return "validate_png_header no implementado";
+    const std::uint64_t wanted = first_number_ + index;
+    const auto it = std::lower_bound(entries_.begin(), entries_.end(), wanted,
+                                     [](const Entry& e, std::uint64_t value) { return e.number < value; });
+
+    cursor_ = static_cast<std::size_t>(it - entries_.begin());
+    next_index_ = index;
+    return true;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
