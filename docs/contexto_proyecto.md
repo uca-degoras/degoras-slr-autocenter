@@ -102,6 +102,7 @@ Máquina de estados: *buscando → siguiendo → inestable (maniobra) → siguie
 ## 7. Entorno de desarrollo
 - **Generador**: github.com/AngelVeraHerrera/WindowsDevDrive-Env-Setup. Configuración oficial: `drivenv-cfg_proc-video_v1.0.0.json` (Degoras Project PoC-proc-video, 9/11/2026).
 - **Toolchains**: **ucrt64** (GCC 16.2.0, recomendado) y **clang64**; el código debe compilar con los dos.
+- **Portabilidad**: el código del producto debe ser portable a Linux/UNIX: nada de `windows.h` ni APIs propietarias (`std::filesystem`, `std::thread`, `std::chrono`).
 - **Versiones**: Qt 6.11.2, OpenCV 4.14.0 (sin FFmpeg), spdlog 1.17.0, fmt 12.2.0, nlohmann-json, curl 8.23.0, openssl 3.6.5.
 - **Letra de unidad**: libre al generar; un disco importado conserva la del original (en el de Juan, `S:`, entorno `DegorasPoCProcVideo`). El VHDX se monta con una tarea al arrancar; si `S:` no aparece, montar el `.vhdx` de `C:\DevDrives` con doble clic.
 - **Generación completa**: ~6 h 30 min, pico de 17,5 GB de RAM (OpenCV con GCC). Con 16 GB de RAM, bajar la concurrencia o importar un disco exportado (`tools\Export-DevDrive.ps1`).
