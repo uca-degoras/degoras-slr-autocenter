@@ -40,13 +40,11 @@ Este documento explica, paso a paso, el módulo `frame_source` del proyecto Dego
 
 ## Paso 1: Tipos básicos
 
-### Explicación sencilla
+### Explicación
 
-Antes de hacer nada, el proyecto necesita un vocabulario común. Este paso define las listas de opciones cerradas que usa todo lo demás: en qué orden viene el color del sensor, qué volteo tiene la imagen, cuál es la calidad de una hora, de dónde sale esa hora y cuál es el resultado de una lectura. Es como fijar las palabras de un idioma antes de escribir frases.
+El proyecto necesita un vocabulario común. Este paso define las listas de opciones cerradas que usa todo lo demás: en qué orden viene el color del sensor, qué volteo tiene la imagen, cuál es la calidad de una hora, de dónde sale esa hora y cuál es el resultado de una lectura. Es como fijar las palabras de un idioma antes de escribir frases.
 
-### Por qué existe
-
-Sin estas listas, cada módulo usaría cadenas de texto sueltas (`"RGGB"`, `"ok"`) y un error de tecleo pasaría desapercibido. Con enumeraciones, el compilador detecta el error.
+Estas listas evitan que cada módulo use cadenas de texto sueltas (`"RGGB"`, `"ok"`, etc) donde un error de tecleo pasaría desapercibido.
 
 ### Contenido
 
@@ -61,15 +59,11 @@ Son tipos, no funciones:
 - `enum class ReadStatus { Ok, EndOfSource, Corrupt, Timeout, Fatal };`
 - `enum class PaceMode { Fast, Realtime };` (se usa en el paso 10)
 
-### Casos excepcionales
-
-No hay funciones, así que no hay excepciones posibles. Lo único a vigilar es usar un valor fuera de la lista, y eso lo impide el compilador.
-
 ---
 
 ## Paso 2: Estructuras de datos
 
-### Explicación sencilla
+### Explicación
 
 Este paso define las "fichas" que describen los datos. Hay cuatro:
 
@@ -107,7 +101,7 @@ Todo el proyecto necesita hablar de los mismos datos. Estas fichas son el format
 
 ## Paso 3: Conversión de escalas
 
-### Explicación sencilla
+### Explicación
 
 Las cámaras de 8 bits dan valores de 0 a 255. Para que todas las imágenes del proyecto usen la misma escala, los valores de 8 bits se multiplican por 257 (así 255 pasa a 65535). Este paso tiene las funciones para ir de una escala a otra sin equivocarse con el número 257.
 
@@ -154,7 +148,7 @@ Los algoritmos de la librería `dpot` esperan la escala de 16 bits. Si cada mód
 
 ## Paso 4: Fase Bayer
 
-### Explicación sencilla
+### Explicación
 
 Un sensor en color tiene un mosaico: cada píxel solo ve rojo, verde o azul, y el patrón se repite en bloques de 2×2. Si recortas la imagen empezando en un píxel impar, el patrón cambia de posición, y eso hay que tenerlo en cuenta para saber de qué color es cada píxel. Este paso calcula el patrón correcto a partir de la posición del recorte.
 
@@ -193,7 +187,7 @@ Si el patrón está mal, los colores quedan desplazados y los algoritmos de dete
 
 ## Paso 5: Lectura de los ficheros `.txt` de ASICap
 
-### Explicación sencilla
+### Explicación
 
 Cada imagen viene con un fichero de texto que dice cómo se tomó: qué cámara la tomó, cuánto tiempo estuvo expuesta, con qué ganancia, qué recorte se usó y así sucesivamente. Este paso lee ese texto y lo convierte en datos que el programa puede usar. Si falta algo importante, lo dice por su nombre. Si algo es raro pero no grave, lo anota en una lista de avisos y sigue.
 
@@ -317,7 +311,7 @@ Sin estos datos no se sabe qué calibración usar ni cómo interpretar la imagen
 
 ## Paso 6: Validación de geometría
 
-### Explicación sencilla
+### Explicación
 
 Una imagen de 6248 × 4176 píxeles solo puede venir de una cámara concreta. Si el `.txt` dice que es otra cámara, la calibración que se aplique será errónea, con un error de unas 25 veces en la escala. Este paso comprueba que la cámara declarada cuadra con el tamaño, y que el recorte no se sale del sensor.
 
@@ -348,9 +342,9 @@ Es una red de seguridad: detecta errores de configuración antes de que produzca
 
 ## Paso 7: Horas de cada fotograma
 
-### Explicación sencilla
+### Explicación
 
-Cada fotograma tiene que tener una hora, para poder compararlo con otros datos (por ejemplo, con la posición de la montura del telescopio). La hora no siempre viene escrita de forma exacta. Este paso tiene varias formas de estimarla, cada una con su propio margen de error, y guarda cuál se usó. Por ejemplo, la hora de escritura del fichero CSV es más precisa que la de la carpeta, y la de la carpeta más que la del nombre.
+Cada fotograma tiene que tener una hora. La hora no siempre viene escrita de forma exacta. Este paso tiene varias formas de estimarla, cada una con su propio margen de error, y guarda cuál se usó. Por ejemplo, la hora de escritura del fichero CSV es más precisa que la de la carpeta, y la de la carpeta más que la del nombre.
 
 ### Por qué existe
 
@@ -424,11 +418,9 @@ Sin hora no hay cruce con el registro de la montura. Y sin saber el margen de er
 
 ## Paso 8: Interfaz común de fuentes
 
-### Explicación sencilla
+### Explicación
 
 Hay distintos orígenes de imágenes: una carpeta de PNG, la memoria, mañana una cámara real. Este paso define el **contrato** que todos deben cumplir: las mismas operaciones (abrir, leer, cerrar, parar) y los mismos tipos de respuesta. Así, el resto del programa puede usar cualquier fuente sin conocer los detalles.
-
-Es como un enchufe estándar: no importa qué aparato se conecte, mientras tenga la forma correcta.
 
 ### Por qué existe
 
@@ -485,7 +477,7 @@ Esta interfaz no tiene implementación propia, así que sus casos excepcionales 
 
 ## Paso 9: Fuente en memoria
 
-### Explicación sencilla
+### Explicación
 
 Es una fuente que guarda una lista de fotogramas que ya existen en memoria. No lee discos ni ficheros. Sirve para probar el resto del programa con datos conocidos: si le das 3 fotogramas, devuelve esos 3 y luego dice que se acabó.
 
@@ -546,7 +538,7 @@ Los tests del núcleo no deberían depender de ficheros reales, que son lentos y
 
 ## Paso 10: Ritmo de reproducción
 
-### Explicación sencilla
+### Explicación
 
 Una cámara real entrega imágenes a un ritmo fijo, por ejemplo 3,5 por segundo. Si el programa es lento y no las recoge a tiempo, se pierden. Este paso simula ese comportamiento a partir de cualquier fuente.
 
@@ -655,7 +647,7 @@ Permite probar el comportamiento en vivo sin esperar de verdad, y comprobar que 
 
 ## Paso 11: Secuencia de imágenes PNG
 
-### Explicación sencilla
+### Explicación
 
 Esta es la fuente real. Lee una carpeta donde cada imagen tiene un nombre del tipo `2026-10-28-1924_4-CapObj_0033.PNG`, con su fichero `.txt` al lado. Hace lo siguiente:
 
@@ -820,15 +812,13 @@ Nota: un fichero roto **se consume igualmente**, para que la lectura no se quede
 
 ## Paso 12: Tests bloqueantes
 
-### Explicación sencilla
+### Explicación
 
 Un test es un programa que comprueba que otro programa hace lo que debe. Los tests **bloqueantes** son los que, si fallan, hacen que todo lo que hay encima sea poco fiable: la lectura de datos, las horas, el ritmo y la vista de las imágenes. Los demás casos (variantes raras, bordes numéricos, combinaciones de cabeceras) quedan para el equipo de testers.
 
 Cada test es una lista de comprobaciones. La primera que falla detiene el programa con código de error, para que el fallo se vea claramente.
 
-### Por qué existe
-
-Es la forma de demostrar que las piezas críticas funcionan antes de construir encima. Si un bloque bloqueante falla, no tiene sentido seguir con los demás.
+Estas funciones de generación de datos de prueba han sido programadas con el uso de IA.
 
 ### Ficheros
 
