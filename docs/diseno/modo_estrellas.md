@@ -220,15 +220,15 @@ posicional, con la siguiente instrucción:
 ```text
 dpot_identify [opciones] <dir d80> <dir catálogos> <número FK5 objetivo> <png>
 
---hint resolución guiada: búsqueda en espiral desde el objetivo(método faster-astap); por defecto a ciegas, por índice
---radius <grados>      radio de búsqueda para --hint (por defecto 10)
---fov <grados>          altura del encuadre (por defecto 2.25: RASA 8 + ASI2600MM Pro)
---bin <n>              binning por software antes de la detección (por defecto 3)
---stars <n>            número de estrellas que se pasan al solucionador (por defecto 200)
---crop <f>             resolver usando la fracción central f de cada lado (por defecto 1)
---sip 0|1              ajustar distorsión SIP (por defecto 1)
---index <archivo>      caché del índice de quads (por defecto <dir d80>/../../index/d80.idx; se construye la primera vez, ~4 s, 0.9 GB)
---out <dir>            por imagen: <nombre>.jpg con las estrellas del solucionador y las FK5 marcadas, y <nombre>_target.png
+  --hint                 resolución guiada: búsqueda en espiral desde el objetivo(método faster-astap); por defecto a ciegas, por índice
+  --radius <grados>      radio de búsqueda para --hint (por defecto 10)
+  --fov <grados>         altura del encuadre (por defecto 2.25: RASA 8 + ASI2600MM Pro)
+  --bin <n>              binning por software antes de la detección (por defecto 3)
+  --stars <n>            número de estrellas que se pasan al solucionador (por defecto 200)
+  --crop <f>             resolver usando la fracción central f de cada lado (por defecto 1)
+  --sip 0|1              ajustar distorsión SIP (por defecto 1)
+  --index <archivo>      caché del índice de quads (por defecto <dir d80>/../../index/d80.idx; se construye la primera vez, ~4 s, 0.9 GB)
+  --out <dir>            por imagen: <nombre>.jpg con las estrellas del solucionador y las FK5 marcadas, y <nombre>_target.png
 ```
 
 La estrella objetivo se selecciona mediante el argumento `<número FK5 objetivo>`.
