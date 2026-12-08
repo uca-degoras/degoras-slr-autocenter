@@ -1,17 +1,18 @@
 # Arquitectura de módulos y dependencias
 
 **Estado:** borrador para revisión (2026-12-04) · **Autores del diseño:** Guille, con Juan · **Revisores:** Javi y Dani
-**Issue:** «Arquitectura de módulos y dependencias» (issue 6 de `docs/plan-issues.md`), milestone *Fase 1 – Contratos*. Es la issue 6 del plan (#19 en el repositorio oficial).
+**Issue:** «Arquitectura de módulos y dependencias» (issue 6 de `docs/plan-issues.md`; #19 en GitHub), milestone *Fase 1 – Contratos*.
 **Requisitos que cubre:** `docs/contexto_proyecto.md` §5 (una aplicación con tres modos; Qt solo en la interfaz; ~100 ms por fotograma; pérdida de blanco sin excepciones) y §8 (los nueve módulos).
-**Depende de:** los contratos de `fuente_fotogramas.md`, `calibracion.md` y `estados.md` (issues 1, 3 y 4). El contrato de salida (issue 2) existe como borrador (`contrato_salida.md`, PR #32 del repositorio oficial). Los de la señal de montura (issue 5) y del modo estrellas (issue 8) **no existen todavía**: lo que aquí se dice de ellos es provisional y está marcado.
+**Depende de:** los contratos de `fuente_fotogramas.md`, `calibracion.md` y `estados.md` (issues 1, 3 y 4). El contrato de salida (issue 2) está aprobado (`contrato_salida.md`, PR #32 del repositorio oficial). Los de la señal de montura (issue 5) y del modo estrellas (issue 8) **no existen todavía**: lo que aquí se dice de ellos es provisional y está marcado.
 
 ## Cómo leer este documento
 
-Cada decisión lleva una etiqueta, con el mismo criterio que `fuente_fotogramas.md`, `calibracion.md` y `estados.md`:
+Cada decisión lleva una etiqueta, según `docs/diseno/README.md` («Etiquetas de decisión»):
 
-- **[Decidido]**: lo ha decidido Juan de forma explícita. Aquí solo se usa para lo que ya figura así en esos tres contratos; se cita dónde.
+- **[Decidido]**: lo ha decidido Juan de forma explícita. Aquí solo se usa para lo que ya figura así en los contratos; se cita dónde.
 - **[Propuesta]**: no lo ha decidido Juan. Es una propuesta con su justificación, pendiente de revisión.
 - **SUPUESTO**: depende de algo no confirmado por el ROA o no comprobado en el entorno. Se resuelve con la pregunta o la prueba indicada.
+- **Requisito (ROA, fecha)**: lo ha pedido o respondido el ROA en esa fecha; se respeta y no se discute aquí.
 
 Lo que viene del contexto del proyecto sin etiqueta se cita como «(contexto §n)» y se trata como **requisito**: no se discute aquí, se respeta.
 
@@ -150,7 +151,7 @@ flowchart LR
 4. **Detección y centroide**, según el modo (§5 de este documento). Produce «candidata o ninguna» (`estados.md` §2 **[Decidido]**).
 5. **Máquina de estados.** `core` construye el `StepInput` de `estados.md` §11 y llama a `TrackingMachine::step`, que es una función de transición pura, sin reloj ni hilos **[Decidido, D17 de `estados.md`]**. La candidata lleva el `calibration::Deviation` que `core` obtiene de `calibration` (`to_deviation`; `calibracion.md` §11): la máquina nunca convierte. Si cambia la referencia o la calibración, `core` recalcula el desvío del vector retenido y se lo pasa con `TrackingMachine::rebind` (`estados.md` §11 y §9.2) **[Propuesta]**.
 6. **Desvío.** Con la escala y la referencia de `calibration`, `to_deviation` (que llama a `to_sky`) convierte los píxeles a arcsec (`calibracion.md` §2.2 y §11). Sin elevación no se publica dAz (`calibracion.md` §8.2). El aviso `far_from_center` lo evalúa `result` comparando con el umbral los arcsec que ya trae `calibration::Deviation`; no convierte nada (`contrato_salida.md` §1, punto 4; `calibracion.md` §8.4) **[Propuesta]**.
-7. **Resultado.** `core` devuelve un `FrameResult` (estado, causa, vector con frescura, avisos; los campos están en `contrato_salida.md`, borrador de la issue 2). `core::Session` lo entrega al consumidor junto con el fotograma que lo originó, en un `FrameOutput` (§6.2).
+7. **Resultado.** `core` devuelve un `FrameResult` (estado, causa, vector con frescura, avisos; los campos están en `contrato_salida.md`, aprobado, issue 2; PR #32 del oficial). `core::Session` lo entrega al consumidor junto con el fotograma que lo originó, en un `FrameOutput` (§6.2).
 
 **Dónde entra `astrometry`.** Solo en modo estrellas: el plate solving identifica la estrella principal y da la WCS; el Az/El observado usa SuperNOVAS (contexto §5 y §9). **[Propuesta]** Se ejecuta en el hilo de procesado, pero no en cada fotograma: solo al buscar la placa o al perderla. Es una consecuencia del requisito de ~100 ms por fotograma con 4–5 s de arranque aceptables (contexto §5), no un requisito en sí. `Searching` puede depender del plate solving (`estados.md` §10). Por eso `astrometry` se llama desde `core` a través de una interfaz (`PlateSolver`) que los tests sustituyen por un doble [Propuesta, D8]. El satélite trabaja relativo a la referencia y no la necesita (contexto §5).
 
@@ -188,7 +189,7 @@ Los parámetros son los de `estados.md` §4.5 (valores **SUPUESTO**, a validar c
   `DetectionOutcome` es «candidata o ninguna» más los indicadores de emborronamiento y cambio global que consume `StepInput`. `ModeContext` lleva lo que cada modo necesita (la WCS en estrellas, nada más en satélite).
 - **El haz secundario** es un segundo `BeamDetector` opcional, que añade su detección a la salida. **[Propuesta]** El haz se procesa fuera de la máquina de estados, porque nunca cambia el estado (`estados.md` §10).
 - **Selección.** El modo se elige **al empezar la sesión**: en la CLI con un argumento (`--mode stars|satellite|beam`), en la GUI con un selector. Cambiarlo durante la sesión es un reinicio (`ModeChange`), no un cambio en caliente.
-- **Por qué no tres programas.** Es la propuesta de Ángel, «lo más elegante» (contexto §5). Además, la tabla anterior muestra que casi todo el flujo (lectura, calibración, preprocesado, estabilidad, máquina de estados, resultado y JSON) es común, y las pruebas de la máquina valen para los tres.
+- **Por qué no tres programas.** Es la propuesta de Ángel, «lo más elegante»: requisito (contexto §5). Además, la tabla anterior muestra que casi todo el flujo (lectura, calibración, preprocesado, estabilidad, máquina de estados, resultado y JSON) es común, y las pruebas de la máquina valen para los tres.
 
 ---
 
@@ -278,7 +279,7 @@ Si el procesado falla con un error que no puede manejar, el hilo no termina el p
 
 ## 7. Errores
 
-**Requisito (contexto §5):** pérdida de blanco sin excepciones ni cierres; estado «perdido», último valor congelado. **Ningún módulo lanza excepciones hacia fuera [Decidido: `fuente_fotogramas.md` D6, `estados.md` §11 «ninguna función lanza»].**
+Es un **requisito (contexto §5):** pérdida de blanco sin excepciones ni cierres; estado «perdido», último valor congelado. **Ningún módulo lanza excepciones hacia fuera [Decidido: `fuente_fotogramas.md` D6, `estados.md` §11 «ninguna función lanza»].**
 
 **El mecanismo común que ya usan los contratos** es devolver el fallo **como dato**, con una marca de estado y un mensaje, y declarar las funciones `noexcept`:
 
@@ -303,7 +304,7 @@ Si el procesado falla con un error que no puede manejar, el hilo no termina el p
 
 **Cómo se aplica a `mount_signal` [Propuesta, D12].**
 
-- `MountSignal::read()` devuelve siempre un `MountSignalStatus` (`NotConfigured`, `Inactive`, `Active`; `estados.md` §6) y un indicador `mount_link_lost`: el fallo del enlace **es un estado**, no una excepción. Con la señal sin configurar se trata como `Inactive`. Un corte del enlace conserva el último valor recibido y se sigue procesando; si dura más de `mount_link_timeout` (1 s por defecto, **[Propuesta]**), se trata como `Inactive` y se marca `mount_link_lost` **[Propuesta]**. Es lo contrario del criterio anterior (enlace perdido como señal activa, por seguridad): el ROA solo habló de cortes de microsegundos (`estados.md` §6.2; requisito (ROA, 05/12): los cortes serán de microsegundos y el algoritmo debe seguir). El temporizador es de `mount_signal`, con reloj inyectable en las pruebas.
+- `MountSignal::read()` devuelve siempre un `MountSignalStatus` (`NotConfigured`, `Inactive`, `Active`; `estados.md` §6) y un indicador `mount_link_lost`: el fallo del enlace **es un estado**, no una excepción. Con la señal sin configurar se trata como `Inactive`. Un corte del enlace conserva el último valor recibido y se sigue procesando; si dura más de `mount_link_timeout` (1 s por defecto, **[Propuesta]**), se trata como `Inactive` y se marca `mount_link_lost` **[Propuesta]**. Es lo contrario del criterio anterior (enlace perdido como señal activa, por seguridad): el ROA solo habló de cortes de microsegundos (`estados.md` §6.2; Requisito (ROA, 05/12): los cortes serán de microsegundos y el algoritmo debe seguir). El temporizador es de `mount_signal`, con reloj inyectable en las pruebas.
 - `LaserFiring` (futura, `estados.md` §6.4 **[Propuesta]**) sigue reglas análogas y solo informa: no cambia el estado del objetivo.
 - El formato real de la señal sigue abierto (contexto §10): por eso la interfaz es una clase abstracta con una implementación simulada o manual hoy.
 
@@ -315,14 +316,14 @@ Si el procesado falla con un error que no puede manejar, el hilo no termina el p
 
 | Componente | Licencia | Fuente |
 |---|---|---|
-| Este repositorio | GPL-3.0-or-later; el texto de la GPL-3.0 está en `LICENSE` | Requisito (contexto §5, «Licencia»; respuesta del ROA del 18/11, §12); `README.md` |
+| Este repositorio | GPL-3.0-or-later; el texto de la GPL-3.0 está en `LICENSE` | Requisito (ROA, 18/11; contexto §5, «Licencia», y §12); `README.md` |
 | `libs/dpot` | GPL-3.0-or-later (Degoras Project Team) | contexto §4 y §5 |
-| faster-astap | MPL-2.0, **por fichero**; con un parche mínimo (`libs/dpot/thirdparty/patches/`) | Requisito (contexto §5: «conservan su licencia MPL-2.0»); contexto §4; la cabecera de `libs/dpot/thirdparty/CMakeLists.txt` |
+| faster-astap | MPL-2.0, **por fichero**; con un parche mínimo (`libs/dpot/thirdparty/patches/`) | Requisito (ROA, 18/11; contexto §5: «conservan su licencia MPL-2.0»); contexto §4; la cabecera de `libs/dpot/thirdparty/CMakeLists.txt` |
 | stb | MIT o dominio público | `README.md`; contexto §4 |
 | Catálogo de nombres IAU-CSN (en `dpot`) | Creative Commons **con atribución** al WG Star Names de la IAU | `README.md`; contexto §4 |
 | OpenCV, Qt, nlohmann-json, spdlog, SuperNOVAS | No figuran en el repositorio. Solo afectan a la distribución de binarios | Pregunta 6 de §11, **para el equipo** (no para el ROA) |
 
-**Requisito (contexto §5, «Licencia»; respuesta del ROA del 18/11/2026, §12):** el repositorio va bajo GPL-3.0-or-later, como `dpot`, y los ficheros de faster-astap conservan MPL-2.0. Esto ya no es una pregunta.
+**Requisito (ROA, 18/11/2026; contexto §5, «Licencia», y §12):** el repositorio va bajo GPL-3.0-or-later, como `dpot`, y los ficheros de faster-astap conservan MPL-2.0. Esto ya no es una pregunta.
 
 **Qué implica al distribuir** (lectura de ingeniería, no jurídica; lo que va más allá de la decisión anterior es **SUPUESTO**, a confirmar por quien conozca las licencias):
 
@@ -466,10 +467,10 @@ Versiones de contexto §7: Qt 6.11.2, OpenCV 4.14.0 (sin FFmpeg), spdlog 1.17.0,
 
 ### Para el ROA (Discord)
 
-1. **Estándar de C++.** Nuestros targets van en C++20 (`fuente_fotogramas.md` D6) y `libs/dpot` sigue en C++17 en su propio target. ¿Necesitáis que nuestro código sea C++17 para integrarlo en Degoras?
-2. **DegorasASI.** ¿Entrega fotogramas por *callback*, por bloqueo (`read` con espera) o con una cola propia? Condiciona dónde vive el hilo de captura (§6.1; `fuente_fotogramas.md` §6.3).
+1. **Estándar de C++.** Nuestros targets van en C++20 (`fuente_fotogramas.md` D6) y `libs/dpot` sigue en C++17 en su propio target. ¿Necesitáis que nuestro código sea C++17 para integrarlo en Degoras? (Enviada al ROA el 07/12; pendiente de respuesta.)
+2. **DegorasASI.** ¿Entrega fotogramas por *callback*, por bloqueo (`read` con espera) o con una cola propia? Condiciona dónde vive el hilo de captura (§6.1; `fuente_fotogramas.md` §6.3). (Enviada al ROA el 07/12; pendiente de respuesta.)
 
-La señal de montura ya no se pregunta: el ROA respondió el 05/12 que la definición la proponemos nosotros y que los cortes del enlace serán de microsegundos (`estados.md` §6.2 y §15). Lo que de ella necesita esta arquitectura, el retraso respecto a la imagen y desde qué hilo se lee (§6.1), lo fija la definición de la issue 5.
+La señal de montura ya no se pregunta. Requisito (ROA, 05/12): la definición la proponemos nosotros y los cortes del enlace serán de microsegundos (`estados.md` §6.2 y §15). Lo que de ella necesita esta arquitectura, el retraso respecto a la imagen y desde qué hilo se lee (§6.1), lo fija la definición de la issue 5.
 
 ### Para el equipo
 
@@ -492,7 +493,7 @@ La señal de montura ya no se pregunta: el ROA respondió el 05/12 que la defini
 | D1 | Un target CMake por módulo, `degoras_<módulo>` con alias `degoras::<módulo>`; cabeceras en `include/degoras/<módulo>/` (§2, §9.2). | *Una sola biblioteca grande*: se pierde la regla «Qt solo en `gui`» y las pruebas por módulo. | [Propuesta] |
 | D2 | `frame_source` en dos targets: interfaz (`degoras_frame_source_api`) e implementaciones (`degoras_frame_source`); `core` solo depende de la interfaz (§2, §3). | *Un solo target*: `core` podría incluir `PngSequenceSource` sin darse cuenta. | [Propuesta] |
 | D3 | Dependencias solo hacia abajo (§3), comprobadas con un test `UT_ArchitectureRules` por análisis de `#include`, como `UT_LayerRules` de `dpot`. | *Solo revisión humana*: se desincroniza. | [Propuesta] |
-| D4 | Qt solo en `apps/gui` (contexto §5 y §8); `find_package(Qt6)` solo en su `CMakeLists.txt`. | — | Requisito del contexto; opción `DEGORAS_BUILD_GUI` [Propuesta] |
+| D4 | Qt solo en `apps/gui` (contexto §5 y §8); `find_package(Qt6)` solo en su `CMakeLists.txt`. | — | Requisito (contexto §5 y §8); opción `DEGORAS_BUILD_GUI` [Propuesta] |
 | D5 | `dpot` se usa sin modificar, solo desde `frame_source`, `calibration`, `astrometry` y `core`; faster-astap solo a través de `solve/solver.h`, nunca enlazado por nosotros (§2). | *Enlazar faster-astap directamente*: rompe la costura que el ROA preparó para DegorasAstrometry (`libs/dpot/docs/02_arquitectura.md` §2). | [Propuesta]; «sin modificar» es requisito (contexto §4) |
 | D6 | SuperNOVAS solo en `astrometry` (§2, §10). | *Usarlo también en `calibration`*: la elevación sale de `calibracion.md` §8.1 y no lo necesita. | [Propuesta]; que se use SuperNOVAS en vez de `horizon.h` es requisito (contexto §9) |
 | D7 | Los tipos de datos de `estados.md` §11 (`TrackState`, `LostCause`, `Counters`, `Transition`, `StepInput`, `StepResult`…) y `LaserFiringStatus`, junto a `MountSignalStatus` (valores provisionales hasta la issue 5), se declaran en el target `result` **conservando el espacio de nombres `tracking`**; la lógica (`TrackingMachine`, `Params`) queda en `core` (§2). El contrato de estados no cambia. | *Tipos en `core`*: `result` dependería de `core` o habría un ciclo. *Mover los tipos a otro espacio de nombres*: obligaría a cambiar `estados.md`. | [Propuesta] (pregunta 5; Dani de acuerdo, falta Juan) |
@@ -502,7 +503,7 @@ La señal de montura ya no se pregunta: el ROA respondió el 05/12 que la defini
 | D11 | Parada: `request_stop()` + `atomic` + `join()`, sin `detach`; resultado final con `session = Finished` (§6.3). | *`detach`*: el hilo podría usar una fuente destruida. | `request_stop()` de la fuente [Decidido, `fuente_fotogramas.md` §4]; secuencia [Propuesta] |
 | D12 | Nada lanza hacia fuera; el fallo es un estado en el resultado; barrera `try/catch` en la frontera de cada módulo y en el hilo de procesado; `astrometry` con `AstroStatus` y `mount_signal` con `MountSignalStatus` (§7). | *Excepciones*: prohibidas por la pérdida de blanco sin cierres (contexto §5). | Sin excepciones [Decidido, `fuente_fotogramas.md` D6]; aplicación a `astrometry`, `mount_signal` y la barrera [Propuesta] |
 | D13 | Un `TargetDetector` por modo y un `BeamDetector` secundario, sobre una sola máquina; el modo se elige al empezar la sesión (§5). | *Tres aplicaciones*: duplica el flujo común de la tabla de §5.1 (aunque la propuesta de Ángel, contexto §5, ya es una sola aplicación). | Una máquina, modos excluyentes y haz secundario [Decidido, `estados.md` D13]; la selección y la forma de las estrategias [Propuesta] |
-| D14 | Licencias: repositorio GPL-3.0-or-later; faster-astap en MPL-2.0 por fichero (§8). Además, sin mezclar código nuestro en ficheros de faster-astap, y IAU-CSN con atribución. | — | Repositorio y faster-astap: requisito (contexto §5; respuesta del ROA del 18/11, §12). No mezclar código y la atribución IAU-CSN: [Propuesta]. Compatibilidad GPL/MPL y obligaciones al distribuir: SUPUESTO |
+| D14 | Licencias: repositorio GPL-3.0-or-later; faster-astap en MPL-2.0 por fichero (§8). Además, sin mezclar código nuestro en ficheros de faster-astap, y IAU-CSN con atribución. | — | Repositorio y faster-astap: Requisito (ROA, 18/11; contexto §5 y §12). No mezclar código y la atribución IAU-CSN: [Propuesta]. Compatibilidad GPL/MPL y obligaciones al distribuir: SUPUESTO |
 | D15 | Tests en `tests/` de la raíz (`tests/<módulo>/UT_*.cpp`, `tests/integration/IT_*.cpp`), con `support/check.h` propio (§9.3). | *`libs/<módulo>/tests/`*: módulos autosuficientes pero datos y soporte repartidos. *GoogleTest/Catch2*: dependencia nueva. | [Propuesta] (preguntas 3 y 4; pregunta 3: Dani de acuerdo, pendiente Javi) |
 | D16 | `enable_testing()` solo en la raíz y antes de `add_subdirectory`; sin `include(CTest)`; los tests de `dpot` se recogen desde la raíz (§9.4). | *`include(CTest)`*: añade objetivos que no se usan. | [Propuesta]; el estado actual lo cumple (`enable_testing()` de `CMakeLists.txt`) |
 | D17 | Nuestros targets en C++20 (`target_compile_features(... PUBLIC cxx_std_20)`, por target y sin `CMAKE_CXX_STANDARD` global); `libs/dpot` mantiene su C++17 en su propio target (§9.2). | *C++17 para todo*: ya descartado en el contrato de la fuente. *`CMAKE_CXX_STANDARD 20` global*: lo heredaría el entorno de `dpot` sin necesidad. | C++20 [Decidido, `fuente_fotogramas.md` D6]; el reparto por target [Propuesta]; compatibilidad de las cabeceras de `dpot` en C++20 SUPUESTO (pregunta 1) |
