@@ -1,6 +1,6 @@
 # Contexto del proyecto: centrado automático por imagen – Estación SLR del ROA
 
-Última actualización: 05/12/2026 (versión consolidada del 03/12/2026 más las respuestas del ROA del 05/12/2026; historial al final).
+Última actualización: 08/12/2026 (versión consolidada del 03/12/2026 más las respuestas del ROA del 05/12/2026; historial al final).
 
 ## 1. Dominio
 **SLR (Satellite Laser Ranging).** La estación dispara pulsos láser a satélites con retrorreflectores y mide el tiempo de ida y vuelta (d = c·t/2) con precisión milimétrica. Usos: órbitas, geodesia, sistemas de referencia y, cada vez más, basura espacial. La estación San Fernando (SFEL) forma parte de la red ILRS.
@@ -64,7 +64,7 @@ Las incertidumbres del receptor son presupuestos de error dominados por un sesgo
 Librería estática C++17 `DegorasOpticalTracking` (namespace `dpot`), integrada **sin modificar** en `libs/dpot/`. Tiene 8 capas con reglas de dependencia comprobadas por un test (`UT_LayerRules`) y no usa vcpkg ni OpenCV: faster-astap y stb van en `thirdparty/`. El ROA nos da libertad completa para usarla, integrarla y modificarla; es una prueba de concepto. Es la base del modo estrellas y de la conversión a Az/El.
 
 - **Contenido**: detección (`detectStars`, `findBlobs` con elongación, fondo por rejilla), medida (`measureStar`, `measureSpot` con centroide en ventana y centro de gravedad), plate solving con **faster-astap** incluido (`solve::Solver`, sin excepciones, un solve a la vez por instancia; 12–17 ms por imagen RASA en memoria según su documentación, sin verificar; leer un PNG de 26 MP cuesta ~100 ms), modelo de cámara (`pointing::CameraModel{arcsecPerPixel, rollDeg, mirrored, axisX, axisY}`, con las dos cámaras fijas en código; `frameToMount` y `starOffset` dan `MountOffset{dAzCosEl, dEl}` en arcsec; su documentación describe el giro de la RASA como dependiente de la elevación, de −0,6° a −0,8°, pero el ROA indica usar el valor fijo), Az/El aproximados (`toHorizon`), catálogo FK5 y nombres IAU, lectura de PNG y de hora (`io::loadFrame`, `io::captureTime`). Herramientas `dpot_identify` y `dpot_spot`.
-- **Tests**: 15; con los dos toolchains pasan 13 y 2 salen omitidos (`IT_SpotSfel`, `IT_SolveRasa`) porque necesitan las imágenes y la base de estrellas D80 (1,3 GB), que no van en el repositorio (`docs/dpot_databases_LEEME.txt`).
+- **Tests**: 15; con los dos toolchains pasan 13 y 2 salen omitidos (`IT_SpotSfel`, `IT_SolveRasa`) porque necesitan las imágenes y la base de estrellas D80 (1,3 GB), que no van en el repositorio (`docs/dpot_databases_LEEME.txt`). Con la D80 y las imágenes colocadas, los tests de integración funcionan (comprobado por el equipo, 07/12/2026).
 - **Convenciones**: píxeles en base 0, x a la derecha, y hacia abajo, centro del píxel superior izquierdo en (0,0). Ángulos en radianes salvo sufijo Deg/Arcsec. `common::Frame` guarda `uint16`; los datos de 8 bits van ×257 y `raw(x,y)` devuelve el valor original.
 - **faster-astap** ([Pop-Vlad/faster-astap](https://github.com/Pop-Vlad/faster-astap), port C++17 del solver de ASTAP): `astap_solve` es una réplica de `astap_cli` unas 8 veces más rápida, y `astap_index_solve` usa un índice de todo el cielo para resolver a ciegas en milisegundos. Hay paquete de Python (`pip install faster-astap`) útil para experimentos. ASTAP como programa gráfico solo sirve para apilar imágenes.
 - **Licencias**: `dpot` es GPL-3.0-or-later (Degoras Project Team); faster-astap, MPL-2.0 (con un parche mínimo); stb, MIT o dominio público; catálogo de nombres IAU-CSN, Creative Commons **con atribución** (citar al WG Star Names de la IAU).
@@ -102,7 +102,7 @@ Máquina de estados: *buscando → siguiendo → inestable (maniobra) → siguie
 ## 7. Entorno de desarrollo
 - **Generador**: github.com/AngelVeraHerrera/WindowsDevDrive-Env-Setup. Configuración oficial: `drivenv-cfg_proc-video_v1.0.0.json` (Degoras Project PoC-proc-video, 9/11/2026).
 - **Toolchains**: **ucrt64** (GCC 16.2.0, recomendado) y **clang64**; el código debe compilar con los dos.
-- **Portabilidad**: el código del producto debe ser portable a Linux/UNIX: nada de `windows.h` ni APIs propietarias (`std::filesystem`, `std::thread`, `std::chrono`).
+- **Portabilidad**: el código del producto debe ser portable a Linux/UNIX: nada de `windows.h` ni APIs propietarias; usar la biblioteca estándar (`std::filesystem`, `std::thread`, `std::chrono`).
 - **Versiones**: Qt 6.11.2, OpenCV 4.14.0 (sin FFmpeg), spdlog 1.17.0, fmt 12.2.0, nlohmann-json, curl 8.23.0, openssl 3.6.5.
 - **Letra de unidad**: libre al generar; un disco importado conserva la del original (en el de Juan, `S:`, entorno `DegorasPoCProcVideo`). El VHDX se monta con una tarea al arrancar; si `S:` no aparece, montar el `.vhdx` de `C:\DevDrives` con doble clic.
 - **Generación completa**: ~6 h 30 min, pico de 17,5 GB de RAM (OpenCV con GCC). Con 16 GB de RAM, bajar la concurrencia o importar un disco exportado (`tools\Export-DevDrive.ps1`).
@@ -118,7 +118,7 @@ Targets CMake separados; Qt solo en `apps/gui`.
 3. **calibration**: parámetros por cámara desde un JSON, construidos sobre `pointing::CameraModel`; puntos de referencia y conversión px → arcsec. Contrato: `docs/diseno/calibracion.md`.
 4. **core** (C++ puro): estabilidad, preprocesado, detección, centroide, haz, conversión y máquina de estados. Devuelve siempre un resultado con estado. Contrato de estados: `docs/diseno/estados.md`.
 5. **astrometry**: plate solving (faster-astap vía `dpot`) y Az/El observados con SuperNOVAS.
-6. **mount_signal**: entrada de la señal de montura (hoy simulada o manual; se propone ampliarlo a señales externas, incluida la futura `laser_firing`).
+6. **mount_signal**: entrada de la señal de montura (hoy simulada o manual), ampliada a señales externas (issue 5), incluida la futura `laser_firing`.
 7. **result**: estructura de salida y serialización JSON.
 8. **gui** (Qt Widgets): vídeo, overlay y etiquetas; procesado en otro hilo.
 9. **cli + tests**: procesar series sin GUI y volcar CSV/JSON para la memoria de I+D.
@@ -139,16 +139,16 @@ Targets CMake separados; Qt solo en `apps/gui`.
 - **Refracción**: presión (en la estación, a 98 m; no el QNH de los METAR), temperatura y humedad de la noche, de un histórico meteorológico; si no se encuentran, atmósfera estándar a nivel del mar. La humedad se rellena a mano en el observador.
 
 ## 10. Preguntas abiertas
-- Localizar el registro de posiciones de la montura del 28/10; si no está, avisar al ROA.
+- Localizar el registro de posiciones de la montura del 28/10; si no está, avisar al ROA; preguntado a Ángel el 07/12.
 - Patrón Bayer de la ASI585MC: comprobarlo con la prueba de subplanos sobre un PNG real.
 - Fecha de medida de la calibración actual: se asume el 28/10/2026, pendiente de confirmar con el ROA.
 - Si la calibración se hizo sin agrupar (Bin 1), como cree Ángel; pendiente de su revisión.
 - Cuándo se medirá el píxel del C-SPAD (hasta entonces, se supone centrado).
 - Si el bucle del ROA necesita el estado del seguimiento en cada resultado o solo cuando cambia (el ROA no entendió la pregunta el 05/12; reformulada en `docs/diseno/estados.md` §15).
-- Añadir FFmpeg a OpenCV en la configuración del entorno.
-- Registro meteorológico de la estación (presión, temperatura y humedad) de la noche del 28/10, para la refracción; preguntado a Ángel.
-- Si nuestro código debe ser C++17 para integrarlo en Degoras (hoy C++20); preguntado a Ángel.
-- Cómo entrega DegorasASI los fotogramas (callback, lectura bloqueante o cola propia); preguntado a Ángel.
+- Añadir FFmpeg a OpenCV en la configuración del entorno. Ángel reconoce que falta y sugería QtMultimedia (descartado: Qt solo en la interfaz y lectura *pull*); pedido el 07/12 que lo añada a la configuración oficial (`opencv4[ffmpeg]`).
+- Registro meteorológico de la estación (presión, temperatura y humedad) de la noche del 28/10, para la refracción; preguntado a Ángel (antes del 07/12).
+- Si nuestro código debe ser C++17 para integrarlo en Degoras (hoy C++20); preguntado a Ángel el 07/12.
+- Cómo entrega DegorasASI los fotogramas (callback, lectura bloqueante o cola propia); preguntado a Ángel el 07/12.
 - Unidades de xp, yp en `novas_make_frame` y tratamiento de los segundos intercalares en SuperNOVAS 1.8.0.
 - Si al final hay ZMQ, añadir zeromq/cppzmq a la configuración.
 
@@ -167,6 +167,8 @@ Targets CMake separados; Qt solo en `apps/gui`.
 - **30/11/2026**: respuestas sobre la calibración (signo, incertidumbres, escala de la RASA, elevación, diafragma, eje del C-SPAD y validez).
 - **03/12/2026**: versión consolidada de este documento.
 - **05/12/2026**: respuestas sobre vector retenido (la posición se mantiene aunque no se encuentre el satélite; basura espacial, mismo criterio o uno configurable), señal de montura (la definición la proponemos nosotros; cortes de microsegundos, el algoritmo sigue) y haz (no hay un tiempo normal sin verlo).
+- **07/12/2026**: los tests de integración de `dpot` con la base D80 funcionan en el equipo. Enviado al ROA el estado del proyecto con nuevas preguntas (C++17, DegorasASI, registro de la montura) y la petición de FFmpeg en el entorno.
+- **08/12/2026**: plan de la Fase 3 aprobado; issues 18–28 creadas como #42–#52. Portabilidad a Linux/UNIX añadida como requisito del entorno (§7).
 
 **Correspondencia con la numeración anterior** (los contratos y el plan de issues escritos antes del 03/12 citan la antigua):
 
