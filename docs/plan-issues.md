@@ -25,32 +25,32 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 
 - **Labels:** `diseño`, `docs`
 - **Responsable:** Juan · **Revisores:** Javi, Ramón
-- **Estado:** actualizado con el paquete `dpot` (Frame de `dpot`, `.txt` y ajustes por fotograma, hora desde `frame_times.csv`); en revisión (PR #3 del oficial; `docs/diseno/fuente_fotogramas.md`).
+- **Estado:** aprobada (PR #3 del oficial, `docs/diseno/fuente_fotogramas.md`).
 - **Objetivo:** Documentar el contrato de `frame_source` que permita sustituir los ficheros (PNG, vídeo) por DegorasASI sin tocar el core.
 - **Requisito que cubre:** §3 (formato de las capturas, hora estimada, metadatos del `.txt`), §5 (Entrada; la arquitectura debe permitir DegorasASI) y §8.2.
 - **Depende de:** —
 - **Criterios de terminado:**
-  - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
-  - [ ] Recoge qué entrega la fuente por fotograma (imagen en bruto, profundidad de bits y nivel de saturación, fase Bayer, marca de tiempo con su calidad, metadatos de serie) y cómo se señalan el fin, los fotogramas ilegibles y los fallos sin excepciones.
-  - [ ] Indica las implementaciones previstas (secuencia PNG, vídeo, futuro DegorasASI) y justifica la ausencia de dependencia de Qt.
-  - [ ] Define el ritmo de reproducción (Fast / Realtime) y la política de descarte.
-  - [ ] Alineado con la librería `dpot` (§4): qué tipo de imagen se usa (`dpot::common::Frame` o `cv::Mat`) y cómo se convierte sin copias innecesarias.
-  - [ ] Las dudas sobre el formato de vídeo, FFmpeg, el patrón Bayer y DegorasASI están listadas como preguntas al ROA.
+  - [x] Documento en `docs/diseno/` revisado y aprobado por el equipo.
+  - [x] Recoge qué entrega la fuente por fotograma (imagen en bruto, profundidad de bits y nivel de saturación, fase Bayer, marca de tiempo con su calidad, metadatos de serie) y cómo se señalan el fin, los fotogramas ilegibles y los fallos sin excepciones.
+  - [x] Indica las implementaciones previstas (secuencia PNG, vídeo, futuro DegorasASI) y justifica la ausencia de dependencia de Qt.
+  - [x] Define el ritmo de reproducción (Fast / Realtime) y la política de descarte.
+  - [x] Alineado con la librería `dpot` (§4): qué tipo de imagen se usa (`dpot::common::Frame` o `cv::Mat`) y cómo se convierte sin copias innecesarias.
+  - [x] Las dudas sobre el formato de vídeo, FFmpeg, el patrón Bayer y DegorasASI están listadas como preguntas al ROA.
 
 ## 2. Contrato de salida (resultado y JSON)
 
 - **Labels:** `diseño`, `docs`, `pregunta-ROA`
 - **Responsable:** Dani · **Revisores:** Jose (cumplimiento del §5 y del DERS, documento de requisitos del equipo de análisis), Juan
-- **Estado:** en revisión (PR #32 del oficial; `docs/diseno/contrato_salida.md`).
+- **Estado:** aprobada (PR #32 del oficial, `docs/diseno/contrato_salida.md`).
 - **Objetivo:** Documentar la estructura de resultado que produce el core y su serialización a JSON (nlohmann-json).
 - **Requisito que cubre:** §5 (Salida) y §8.7.
 - **Depende de:** 1 (índice, hora y calidad del fotograma; descartados) y 3 (conversión px → arcsec).
 - **Criterios de terminado:**
-  - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
-  - [ ] Cubre los campos mínimos de §5: desvío en píxeles y en arcsec, acimut en sus dos formas (dAz·cos El y dAz), posición del centroide y estado de detección, y cómo se amplía (FWHM, haz láser, saturación…).
-  - [ ] Define cómo se representa el estado, incluidos «perdido» con el último valor congelado e «inestable».
-  - [ ] Define qué se publica cuando no se conoce la elevación (dAz no calculable) o el fotograma es ilegible.
-  - [ ] Lista como pregunta al ROA cualquier detalle del formato JSON que deban consumir ellos.
+  - [x] Documento en `docs/diseno/` revisado y aprobado por el equipo.
+  - [x] Cubre los campos mínimos de §5: desvío en píxeles y en arcsec, acimut en sus dos formas (dAz·cos El y dAz), posición del centroide y estado de detección, y cómo se amplía (FWHM, haz láser, saturación…).
+  - [x] Define cómo se representa el estado, incluidos «perdido» con el último valor congelado e «inestable».
+  - [x] Define qué se publica cuando no se conoce la elevación (dAz no calculable) o el fotograma es ilegible.
+  - [x] Lista como pregunta al ROA cualquier detalle del formato JSON que deban consumir ellos.
 
 ## 3. Contrato de calibración por cámara
 
@@ -272,8 +272,7 @@ Fase 3, las testers revisan las issues de sus programadores (Adriana: Manulo y A
 Ramón). En las Fases 1 y 2 se mantienen los revisores ya asignados. Las issues 24 a 27 son las pruebas
 que solo se pueden hacer con el sistema montado.
 
-**Numeración en GitHub:** las issues 1–17 son plan N = #(N+13). Si las 18–28 se crean seguidas
-después de la #36, quedan como plan N = #(N+19); si no, se anota aquí su número real.
+**Numeración en GitHub:** las issues 18–28 se crearon el 08/12/2026 como #42 (issue 18) a #52 (issue 28): plan N = #(N+24). Las 1–17 son plan N = #(N+13).
 
 ## 18. Núcleo: pipeline por fotograma (`core`)
 
@@ -428,6 +427,6 @@ después de la #36, quedan como plan N = #(N+19); si no, se anota aquí su núme
 | Santi | Analista | — | 25, 28 | 2 (+ actas) | (4), 24 |
 | Antonio | Líder | — | 28 | 1 (+ coordinación y memoria) | — |
 
-Las issues compartidas cuentan para cada persona. «Revisa» se calcula con los revisores de las issues 1–27; los paréntesis son revisiones opcionales, y la issue 28 la revisa todo el equipo. La carga de Juan es mayor a propósito: sus
-contratos de la Fase 1 están entregados y en revisión. Jose, Santi y Antonio tienen además el
+Las issues compartidas cuentan para cada persona. «Revisa» se calcula con los revisores de las issues 1–27; los paréntesis son revisiones opcionales, y la issue 28 la revisa todo el equipo. La carga de Juan es mayor a propósito: de sus
+contratos de la Fase 1, la 1 y la 3 ya están aprobadas, la 4 en revisión y la 6 en borrador. Jose, Santi y Antonio tienen además el
 análisis, las actas y la coordinación.
