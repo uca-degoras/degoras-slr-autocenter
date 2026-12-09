@@ -1,8 +1,9 @@
 ## Plantilla del registro de experimentos 
-Cada experimento comenzará con una copia de la plantilla con nombre ==AAAA-MM-DD_tema.md== 
-Por ejemplo, ==2026-12-09_pendiente.md==
+Cada experimento comenzará con una copia de la plantilla con nombre <mark>AAAA-MM-DD_tema.md</mark> 
 
-La plantilla del registro tendrá este esqueleto
+Por ejemplo, <mark>2026-12-09_pendiente.md</mark>
+
+## La plantilla del registro tendrá este esqueleto
 # <Título del experimento>
 - **Fecha:** AAAA-MM-DD · **Autor:** <nombre> · **Issue:** #NN
 - **Pregunta:** <qué queremos saber>
@@ -36,5 +37,5 @@ La plantilla del registro tendrá este esqueleto
 ## Cómo repetirlo
 <comando o script>
 
-Ejemplo relleno:
+## Ejemplo relleno:
 
