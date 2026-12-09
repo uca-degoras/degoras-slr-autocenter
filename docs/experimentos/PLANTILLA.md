@@ -1,1 +1,1 @@
-## Plantilla 
+## Plantilla del registro de experimentos 
