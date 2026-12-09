@@ -5,7 +5,8 @@ Por ejemplo, <mark>2026-12-09_pendiente.md</mark>
 
 ---
 
-## La plantilla del registro tendrá este esqueleto
+La plantilla del registro tendrá este esqueleto
+
 # <Título del experimento>
 - **Fecha:** AAAA-MM-DD · **Autor:** <nombre> · **Issue:** #NN
 - **Pregunta:** <qué queremos saber>
@@ -41,5 +42,37 @@ Por ejemplo, <mark>2026-12-09_pendiente.md</mark>
 
 ---
 
-## Ejemplo relleno:
+Ejemplo relleno:
 
+# <Título del experimento>
+- **Fecha:** AAAA-MM-DD · **Autor:** <nombre> · **Issue:** #NN
+- **Pregunta:** <qué queremos saber>
+
+## Técnica
+<método probado>
+
+## Parámetros
+| Parámetro | Valor |
+| --- | --- |
+
+## Datos usados
+<serie real (ruta, cámara, fecha) o sintética (generador y semilla)>
+
+## Métrica
+<cómo se mide>
+
+## Resultado
+| Caso | Valor |
+| --- | --- |
+
+## Coste por fotograma
+<ms por fotograma; equipo; toolchain ucrt64/clang64>
+
+## Decisión
+<elegida / descartada / pendiente, y por qué>
+
+## Limitaciones
+<qué no cubre>
+
+## Cómo repetirlo
+<comando o script>
