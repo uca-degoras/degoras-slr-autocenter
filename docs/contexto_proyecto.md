@@ -1,6 +1,6 @@
 # Contexto del proyecto: centrado automático por imagen – Estación SLR del ROA
 
-Última actualización: 08/12/2026 (versión consolidada del 03/12/2026 más las respuestas del ROA del 05/12/2026; historial al final).
+Última actualización: 09/12/2026 (versión consolidada del 03/12/2026 más las respuestas del ROA del 05/12/2026; historial al final).
 
 ## 1. Dominio
 **SLR (Satellite Laser Ranging).** La estación dispara pulsos láser a satélites con retrorreflectores y mide el tiempo de ida y vuelta (d = c·t/2) con precisión milimétrica. Usos: órbitas, geodesia, sistemas de referencia y, cada vez más, basura espacial. La estación San Fernando (SFEL) forma parte de la red ILRS.
@@ -136,7 +136,7 @@ Targets CMake separados; Qt solo en `apps/gui`.
   TAI−UTC = 37 s. Hacia las 19:12 UTC del 28/10 (fracción ≈ 0,8): xp ≈ 0,143114″, yp ≈ 0,318242″, UT1−UTC ≈ −0,052441 s.
 - **Unidades en SuperNOVAS 1.8.0**: UT1−UTC en segundos; en `novas_eop` el movimiento del polo va en ″, y en `novas_frame` se guarda en mas (miliarcosegundos). Las unidades de xp, yp en `novas_make_frame` hay que confirmarlas (probablemente mas: multiplicar por 1000). Desde la 1.8 la lista de segundos intercalares va fijada en la librería; comprobar con una prueba numérica si `novas_set_time` ignora el parámetro.
 - **Flujo recomendado**: `novas_make_frame` → `novas_sky_pos` → `novas_app_to_hor`, con el modelo de refracción elegido.
-- **Refracción**: presión (en la estación, a 98 m; no el QNH de los METAR), temperatura y humedad de la noche, de un histórico meteorológico; si no se encuentran, atmósfera estándar a nivel del mar. La humedad se rellena a mano en el observador.
+- **Refracción** — Requisito (ROA, 17/11/2026): presión, temperatura y humedad de la noche, buscadas en un histórico meteorológico; si no se encuentran, atmósfera estándar a nivel del mar. La presión es la de la estación (a 98 m), no el QNH de los METAR. La fuente de los valores se cita en el registro de experimentos. La humedad se rellena a mano en el observador.
 
 ## 10. Preguntas abiertas
 - Localizar el registro de posiciones de la montura del 28/10; si no está, avisar al ROA; preguntado a Ángel el 07/12.
@@ -146,7 +146,7 @@ Targets CMake separados; Qt solo en `apps/gui`.
 - Cuándo se medirá el píxel del C-SPAD (hasta entonces, se supone centrado).
 - Si el bucle del ROA necesita el estado del seguimiento en cada resultado o solo cuando cambia (el ROA no entendió la pregunta el 05/12; reformulada en `docs/diseno/estados.md` §15).
 - Añadir FFmpeg a OpenCV en la configuración del entorno. Ángel reconoce que falta y sugería QtMultimedia (descartado: Qt solo en la interfaz y lectura *pull*); pedido el 07/12 que lo añada a la configuración oficial (`opencv4[ffmpeg]`).
-- Registro meteorológico de la estación (presión, temperatura y humedad) de la noche del 28/10, para la refracción; preguntado a Ángel (antes del 07/12).
+- Registro meteorológico propio de la estación (presión, temperatura y humedad) de la noche del 28/10, como fuente mejor que el histórico público; el criterio de refracción ya lo fijó Ángel el 17/11 (§9). Preguntado antes del 07/12.
 - Si nuestro código debe ser C++17 para integrarlo en Degoras (hoy C++20); preguntado a Ángel el 07/12.
 - Cómo entrega DegorasASI los fotogramas (callback, lectura bloqueante o cola propia); preguntado a Ángel el 07/12.
 - Unidades de xp, yp en `novas_make_frame` y tratamiento de los segundos intercalares en SuperNOVAS 1.8.0.
@@ -169,6 +169,7 @@ Targets CMake separados; Qt solo en `apps/gui`.
 - **05/12/2026**: respuestas sobre vector retenido (la posición se mantiene aunque no se encuentre el satélite; basura espacial, mismo criterio o uno configurable), señal de montura (la definición la proponemos nosotros; cortes de microsegundos, el algoritmo sigue) y haz (no hay un tiempo normal sin verlo).
 - **07/12/2026**: los tests de integración de `dpot` con la base D80 funcionan en el equipo. Enviado al ROA el estado del proyecto con nuevas preguntas (C++17, DegorasASI, registro de la montura) y la petición de FFmpeg en el entorno.
 - **08/12/2026**: plan de la Fase 3 aprobado; issues 18–28 creadas como #42–#52. Portabilidad a Linux/UNIX añadida como requisito del entorno (§7).
+- **09/12/2026**: el criterio de refracción (§9) se marca como requisito del ROA del 17/11; la pregunta abierta queda limitada al registro meteorológico propio de la estación.
 
 **Correspondencia con la numeración anterior** (los contratos y el plan de issues escritos antes del 03/12 citan la antigua):
 
