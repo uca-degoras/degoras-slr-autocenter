@@ -37,5 +37,7 @@ Por ejemplo, <mark>2026-12-09_pendiente.md</mark>
 ## Cómo repetirlo
 <comando o script>
 
+---
+
 ## Ejemplo relleno:
 
