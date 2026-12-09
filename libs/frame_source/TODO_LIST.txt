@@ -1,0 +1,59 @@
+================================================================================
+LISTA DE TAREAS
+================================================================================
+
+[ ] 01. Tipos básicos
+    - Alcance: Enumeraciones PixelFormat, FlipMode, TimeQuality, TimeBasis y
+      ReadStatus. Sin lógica.
+    - Prueba: Compila.
+
+[ ] 02. Estructuras de datos
+    - Alcance: AcquisitionSettings, FrameTime, SeriesInfo y Frame.
+    - Prueba: Crear un Frame y comprobar sus valores por defecto.
+
+[ ] 03. Conversión de escalas
+    - Alcance: Funciones to_raw y to_scaled que usan el factor 257 si la imagen
+      es de 8 bits.
+    - Prueba: 255 a 65535 y de vuelta.
+
+[ ] 04. Fase Bayer
+    - Alcance: Función que, dados el patrón del sensor y StartX/StartY, devuelve
+      el patrón del recorte (tabla de §2.2).
+    - Prueba: Las cuatro combinaciones de paridad.
+
+[ ] 05. Parser del .txt de ASICap
+    - Alcance: Leer Clave = Valor, tratar las obligatorias y opcionales, y
+      generar avisos. Incluye la tabla modelo -> camera_id.
+    - Prueba: Con los tres ficheros de tests/data/asicap/.
+
+[ ] 06. Validación de geometría
+    - Alcance: Comprobar que el camera_id casa con el tamaño del sensor y que el
+      recorte cabe en el sensor.
+    - Prueba: Casos buenos y malos que den el aviso esperado.
+
+[ ] 07. Horas
+    - Alcance: Funciones que calculan FrameTime según la fuente (CSV, carpeta de
+      sesión, nombre, AVI).
+    - Prueba: Los ejemplos numéricos de §8.4.
+
+[ ] 08. Interfaz FrameSource
+    - Alcance: OpenResult, ReadResult, SourceStats y la clase abstracta con
+      open, read, close, request_stop.
+    - Prueba: Compila.
+
+[ ] 09. MemoryFrameSource
+    - Alcance: Fuente en memoria para tests del núcleo, sin disco.
+    - Prueba: Leer una lista de fotogramas y llegar a EndOfSource.
+
+[ ] 10. Clock y PacedSource
+    - Alcance: Ritmo Fast y Realtime con reloj inyectable.
+    - Prueba: Con un reloj de test, sin esperas reales.
+
+[ ] 11. PngSequenceSource
+    - Alcance: Escaneo de la carpeta, lectura con dpot::io::loadFrame, skip_to y
+      validación IHDR.
+    - Prueba: PNG sintéticos generados con saveFrame8.
+
+[ ] 12. Tests unitarios
+    - Alcance: Un UT_*.cpp por bloque, en tests/, siguiendo el estilo de
+      check.h.
