@@ -1,7 +1,9 @@
-## Plantilla del registro de experimentos 
+# Plantilla del registro de experimentos 
 Cada experimento comenzará con una copia de la plantilla con nombre <mark>AAAA-MM-DD_tema.md</mark> 
 
 Por ejemplo, <mark>2026-12-09_pendiente.md</mark>
+
+---
 
 ## La plantilla del registro tendrá este esqueleto
 # <Título del experimento>
