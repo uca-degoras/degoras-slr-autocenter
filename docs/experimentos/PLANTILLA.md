@@ -38,7 +38,7 @@ La plantilla del registro tendrá este esqueleto
 <qué no cubre>
 
 ## Cómo repetirlo
-<comando o script>
+`<comando o script>`
 
 <details>
 <summary>Ver ejemplo rellenado</summary>
