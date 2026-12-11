@@ -6,6 +6,11 @@ UCA
 PINF  
 Curso académico 2026/2027
 
+**Issue:** 8 (#21 en github) , milestone: Fase 1-Contratos 
+**Requisitos:** §4 (dpot) y §5 (modo estrellas, plate solving)
+**Closes:** #21
+**Refs:** #29, #30 (cálculo de Az/El con SuperNOVAS)
+
 Diseñador:  
 Guillermo León Alcántara Espinosa
 
