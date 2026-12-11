@@ -40,9 +40,8 @@ La plantilla del registro tendrá este esqueleto
 ## Cómo repetirlo
 <comando o script>
 
---- 
-
-Aquí tenemos un ejemplo rellenado:
+<details>
+<summary>Ver ejemplo rellenado</summary>
 
 # Tiempo plate solving
 - **Fecha:** 2026-12-10 · **Autor:** Adriana · **Issue:** #16
@@ -53,6 +52,7 @@ El método que utilizamos es el modo a ciegas
 
 ## Parámetros
 | Parámetro | Valor |
+| --- | --- |
 | Lectura del PNG | Fuera del tiempo de medición |
 | Tipo de compilacion | release |
 | Repeticiones | pendiente | 
@@ -61,7 +61,6 @@ El método que utilizamos es el modo a ciegas
 | Indice | Fuera del tiempo de medición |
 | Toolchain | uctr64 y clang64 |
 | Hilos | 16 |
-| --- | --- |
 
 ## Datos usados
 En este experimento de serie real del paquete ROA entregado el 17/11/2026 usamos `pendiente` imágenes para el experimento. Para ello, usamos la cámara RASA-8 + ASI2600MM Pro cuyas imágenes se obtuvieron el 28/10/2026 por la noche y se pueden ver en esta ruta `images/RASA-8_ASI2600MMPRO/<OBJETIVO>/*/*.PNG`
@@ -71,9 +70,9 @@ El plate solving se mide en memoria sin contar la lectura del PNG y se mide en m
 
 ## Resultado
 | Caso | Valor |
+| --- | --- |
 | uctr64 | pendiente ms |
 | clang64 | pendiente ms |
-| --- | --- |
 
 ## Coste por fotograma
 Pendiente
@@ -86,3 +85,5 @@ En este experimento medimos solo con la cámara RASA-8 + ASI2600MM Pro pero no c
 
 ## Cómo repetirlo
 pendiente
+
+</details>
