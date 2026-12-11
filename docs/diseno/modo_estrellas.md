@@ -199,7 +199,7 @@ Parámetro de orientación de la Tierra para la noche de las imágenes:
 
 **TAI − UTC = 37 s**
 
-#### Nuevo test de pruebas en `UT_Pointing.cpp`
+#### Test de pruebas en `astrometry::UT_Pointing.cpp`
 
 Reimplementar la anterior aproximación implica generar nuevos test de
 pruebas y quitar las de la anterior implementación. Verificar que pasa
