@@ -294,7 +294,7 @@ measureStar
 frameToMount
 ```
 
-#### ¿Qué se necesita para verificar los test de integración? **[Recordatorio]**
+#### ¿Qué se necesita para verificar los test de integración? **[Supuesto]**
 
 Importar los directorios `databases` e `images` desde el comprimido del
 equipo del ROA (`DegorasOpticalTracking_Alumnos_2026-11-16.zip`) y cargar
