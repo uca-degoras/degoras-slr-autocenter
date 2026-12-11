@@ -40,6 +40,8 @@ La plantilla del registro tendrá este esqueleto
 ## Cómo repetirlo
 <comando o script>
 
+--- 
+
 Aquí tenemos un ejemplo rellenado:
 
 # Tiempo plate solving
@@ -69,13 +71,12 @@ El plate solving se mide en memoria sin contar la lectura del PNG y se mide en m
 
 ## Resultado
 | Caso | Valor |
-| uctr64 | ms |
-| clang64 | ms |
+| uctr64 | pendiente ms |
+| clang64 | pendiente ms |
 | --- | --- |
 
 ## Coste por fotograma
 Pendiente
-
 
 ## Decisión
 pendiente
