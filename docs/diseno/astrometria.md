@@ -128,11 +128,11 @@ Aplicando la interpolación lineal y la conversión a `mas` ($\times 1000$) requ
 
 ---
 
-### 6. Ubicación en la arquitectura (`libs/astrometria/`) y firma orientativa
+### 6. Ubicación en la arquitectura (`libs/astrometry/`) y firma orientativa
 
-* **\[Propuesta\]** El módulo reside en la librería CMake `astrometria` (`libs/astrometria/`), manteniendo la separación de responsabilidades respecto a `libs/dpot` (que conserva `pointing/horizon.h` únicamente para aproximaciones rápidas sin nutación, aberración ni refracción, como $\cos(\text{El})$ en la corrección de encoder):
-  * Cabeceras públicas: `libs/astrometria/includes/astrometria/horizontal_solver.hpp`
-  * Implementación: `libs/astrometria/sources/horizontal_solver.cpp`
+* **\[Propuesta\]** El módulo reside en la librería CMake `astrometry` (`libs/astrometry/`), manteniendo la separación de responsabilidades respecto a `libs/dpot` (que conserva `pointing/horizon.h` únicamente para aproximaciones rápidas sin nutación, aberración ni refracción, como $\cos(\text{El})$ en la corrección de encoder):
+  * Cabeceras públicas: `libs/astrometry/includes/astrometry/horizontal_solver.hpp`
+  * Implementación: `libs/astrometry/sources/horizontal_solver.cpp`
 * **\[Propuesta\]** Respetando las convenciones del proyecto (C++ portable sin excepciones `try/catch/throw`), toda la interfaz es `noexcept` y comunica errores mediante un `enum class` de estado explícito:
 
 #### Código hecho por IA
@@ -142,7 +142,7 @@ Aplicando la interpolación lineal y la conversión a `mas` ($\times 1000$) requ
 #include <chrono>
 #include <cstdint>
 
-namespace astrometria {
+namespace astrometry {
 
 enum class Status : std::uint8_t {
     Ok = 0,
@@ -189,21 +189,21 @@ public:
         HorizontalCoords& out_hor) const noexcept;
 };
 
-} // namespace astrometria
+} // namespace astrometry
 ```
 
 ---
 
 ### 7. Verificación frente a `pointing/horizon.h` **[Propuesta]**
 
-Dado que `libs/dpot` implementa una conversión geométrica rápida (`pointing/horizon.h`) sin precesión/nutación IAU, aberración anual/diurna ni refracción atmosférica, se empleará como referencia de sanidad geométrica y contraste físico en la prueba de integración `IT_AstrometriaVsDpot`:
+Dado que `libs/dpot` implementa una conversión geométrica rápida (`pointing/horizon.h`) sin precesión/nutación IAU, aberración anual/diurna ni refracción atmosférica, se empleará como referencia de sanidad geométrica y contraste físico en la prueba de integración `IT_AstrometryVsDpot`:
 
 1. **Escenario de entrada:**
    * Coordenadas de la estación extraídas de `pointing::sfelSite()` ($36{,}465258^\circ\text{ N}$, $-6{,}205305^\circ\text{ E}$, $98{,}2684\text{ m}$).
    * Estrellas de calibración de la sesión del `28/10/2026` (Polaris, Matar, Altair y FK5 1481) evaluadas en varios instantes `FrameTime` de la noche (incluyendo `2026-10-28 19:12:00 UTC`).
 2. **Paso A — Sin atmósfera (`NOVAS_NO_ATMOSPHERE` vs. `horizon.h`):**
-   * **Convenio de signos y cuadrantes:** $|\Delta\text{Az}| \ll 1^\circ$ (acimut medido desde el Norte hacia el Este, $[0^\circ, 360^\circ)$), descartando inversiones en la longitud oeste ($-6{,}205305^\circ$) o desfases de $180^\circ$.
-   * **Diferencia física esperada:** la separación angular total $\Delta\theta$ debe situarse en el orden de **$20''$ a $45''$**, debida exclusivamente a la precesión/nutación desde J2000.0 hasta la fecha de observación y a la aberración estelar que SuperNOVAS modela y `horizon.h` omite.
+   * **Convenio de signos y cuadrantes:** $|\Delta\text{Az}| \ll 1^\circ$ (acimut medido desde el Norte hacia el Este, $[0^\circ, 360^\circ)$ ), descartando inversiones en la longitud oeste ($-6{,}205305^\circ$) o desfases de $180^\circ$.
+   * **Diferencia física esperada:** la separación angular total $\Delta\theta$ debe situarse en el orden de **$20''$ a $45''$**, debida exclusivamente a la precesión/nutación desde J2000.0 hasta la fecha de observación y a la aberración estelar que SuperNOVAS modela y `horizon.h` omite.   
 3. **Paso B — Con refracción (`NOVAS_WEATHER_AT_LOCATION` / `NOVAS_STANDARD_ATMOSPHERE` vs. `horizon.h`):**
    * **Signo físico:** $\text{El}_{\text{NOVAS}} > \text{El}_{\text{dpot}}$ para toda estrella sobre el horizonte (la refracción siempre eleva la posición aparente).
    * **Magnitud esperada:** $\Delta\text{El} = \text{El}_{\text{NOVAS}} - \text{El}_{\text{dpot}}$ sigue la curva física de refracción (alrededor de $\sim 1'$ a elevaciones medias, aumentando progresivamente hacia elevaciones bajas y tendiendo a $0''$ cerca del cénit).
