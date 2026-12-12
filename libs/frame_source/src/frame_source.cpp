@@ -1,21 +1,27 @@
 // C++ INCLUDES
-#include <algorithm>   // std::find_if_not, std::sort, std::lower_bound, std::min, std::max, std::all_of, std::equal
-#include <cctype>      // std::isspace, std::isdigit, std::toupper
-#include <charconv>    // std::from_chars: conversión de texto a número sin excepciones
-#include <cmath>       // std::llround
-#include <cstdint>     // enteros de tamaño fijo
-#include <filesystem>  // std::filesystem: recorrer carpetas y comprobar ficheros
-#include <fstream>     // std::ifstream
-#include <iterator>    // std::begin, std::end
-#include <map>         // std::map: claves del .txt
-#include <memory>      // std::shared_ptr, std::make_shared
-#include <optional>    // std::optional
-#include <sstream>     // std::istringstream, std::ostringstream
-#include <string>      // std::string
-#include <system_error>// std::errc, std::error_code
-#include <thread>      // std::this_thread::sleep_until
-#include <utility>     // std::move
-#include <vector>      // std::vector
+#include <algorithm>     // std::find_if_not, std::sort, std::lower_bound, std::min, std::max, std::all_of, std::equal
+#include <cctype>        // std::isspace, std::isdigit, std::toupper
+#include <charconv>      // std::from_chars: conversión de texto a número sin excepciones
+#include <cmath>         // std::llround
+#include <cstdint>       // enteros de tamaño fijo
+#include <filesystem>    // std::filesystem: recorrer carpetas y comprobar ficheros
+#include <fstream>       // std::ifstream
+#include <iterator>      // std::begin, std::end
+#include <map>           // std::map: claves del .txt
+#include <memory>        // std::shared_ptr, std::make_shared
+#include <optional>      // std::optional
+#include <sstream>       // std::istringstream, std::ostringstream
+#include <string>        // std::string
+#include <system_error>  // std::errc, std::error_code
+#include <thread>        // std::this_thread::sleep_until
+#include <utility>       // std::move
+#include <vector>        // std::vector
+#include <array>         // std::array (cabecera IHDR de 33 bytes)
+#include <cstring>       // std::memcmp
+#include <regex>         // std::regex (prefijo temporal AAAA-MM-DD-HHMM_d-)
+#include <string_view>   // std::string_view
+#include <unordered_set> // std::unordered_set (búsqueda rápida de .PNG.txt)
+#include <limits>        //std::numeric_limits<std::uint32_t>::max()
 
 // THIRD PARTY INCLUDES
 #include <opencv2/core.hpp>   // cv::Mat
@@ -1044,45 +1050,74 @@ SourceStats PacedSource::stats() const noexcept
 namespace
 {
 
-/// Lee un entero de 32 bits en orden big-endian (el que usa la cabecera PNG).
-std::uint32_t read_be32(const std::uint8_t* p)
+struct ParsedPngFilename
 {
-    return (static_cast<std::uint32_t>(p[0]) << 24) | (static_cast<std::uint32_t>(p[1]) << 16) |
-           (static_cast<std::uint32_t>(p[2]) << 8)  |  static_cast<std::uint32_t>(p[3]);
+    std::uint64_t nnnn = 0;
+    std::optional<TimePoint> file_t0_utc; // HH:MM + d * 6 s
+};
+
+bool iequals(std::string_view a, std::string_view b)
+{
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i)
+    {
+        if (std::tolower(static_cast<unsigned char>(a[i])) !=
+            std::tolower(static_cast<unsigned char>(b[i])))
+            return false;
+    }
+    return true;
 }
 
-/// true si el nombre termina en ".PNG" sin distinguir mayúsculas.
-bool is_png_name(const std::string& name)
+/// Reconoce el patrón ASICap: AAAA-MM-DD-HHMM_d-..._NNNN.PNG
+std::optional<ParsedPngFilename> parse_asicap_png_name(const std::string& filename)
 {
-    if (name.size() < 4) return false;
-    std::string ext = name.substr(name.size() - 4);
-    for (auto& c : ext) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    return ext == ".PNG";
-}
-
-/// Extrae NNNN de "...CapObj_NNNN.PNG": los dígitos que siguen al último '_'.
-std::optional<std::uint64_t> sequence_number(const std::string& file_name)
-{
-    const std::string stem = file_name.substr(0, file_name.size() - 4);   // sin ".PNG"
-    const auto us = stem.rfind('_');
-    if (us == std::string::npos) return std::nullopt;
-
-    const std::string digits = stem.substr(us + 1);
-    std::uint64_t n = 0;
-    if (!all_digits(digits) || !parse_number(digits, n)) return std::nullopt;
-    return n;
-}
-
-/// Décima de minuto del nombre "AAAA-MM-DD-HHMM_d-...". captureTime solo lee HHMM, así que la décima la leemos aquí.
-/// Devuelve nullopt si la posición 16 no es un dígito.
-std::optional<int> tenth_from_file_name(const std::string& file_name)
-{
-    if (file_name.size() < 18 || file_name[16] < '0' || file_name[16] > '9')
+    const auto dot = filename.rfind('.');
+    if (dot == std::string::npos || !iequals(std::string_view(filename).substr(dot), ".png"))
         return std::nullopt;
-    return file_name[16] - '0';
+
+    const std::string stem = filename.substr(0, dot);
+    const auto last_us = stem.rfind('_');
+    if (last_us == std::string::npos || last_us + 1 >= stem.size())
+        return std::nullopt;
+
+    const std::string nnnn_str = stem.substr(last_us + 1);
+    ParsedPngFilename out{};
+    if (!all_digits(nnnn_str) || !parse_number(nnnn_str, out.nnnn))
+        return std::nullopt;
+
+    // Prefijo temporal opcional AAAA-MM-DD-HHMM_d-
+    static const std::regex kTimeRe(R"(^(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})_(\d)-.*$)");
+    std::smatch m;
+    if (std::regex_match(stem, m, kTimeRe))
+    {
+        const int year = std::stoi(m[1].str());
+        const unsigned month = static_cast<unsigned>(std::stoi(m[2].str()));
+        const unsigned day = static_cast<unsigned>(std::stoi(m[3].str()));
+        const unsigned hour = static_cast<unsigned>(std::stoi(m[4].str()));
+        const unsigned minute = static_cast<unsigned>(std::stoi(m[5].str()));
+        const unsigned tenth = static_cast<unsigned>(std::stoi(m[6].str()));
+
+        using namespace std::chrono;
+        const year_month_day ymd{std::chrono::year{year}, std::chrono::month{month}, std::chrono::day{day}};
+        if (ymd.ok() && hour <= 23 && minute <= 59 && tenth <= 9)
+        {
+            const auto whole = sys_days{ymd}.time_since_epoch() + hours{hour} + minutes{minute} +
+                               seconds{tenth * 6u};
+            out.file_t0_utc = TimePoint{duration_cast<system_clock::duration>(whole)};
+        }
+    }
+    return out;
 }
 
-/// Convierte la fecha de dpot (UtcTime) a TimePoint. nullopt si la fecha u hora no son válidas.
+std::uint32_t read_be32(const unsigned char* p) noexcept
+{
+    return (static_cast<std::uint32_t>(p[0]) << 24) |
+           (static_cast<std::uint32_t>(p[1]) << 16) |
+           (static_cast<std::uint32_t>(p[2]) << 8)  |
+           static_cast<std::uint32_t>(p[3]);
+}
+
+/// Convierte la fecha de dpot (UtcTime) a TimePoint.
 std::optional<TimePoint> to_time_point(const dpot::common::UtcTime& u)
 {
     using namespace std::chrono;
@@ -1093,59 +1128,29 @@ std::optional<TimePoint> to_time_point(const dpot::common::UtcTime& u)
     if (!ymd.ok())
         return std::nullopt;
 
-    // Segundos con fracción -> milisegundos enteros (la precisión de la cabecera de dpot)
     const auto ms_total = static_cast<std::int64_t>(std::llround(u.second * 1000.0));
-    const auto whole = sys_days{ymd}.time_since_epoch() + hours{u.hour} + minutes{u.minute}
-                     + milliseconds{ms_total};
+    const auto whole = sys_days{ymd}.time_since_epoch() + hours{u.hour} + minutes{u.minute} +
+                       milliseconds{ms_total};
     return TimePoint{duration_cast<system_clock::duration>(whole)};
 }
 
 /// true si hay frame_times.csv en la carpeta del fotograma o en cualquiera de sus carpetas padre.
-/// Es la misma búsqueda que hace captureTime; sirve para saber si una fila que falta merece aviso.
 bool frame_times_nearby(const fs::path& png)
 {
     fs::path dir = png.parent_path();
-    while (true)
+    while (!dir.empty())
     {
         std::error_code ec;
         if (fs::exists(dir / "frame_times.csv", ec))
             return true;
         const fs::path up = dir.parent_path();
-        if (up == dir || up.empty())          // llegamos a la raíz
-            return false;
+        if (up == dir) break;
         dir = up;
     }
-}
-
-/// Valida la cabecera y decodifica el PNG con dpot.
-/// Devuelve cadena vacía si todo va bien, o el motivo del fallo. No lanza excepciones.
-std::string decode_png(const std::string& path, int width, int height, dpot::common::Frame& out)
-{
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return "no se puede abrir " + path;
-
-    // 1. Cabecera: 33 bytes bastan para firma, IHDR, tamaño, profundidad y tipo de color
-    std::uint8_t head[33] = {};
-    in.read(reinterpret_cast<char*>(head), sizeof(head));
-    const std::string header_error =
-        validate_png_header(head, static_cast<std::size_t>(in.gcount()), width, height);
-    if (!header_error.empty())
-        return header_error;
-
-    // 2. Decodificar el fichero entero con dpot (no lanza; devuelve false con el motivo)
-    std::string error;
-    if (!dpot::io::loadFrame(path, out, &error))
-        return "PNG ilegible: " + error;
-
-    // 3. Comprobación final de tamaño contra la serie
-    if (out.width != width || out.height != height)
-        return "tamaño " + std::to_string(out.width) + "x" + std::to_string(out.height) +
-               " distinto del de la serie";
-    return {};
+    return false;
 }
 
 /// Compara los campos constantes de un .txt de un fotograma con los de la serie (§3).
-/// Cada diferencia añade un aviso al fotograma. Los ajustes que cambian (ganancia...) no se comparan.
 void compare_series(const SeriesInfo& ref, const SeriesInfo& now, std::vector<std::string>& out)
 {
     if (!now.camera_id.empty() && now.camera_id != ref.camera_id)
@@ -1160,38 +1165,57 @@ void compare_series(const SeriesInfo& ref, const SeriesInfo& now, std::vector<st
         out.push_back("formato de color distinto dentro de la serie");
 }
 
+std::uint8_t bits_from_colour_format(std::string_view fmt, int fallback_png_depth) noexcept
+{
+    // Busca sufijos numéricos habituales en ASICap: RAW8, RAW10, RAW12, RAW14, RAW16, MON8, MON16...
+    std::uint32_t parsed_bits = 0;
+    bool in_digits = false;
+    for (unsigned char c : fmt)
+    {
+        if (std::isdigit(c))
+        {
+            in_digits = true;
+            parsed_bits = parsed_bits * 10u + static_cast<std::uint32_t>(c - '0');
+        }
+        else if (in_digits)
+        {
+            break;
+        }
+    }
+    if (parsed_bits >= 1 && parsed_bits <= 32)
+        return static_cast<std::uint8_t>(parsed_bits);
+
+    return (fallback_png_depth == 16) ? 16u : 8u;
+}
+
 } // namespace
 
 std::string validate_png_header(const std::uint8_t* bytes, std::size_t size,
                                 int expected_width, int expected_height)
 {
-    // Firma PNG fija de 8 bytes y nombre del primer chunk
     static constexpr std::uint8_t signature[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
     static constexpr char ihdr[4] = {'I', 'H', 'D', 'R'};
 
     if (!bytes || size < 33)
-        return "PNG demasiado corto para su cabecera";
+        return "Cabecera PNG truncada (< 33 bytes)";
     if (!std::equal(std::begin(signature), std::end(signature), bytes))
-        return "no es un PNG (firma incorrecta)";
-    // El chunk IHDR debe tener 13 bytes de datos y llamarse "IHDR"
+        return "Firma PNG inválida";
     if (read_be32(bytes + 8) != 13 || !std::equal(std::begin(ihdr), std::end(ihdr), bytes + 12))
-        return "cabecera IHDR no encontrada";
+        return "Primer chunk no es IHDR válido";
 
-    // Datos de IHDR: ancho (16..19), alto (20..23), profundidad (24), tipo de color (25)
     const std::uint32_t width  = read_be32(bytes + 16);
     const std::uint32_t height = read_be32(bytes + 20);
     const std::uint8_t bit_depth  = bytes[24];
     const std::uint8_t color_type = bytes[25];
 
     if (color_type != 0)
-        return "PNG en color (tipo " + std::to_string(color_type) + "): se espera escala de grises";
+        return "PNG no es monocromo (color_type=" + std::to_string(color_type) + ")";
     if (bit_depth != 8 && bit_depth != 16)
-        return "profundidad no soportada: " + std::to_string(bit_depth);
+        return "Profundidad de bits no soportada: " + std::to_string(bit_depth);
     if (expected_width > 0 &&
         (width != static_cast<std::uint32_t>(expected_width) ||
          height != static_cast<std::uint32_t>(expected_height)))
-        return "tamaño " + std::to_string(width) + "x" + std::to_string(height) +
-               " distinto del de la serie";
+        return "Dimensiones IHDR incompatibles (" + std::to_string(width) + "x" + std::to_string(height) + ")";
     return {};
 }
 
@@ -1202,15 +1226,13 @@ PngSequenceSource::PngSequenceSource(PngSequenceConfig config)
 
 bool PngSequenceSource::uses_avi_rule() const
 {
-    // Serie convertida desde AVI: el .txt trae inicio, fin y número de fotogramas
     return series_ && series_->start_capture && series_->end_capture && series_->frame_count;
 }
 
 OpenResult PngSequenceSource::open() noexcept
 {
-    // Un open() empieza de cero (§4)
     close();
-    stop_requested_ = false;
+    stop_requested_.store(false, std::memory_order_release);
     stats_ = SourceStats{};
 
     try
@@ -1218,67 +1240,98 @@ OpenResult PngSequenceSource::open() noexcept
         OpenResult result;
 
         if (config_.directory.empty())
-            return OpenResult{false, "no se ha indicado la carpeta de la secuencia", {}};
+            return OpenResult{false, "No se ha indicado el directorio de la secuencia PNG.", {}};
 
         std::error_code ec;
-        if (!fs::is_directory(config_.directory, ec))
-            return OpenResult{false, "no es una carpeta: " + config_.directory, {}};
+        if (!fs::exists(config_.directory, ec) || !fs::is_directory(config_.directory, ec))
+            return OpenResult{false, "El directorio de secuencia PNG no existe: " + config_.directory, {}};
 
-        // ---- 1. Escanear la carpeta: solo PNG con patrón de nombre válido ----
+        // 1. Escaneo en una pasada: recolectar PNGs y cachear .PNG.txt en unordered_set
         std::vector<Entry> found;
-        for (fs::directory_iterator it(config_.directory, ec), last; !ec && it != last; it.increment(ec))
-        {
-            const fs::path p = it->path();
-            const std::string name = p.filename().string();
-            if (!is_png_name(name))
-                continue;                     // .txt, .avi y otros: no son fotogramas
+        std::unordered_set<std::string> available_txts;
 
-            const auto number = sequence_number(name);
-            if (!number)
+        for (const auto& dir_entry : fs::directory_iterator(config_.directory, ec))
+        {
+            if (ec) break;
+            if (!dir_entry.is_regular_file(ec))
             {
-                result.warnings.push_back("fichero ignorado (no sigue el patrón de nombre): " + name);
+                ec.clear();
+                continue;
+            }
+            const fs::path p = dir_entry.path();
+            const std::string fname = p.filename().string();
+
+            if (fname.size() > 8 && iequals(std::string_view(fname).substr(fname.size() - 8), ".png.txt"))
+            {
+                available_txts.insert(fname);
+                continue;
+            }
+            if (config_.series_txt && p == fs::path(*config_.series_txt))
+                continue;
+
+            const auto parsed = parse_asicap_png_name(fname);
+            if (!parsed)
+            {
+                result.warnings.push_back("Fichero ignorado (no sigue patrón PNG de ASICap): " + fname);
                 continue;
             }
 
             Entry e;
-            e.number = *number;
+            e.number = parsed->nnnn;
             e.png_path = p.string();
-            const std::string txt = e.png_path + ".txt";   // el .txt del fotograma va al lado
-            std::error_code ec_txt;
-            if (fs::exists(txt, ec_txt))
-                e.txt_path = txt;
             found.push_back(std::move(e));
         }
-        if (ec)
-            return OpenResult{false, "error al leer la carpeta: " + ec.message(), result.warnings};
-        if (found.empty())
-            return OpenResult{false, "no hay fotogramas PNG en la carpeta", result.warnings};
 
-        // ---- 2. Ordenar por NNNN. Si un número se repite, se conserva el primero y se avisa (§7) ----
-        std::sort(found.begin(), found.end(),
-                  [](const Entry& a, const Entry& b) { return a.number < b.number; });
+        if (ec)
+            return OpenResult{false, "Error al leer la carpeta: " + ec.message(), result.warnings};
+        if (found.empty())
+            return OpenResult{false, "No se encontraron ficheros PNG válidos en: " + config_.directory, result.warnings};
+
+        for (auto& e : found)
+        {
+            const fs::path p(e.png_path);
+            const std::string expected_txt = p.filename().string() + ".txt";
+            if (available_txts.contains(expected_txt))
+                e.txt_path = (p.parent_path() / expected_txt).string();
+        }
+
+        // 2. Ordenar por NNNN (desempate determinista por nombre) y filtrar duplicados
+        std::sort(found.begin(), found.end(), [](const Entry& a, const Entry& b) {
+            if (a.number != b.number) return a.number < b.number;
+            return a.png_path < b.png_path;
+        });
 
         std::vector<Entry> unique;
+        unique.reserve(found.size());
         for (auto& e : found)
         {
             if (!unique.empty() && unique.back().number == e.number)
             {
-                result.warnings.push_back("NNNN repetido, se ignora el duplicado: " + e.png_path);
+                result.warnings.push_back("Número de fotograma NNNN duplicado (" + std::to_string(e.number) +
+                                          "): se ignora " + e.png_path);
                 continue;
             }
             unique.push_back(std::move(e));
         }
         entries_ = std::move(unique);
-        first_number_ = entries_.front().number;   // index 0 corresponde a este NNNN
+        first_number_ = entries_.front().number;
 
-        // ---- 3. Metadatos de la serie: .txt indicado, o el primero que exista ----
+        // 3. Parsear metadatos de serie usando parse_asicap_txt del módulo
         std::string txt_path = config_.series_txt.value_or("");
         if (txt_path.empty())
+        {
             for (const auto& e : entries_)
-                if (!e.txt_path.empty()) { txt_path = e.txt_path; break; }
+            {
+                if (!e.txt_path.empty())
+                {
+                    txt_path = e.txt_path;
+                    break;
+                }
+            }
+        }
 
-        SeriesInfo base;                      // campos de serie de partida
-        AcquisitionSettings base_acq;         // ajustes de partida
+        SeriesInfo base;
+        AcquisitionSettings base_acq;
         if (!txt_path.empty())
         {
             const AsicapParseResult txt = parse_asicap_txt(txt_path);
@@ -1290,66 +1343,74 @@ OpenResult PngSequenceSource::open() noexcept
         }
         else if (config_.manual_series)
         {
-            // §6.1: sin ningún .txt, la configuración mínima sustituye a los metadatos
             base = *config_.manual_series;
             base_acq = config_.manual_acquisition.value_or(AcquisitionSettings{});
-            result.warnings.push_back("sin .txt de ASICap: se usa la configuración mínima");
+            result.warnings.push_back("Sin .txt de ASICap: se usa la configuración mínima.");
         }
         else
         {
             return OpenResult{false,
-                              "no hay ningún .txt de ASICap en la serie ni configuración mínima",
+                              "Ningún fotograma tiene .txt y no se aportaron parámetros mínimos en manual_series.",
                               result.warnings};
         }
 
-        // ---- 4. Identificador de cámara: manda la configuración; si no, el del .txt ----
+        // 4. Validar cámara y geometría con check_geometry
         const std::string camera = config_.camera_id.value_or(base.camera_id);
         if (config_.camera_id && !base.camera_id.empty() && *config_.camera_id != base.camera_id)
             result.warnings.push_back("camera_id de la configuración ('" + *config_.camera_id +
                                       "') distinto del de la cabecera ('" + base.camera_id + "')");
         if (camera.empty())
-            return OpenResult{false, "no se puede identificar la cámara: configure camera_id", result.warnings};
-
+            return OpenResult{false, "No se puede identificar la cámara: configure camera_id.", result.warnings};
         if (base.width <= 0 || base.height <= 0)
-            return OpenResult{false, "tamaño de imagen de la serie no válido", result.warnings};
+            return OpenResult{false, "Dimensiones de imagen de la serie no válidas.", result.warnings};
 
-        // ---- 5. Construir SeriesInfo compartido ----
+        // 5. Validar cabecera IHDR del primer PNG real
+        {
+            std::ifstream f(entries_.front().png_path, std::ios::binary);
+            if (!f.is_open())
+                return OpenResult{false, "No se pudo abrir el primer PNG: " + entries_.front().png_path, result.warnings};
+            std::array<unsigned char, 33> buf{};
+            f.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(buf.size()));
+            const std::string ihdr_err = validate_png_header(
+                buf.data(), static_cast<std::size_t>(f.gcount()), base.width, base.height);
+            if (!ihdr_err.empty())
+                return OpenResult{false, "Primer fotograma inválido: " + ihdr_err, result.warnings};
+        }
+
         auto series = std::make_shared<SeriesInfo>(base);
         series->source_name  = config_.directory;
         series->camera_id    = camera;
         series->is_live      = false;
-        series->frame_period = config_.frame_period;   // el .txt no lo trae
+        series->frame_period = config_.frame_period;
         if (!series->output_format)
             series->output_format = "PNG";
 
-        const auto geometry = check_geometry(camera, series->width, series->height,
-                                             series->roi_start_x, series->roi_start_y);
-        result.warnings.insert(result.warnings.end(), geometry.begin(), geometry.end());
+        const auto geom_warnings = check_geometry(camera, series->width, series->height,
+                                                  series->roi_start_x, series->roi_start_y);
+        result.warnings.insert(result.warnings.end(), geom_warnings.begin(), geom_warnings.end());
 
-        // ---- 6. Consistencia del vídeo: frame_count debe coincidir con el número de PNG (§7) ----
+        // 6. Consistencia de vídeo (AVI convertido a PNG)
+        const std::uint64_t total_span_frames = (entries_.back().number - first_number_) + 1;
         avi_consistent_ = true;
-        if (series->frame_count && entries_.size() != *series->frame_count)
+        if (series->frame_count && total_span_frames != *series->frame_count)
         {
             avi_consistent_ = false;
-            result.warnings.push_back("frame_count del .txt (" + std::to_string(*series->frame_count) +
-                                      ") distinto del número de PNG (" + std::to_string(entries_.size()) +
-                                      "): las horas por AVI quedan Unknown");
+            result.warnings.push_back("FrameCount del .txt (" + std::to_string(*series->frame_count) +
+                                      ") no coincide con los fotogramas de la serie (" +
+                                      std::to_string(total_span_frames) + ")");
         }
 
-        // ---- 7. Estado inicial. Hasta aquí series_ no estaba asignado, así que uses_avi_rule() dependía de nada ----
         series_ = series;
         last_acquisition_ = base_acq;
         cursor_ = 0;
         next_index_ = 0;
         opened_ = true;
 
-        // ---- 8. Horas: avisos de configuración y búsqueda de frame_times.csv ----
         if (!config_.frame_period && !uses_avi_rule())
-            result.warnings.push_back("sin frame_period: las horas por sesión y por nombre quedan Unknown");
+            result.warnings.push_back("Sin frame_period: las horas por sesión y por nombre quedan Unknown.");
 
         csv_present_ = frame_times_nearby(fs::path(entries_.front().png_path));
 
-        // Hora de referencia para since_series_start: la del fotograma 0
         dpot::io::TimeSource base_source = dpot::io::TimeSource::NONE;
         base_time_ = time_for(entries_.front(), 0, base_source);
 
@@ -1358,7 +1419,8 @@ OpenResult PngSequenceSource::open() noexcept
     }
     catch (...)
     {
-        return OpenResult{false, "error inesperado al abrir la secuencia", {}};
+        close();
+        return OpenResult{false, "Error inesperado abriendo secuencia PNG.", {}};
     }
 }
 
@@ -1388,16 +1450,13 @@ FrameTime PngSequenceSource::time_for(const Entry& e, std::uint64_t index,
     if (!series_)
         return FrameTime{};
 
-    // 1. Vídeo convertido a PNG: inicio y fin de la captura. No necesita periodo
     if (uses_avi_rule())
     {
-        // Si el número de PNG no cuadra con frame_count, la fórmula no vale: Unknown (§7)
         if (!avi_consistent_)
             return FrameTime{};
         return time_from_avi(*series_->start_capture, *series_->end_capture, *series_->frame_count, index);
     }
 
-    // 2. Resto de casos: captureTime decide la fuente (CSV > sesión > nombre)
     dpot::common::UtcTime utc;
     source = dpot::io::captureTime(e.png_path, utc);
 
@@ -1405,7 +1464,6 @@ FrameTime PngSequenceSource::time_for(const Entry& e, std::uint64_t index,
     {
         case dpot::io::TimeSource::FRAME_TIMES:
         {
-            // Regla 1: hora de escritura del propio fotograma. No necesita periodo
             const auto written = to_time_point(utc);
             if (!written) return FrameTime{};
             return time_from_frames_csv(*written);
@@ -1413,7 +1471,6 @@ FrameTime PngSequenceSource::time_for(const Entry& e, std::uint64_t index,
 
         case dpot::io::TimeSource::SESSION:
         {
-            // Regla 2: inicio de la carpeta + índice × periodo. Necesita periodo
             if (!series_->frame_period) return FrameTime{};
             const auto start = to_time_point(utc);
             if (!start) return FrameTime{};
@@ -1422,173 +1479,204 @@ FrameTime PngSequenceSource::time_for(const Entry& e, std::uint64_t index,
 
         case dpot::io::TimeSource::FILE_NAME:
         {
-            // Regla 3: captureTime solo da HH:MM; sumamos la décima del nombre (× 6 s)
             if (!series_->frame_period) return FrameTime{};
-            const auto tenth = tenth_from_file_name(fs::path(e.png_path).filename().string());
+            const auto parsed_name = parse_asicap_png_name(fs::path(e.png_path).filename().string());
+            if (parsed_name && parsed_name->file_t0_utc)
+                return time_from_filename(*parsed_name->file_t0_utc, *series_->frame_period, index);
+
             const auto minute = to_time_point(utc);
-            if (!tenth || !minute) return FrameTime{};
-            return time_from_filename(shift(*minute, std::chrono::seconds(6 * *tenth)),
-                                      *series_->frame_period, index);
+            if (!minute) return FrameTime{};
+            return time_from_filename(*minute, *series_->frame_period, index);
         }
 
         case dpot::io::TimeSource::NONE:
         default:
-            return FrameTime{};               // ninguna fuente: hora Unknown (§2.3, regla 4)
+            return FrameTime{};
     }
 }
 
 ReadResult PngSequenceSource::read(std::chrono::milliseconds) noexcept
 {
     ReadResult r;
-
     try
     {
-        // Leer sin open() correcto: Fatal (§5)
-        if (!opened_)
+        if (!opened_ || !series_)
         {
             r.status = ReadStatus::Fatal;
-            r.message = "read() sin open() previo";
+            r.message = "read() invocado sobre PngSequenceSource cerrada.";
             return r;
         }
-
-        if (stop_requested_)
+        if (stop_requested_.load(std::memory_order_acquire) || cursor_ >= entries_.size())
         {
             r.status = ReadStatus::EndOfSource;
-            r.message = "parada solicitada";
-            return r;
-        }
-
-        if (cursor_ >= entries_.size())
-        {
-            r.status = ReadStatus::EndOfSource;
-            r.message = "fin de la serie";
+            if (stop_requested_.load(std::memory_order_acquire))
+                r.message = "Lectura detenida por request_stop().";
             return r;
         }
 
         const Entry& e = entries_[cursor_];
-        const std::uint64_t expected = next_index_;               // índice que toca
-        const std::uint64_t actual = e.number - first_number_;    // índice que tiene el fichero actual
+        const std::uint64_t expected = next_index_;
+        const std::uint64_t actual = e.number - first_number_;
 
-        // Hueco en la numeración: cada índice que falta es un Corrupt. El fichero espera su turno
+        // 1. Hueco de numeración NNNN -> Corrupt (§5, §7)
         if (actual > expected)
         {
+            ++stats_.corrupt;
+            next_index_ = expected + 1;
             r.status = ReadStatus::Corrupt;
             r.index = expected;
-            r.message = "falta el fotograma NNNN=" + std::to_string(first_number_ + expected) +
-                        " (hueco en la numeración)";
-            next_index_ = expected + 1;
-            ++stats_.corrupt;
+            r.message = "Hueco en secuencia PNG: falta el fotograma índice " + std::to_string(expected);
             return r;
         }
 
-        // Fichero desaparecido: Fatal (§5). No se consume, para que el llamante decida
+        // Fichero desaparecido en disco -> Fatal (§5)
         std::error_code ec;
         if (!fs::exists(e.png_path, ec))
         {
             r.status = ReadStatus::Fatal;
-            r.message = "fichero desaparecido: " + e.png_path;
+            r.message = "Fichero desaparecido: " + e.png_path;
             return r;
         }
 
-        // A partir de aquí el fichero se consume, esté bien o mal, para no quedarse atascado
         ++cursor_;
         next_index_ = actual + 1;
         r.index = actual;
 
-        // Decodificar con validación de cabecera y dpot
-        dpot::common::Frame image;
-        const std::string error = decode_png(e.png_path, series_->width, series_->height, image);
-        if (!error.empty())
+        // 2. Validación previa de cabecera IHDR (33 bytes) antes de decodificar (§6.1)
         {
-            r.status = ReadStatus::Corrupt;
-            r.message = error;
+            std::ifstream f(e.png_path, std::ios::binary);
+            if (!f.is_open())
+            {
+                ++stats_.corrupt;
+                r.status = ReadStatus::Corrupt;
+                r.message = "No se pudo abrir el PNG: " + e.png_path;
+                return r;
+            }
+            std::array<unsigned char, 33> buf{};
+            f.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(buf.size()));
+            const std::string ihdr_err = validate_png_header(
+                buf.data(), static_cast<std::size_t>(f.gcount()), series_->width, series_->height);
+            if (!ihdr_err.empty())
+            {
+                ++stats_.corrupt;
+                r.status = ReadStatus::Corrupt;
+                r.message = ihdr_err + " en " + fs::path(e.png_path).filename().string();
+                return r;
+            }
+        }
+
+        // 3. Decodificación con dpot::io::loadFrame
+        dpot::common::Frame raw_img{};
+        std::string load_err;
+        if (!dpot::io::loadFrame(e.png_path, raw_img, &load_err))
+        {
             ++stats_.corrupt;
+            r.status = ReadStatus::Corrupt;
+            r.message = load_err.empty() ? ("Fallo decodificando PNG: " + e.png_path) : load_err;
+            return r;
+        }
+        if (raw_img.width != series_->width || raw_img.height != series_->height)
+        {
+            ++stats_.corrupt;
+            r.status = ReadStatus::Corrupt;
+            r.message = "Dimensiones decodificadas incompatibles en " + fs::path(e.png_path).filename().string();
             return r;
         }
 
-        // Ajustes de este fotograma: su .txt. Si no tiene o no se lee, se heredan los del anterior
+        // 4. Ajustes por fotograma (.txt) o herencia hacia delante/atrás (§3, §5, §6.1)
         if (!e.txt_path.empty())
         {
-            const AsicapParseResult t = parse_asicap_txt(e.txt_path);
-            if (t.ok)
+            const AsicapParseResult pt = parse_asicap_txt(e.txt_path);
+            if (!pt.ok)
             {
-                last_acquisition_ = t.acquisition;
-                compare_series(*series_, t.series, r.warnings);   // avisos de cambios de serie (§3)
+                r.warnings.push_back("No se pudo leer el .txt del fotograma (" + pt.error +
+                                     "): se heredan los ajustes anteriores.");
             }
             else
             {
-                r.warnings.push_back("ajustes no leídos, se usan los del fotograma anterior: " + t.error);
+                r.warnings.insert(r.warnings.end(), pt.warnings.begin(), pt.warnings.end());
+                compare_series(*series_, pt.series, r.warnings);
+                last_acquisition_ = pt.acquisition;
             }
-            r.warnings.insert(r.warnings.end(), t.warnings.begin(), t.warnings.end());
         }
         else
         {
-            r.warnings.push_back("fotograma sin .txt: se usan los ajustes del fotograma anterior");
+            if (actual == 0)
+                r.warnings.push_back("Primer fotograma sin .txt: ajustes heredados del siguiente .txt disponible.");
+            else
+                r.warnings.push_back("Fotograma sin .txt: ajustes heredados del fotograma anterior.");
         }
 
-        // Construir el Frame completo
-        auto frame = std::make_shared<Frame>();
-        frame->index = actual;
-        frame->image = std::move(image);
-        frame->series = series_;
-        frame->acquisition = last_acquisition_;
-        frame->pixel_format = bayer_format_at(series_->sensor_pattern,
-                                              series_->roi_start_x, series_->roi_start_y);
-
-        const bool raw16 = series_->colour_format == "RAW16";
-        frame->bits_per_sample = raw16 ? 16 : 8;
-        frame->white_level = raw16 ? 65535u : 255u;
-
-        // §2.2: los bits de la cámara no pueden superar la profundidad del PNG
-        if (frame->bits_per_sample > frame->image.bitDepth)
-            r.warnings.push_back("bits_per_sample (" + std::to_string(frame->bits_per_sample) +
-                                 ") mayor que la profundidad del PNG (" +
-                                 std::to_string(frame->image.bitDepth) + ")");
-
-        // Hora del fotograma (captureTime decide la fuente)
+        // 5. Marca temporal y since_series_start
         dpot::io::TimeSource source = dpot::io::TimeSource::NONE;
-        frame->time = time_for(e, actual, source);
+        const FrameTime ft = time_for(e, actual, source);
 
-        // Hay frame_times.csv pero no tiene fila para este fotograma: se avisa (§2.3)
         if (csv_present_ && (source == dpot::io::TimeSource::SESSION || source == dpot::io::TimeSource::FILE_NAME))
-            r.warnings.push_back(std::string("sin fila en frame_times.csv para este fotograma: hora por ") +
-                                 dpot::io::toString(source));
+            r.warnings.push_back("frame_times.csv existe pero no contiene entrada para este fotograma.");
         if (source == dpot::io::TimeSource::NONE && !uses_avi_rule())
-            r.warnings.push_back("sin hora utilizable para este fotograma");
+            r.warnings.push_back("Sin hora utilizable para este fotograma.");
 
-        // since_series_start solo si ambas horas vienen de la misma regla (§2.3)
-        if (frame->time.utc && base_time_.utc && frame->time.basis == base_time_.basis)
-            frame->time.since_series_start =
-                std::chrono::duration_cast<Nanos>(*frame->time.utc - *base_time_.utc);
+        const std::uint8_t cam_bits = bits_from_colour_format(series_->colour_format, raw_img.bitDepth);
+        const std::uint32_t cam_white = (cam_bits >= 32)
+            ? std::numeric_limits<std::uint32_t>::max()
+            : ((1u << cam_bits) - 1u);
 
-        r.status = ReadStatus::Ok;
-        r.frame = frame;
+        auto out_frame = std::make_shared<Frame>();
+        out_frame->index = actual;
+        out_frame->image = std::move(raw_img);
+        out_frame->bits_per_sample = cam_bits;
+        out_frame->white_level = cam_white;
+        out_frame->pixel_format = bayer_format_at(
+            series_->sensor_pattern, series_->roi_start_x, series_->roi_start_y);
+        out_frame->acquisition = last_acquisition_;
+        out_frame->time = ft;
+        out_frame->series = series_;
+
+        if (out_frame->time.utc && base_time_.utc && out_frame->time.basis == base_time_.basis)
+        {
+            out_frame->time.since_series_start =
+                std::chrono::duration_cast<Nanos>(*out_frame->time.utc - *base_time_.utc);
+        }
+
         ++stats_.delivered;
+        r.status = ReadStatus::Ok;
+        r.frame = std::move(out_frame);
         return r;
     }
     catch (...)
     {
-        r.status = ReadStatus::Fatal;
-        r.message = "error inesperado al leer el fotograma";
+        ++stats_.corrupt;
+        r.status = ReadStatus::Corrupt;
+        r.message = "Excepción capturada leyendo fotograma PNG.";
         return r;
     }
 }
 
-void PngSequenceSource::request_stop() noexcept { stop_requested_ = true; }
+void PngSequenceSource::request_stop() noexcept
+{
+    stop_requested_.store(true, std::memory_order_release);
+}
 
-bool PngSequenceSource::is_live() const noexcept { return false; }
+bool PngSequenceSource::is_live() const noexcept
+{
+    return false;
+}
 
-SourceStats PngSequenceSource::stats() const noexcept { return stats_; }
+SourceStats PngSequenceSource::stats() const noexcept
+{
+    return stats_;
+}
 
-SkippableFrameSource* PngSequenceSource::skipper() noexcept { return this; }
+SkippableFrameSource* PngSequenceSource::skipper() noexcept
+{
+    return this;
+}
 
 bool PngSequenceSource::skip_to(std::uint64_t index) noexcept
 {
-    // Solo hacia delante
     if (!opened_ || index < next_index_)
         return false;
 
-    // Busca el primer fichero con NNNN >= first + index. Solo compara nombres: no abre nada
     const std::uint64_t wanted = first_number_ + index;
     const auto it = std::lower_bound(entries_.begin(), entries_.end(), wanted,
                                      [](const Entry& e, std::uint64_t value) { return e.number < value; });

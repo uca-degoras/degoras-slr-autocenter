@@ -649,164 +649,158 @@ Permite probar el comportamiento en vivo sin esperar de verdad, y comprobar que 
 
 ### Explicación
 
-Esta es la fuente real. Lee una carpeta donde cada imagen tiene un nombre del tipo `2026-10-28-1924_4-CapObj_0033.PNG`, con su fichero `.txt` al lado. Hace lo siguiente:
+Esta es la fuente real para sesiones grabadas en disco. Lee una carpeta donde cada imagen tiene un nombre del tipo `2026-10-28-1924_4-CapObj_0033.PNG`, acompañada opcionalmente de un fichero `.PNG.txt` con los ajustes de captura. Hace lo siguiente:
 
-1. Busca todas las imágenes y las ordena por su número.
-2. Lee los `.txt` para saber la cámara y los ajustes.
-3. Comprueba la geometría.
-4. Calcula la hora de cada fotograma.
-5. Al leer, comprueba la cabecera del PNG antes de decodificarlo, para no gastar tiempo en ficheros rotos.
+1. Escanea la carpeta en una única pasada, reconoce los PNG que siguen el patrón de ASICap y los ordena numéricamente por su índice `NNNN` (no alfabéticamente).
+2. Lee los `.txt` para extraer la cámara, la geometría y los parámetros de adquisición (o usa `manual_series` si no hay ningún `.txt`).
+3. Comprueba la geometría y valida la cabecera física IHDR del primer PNG antes de dar la apertura por buena.
+4. Calcula la hora exacta de cada fotograma respetando la prioridad entre CSV, sesión, nombre de fichero o vídeo AVI.
+5. En cada `read()`, valida los primeros 33 bytes (IHDR) antes de decodificar con `dpot`, aplica los ajustes de cámara (`Colour Format`) para calcular `bits_per_sample` y `white_level` reales, y gestiona la herencia o tolerancia si falta o falla un `.txt` individual.
 
-Si falta un número en la secuencia, lo marca como `Corrupt` para que se sepa que hay un hueco, y sigue.
+Si falta un número en la secuencia (`NNNN`), lo marca como `Corrupt` para que el resto del programa sepa que existe un hueco temporal, y continúa con el siguiente fotograma sin detenerse.
 
 ### Por qué existe
 
-Es la forma en que el programa trabajará con datos reales de la campaña.
+Es la vía principal para procesar y analizar campañas reales almacenadas en disco con exactamente el mismo contrato (`FrameSource` y `SkippableFrameSource`) que el resto de fuentes.
 
 ### Funciones públicas
 
 #### `PngSequenceSource(PngSequenceConfig config)` (pública, constructor)
 
-- **Recibe:** la configuración (carpeta, cámara, periodo, `.txt` opcional, configuración mínima opcional).
-- **Qué hace:** guarda la configuración.
+- **Recibe:** la configuración `PngSequenceConfig` (carpeta `directory`, identificador de cámara opcional `camera_id`, periodo opcional `frame_period`, ruta a `.txt` de serie opcional `series_txt`, y configuración mínima de respaldo `manual_series` / `manual_acquisition`).
+- **Devuelve:** nada (constructor).
+- **Qué hace:** almacena la configuración. No toca el disco hasta que se invoca `open()`.
 
 #### `OpenResult open() noexcept` (pública)
 
-- **Recibe:** nada; usa la configuración.
-- **Devuelve:** `OpenResult`.
+- **Recibe:** nada; utiliza `config_`.
+- **Devuelve:** `OpenResult` (`ok`, `message` de error si `ok == false`, y lista de `warnings`).
 - **Qué hace, en orden:**
-  1. Reinicia el estado.
-  2. Escanea la carpeta: solo ficheros `.PNG` con número válido.
-  3. Ordena por número y elimina duplicados con aviso.
-  4. Busca el `.txt` de referencia. Si no hay, usa la configuración mínima.
-  5. Determina la cámara: manda la configuración; si no, el `.txt`.
-  6. Comprueba que el tamaño es válido.
-  7. Construye la `SeriesInfo` compartida.
-  8. Comprueba la geometría.
-  9. Compara `frame_count` con el número real de PNG (solo vídeos).
-  10. Calcula la hora de referencia para `since_series_start`.
+  1. Cierra cualquier estado previo (`close()`), reinicia `stats_` y limpia la petición de parada (`stop_requested_`).
+  2. Escanea `config_.directory` en una sola pasada: indexa los `.PNG.txt` en un conjunto en memoria (`unordered_set`), ignora `series_txt` si está en la misma carpeta y filtra los `.PNG` que cumplen `parse_asicap_png_name`.
+  3. Ordena los fotogramas por número `NNNN` (desempatando por nombre de ruta) y descarta duplicados con el mismo `NNNN` emitiendo un aviso.
+  4. Resuelve los metadatos de serie (`SeriesInfo`) y adquisición inicial (`AcquisitionSettings`) usando `series_txt`, el primer `.PNG.txt` disponible o `manual_series`.
+  5. Determina el identificador de cámara (`config_.camera_id` tiene prioridad sobre el `.txt`) y verifica que las dimensiones (`width`, `height`) sean positivas.
+  6. Lee los primeros 33 bytes del primer PNG de la secuencia y valida su cabecera IHDR (`validate_png_header`) para detectar carpetas con imágenes corruptas o incompatibles desde el arranque.
+  7. Construye la `SeriesInfo` compartida, comprueba la geometría con `check_geometry` y verifica si `FrameCount` (en series procedentes de vídeo AVI) coincide con el rango de fotogramas encontrados.
+  8. Comprueba si existe `frame_times.csv` en la carpeta o en sus directorios padre y calcula `base_time_` para `since_series_start`.
+
+**Casos excepcionales:**
 
 | Caso | Respuesta |
 |---|---|
-| Ruta de carpeta vacía | `ok = false` |
-| No es una carpeta | `ok = false` |
-| Error al leer la carpeta | `ok = false` |
-| Ningún PNG | `ok = false` |
-| Fichero `.PNG` sin número válido | Aviso "fichero ignorado"; sigue |
-| Número repetido | Aviso; se queda el primero |
-| `.txt` de referencia no válido | `ok = false` con su error |
-| Sin ningún `.txt` ni configuración mínima | `ok = false` |
-| Sin cámara identificable | `ok = false` (hay que configurar `camera_id`) |
-| `camera_id` de la configuración distinto del `.txt` | Aviso; manda la configuración |
-| Tamaño no positivo | `ok = false` |
-| `frame_count` distinto del número de PNG | Aviso; las horas por vídeo quedan `Unknown` |
-| Sin `frame_period` en una serie que lo necesita | Aviso |
-| Excepción inesperada | `ok = false` con mensaje genérico |
+| `config_.directory` vacío o no es un directorio existente | `ok = false` con mensaje descriptivo |
+| Error del sistema al iterar la carpeta | `ok = false` con `ec.message()` |
+| Ningún fichero `.PNG` válido en la carpeta | `ok = false` con mensaje y avisos previos |
+| Fichero en la carpeta sin extensión `.PNG` o sin `_NNNN` | Aviso `"Fichero ignorado (no sigue patrón PNG de ASICap)"`; continúa |
+| Dos ficheros con el mismo número `NNNN` | Aviso `"Número de fotograma NNNN duplicado"`; conserva el primero |
+| El `.txt` de referencia falla al parsearse (`!txt.ok`) | `ok = false` con `txt.error` |
+| No hay ningún `.txt` y tampoco se aportó `manual_series` | `ok = false` explicando que faltan parámetros mínimos |
+| Sin `.txt`, pero se aportó `manual_series` | `ok = true` con aviso `"Sin .txt de ASICap: se usa la configuración mínima."` |
+| `camera_id` vacío tanto en configuración como en `.txt` | `ok = false` (`"No se puede identificar la cámara"`) |
+| `camera_id` de configuración distinto al del `.txt` | Aviso; prevalece `config_.camera_id` |
+| `width <= 0` o `height <= 0` | `ok = false` (`"Dimensiones de imagen de la serie no válidas."`) |
+| Primer PNG ilegible o con cabecera IHDR inválida/incompatible | `ok = false` (`"Primer fotograma inválido: ..."`) |
+| `FrameCount` del `.txt` distinto del rango de fotogramas real | Aviso; marca `avi_consistent_ = false` (las horas por regla AVI quedarán `Unknown`) |
+| Sin `frame_period` en una serie que no usa regla AVI | Aviso `"Sin frame_period: las horas por sesión y por nombre quedan Unknown."` |
+| Excepción inesperada | Capturada internamente; llama a `close()` y devuelve `ok = false` |
 
 #### `void close() noexcept` (pública)
 
-- Libera la lista, la serie y el estado. Vuelve todo a valores iniciales.
+- **Recibe:** nada.
+- **Devuelve:** nada.
+- **Qué hace:** marca la fuente como cerrada (`opened_ = false`), vacía `entries_`, libera `series_` y reinicia cursores (`cursor_`, `next_index_`, `first_number_`), banderas y tiempos base a sus valores iniciales. Es seguro llamarla varias veces o sobre una fuente sin abrir.
 
 #### `std::shared_ptr<const SeriesInfo> series_info() const noexcept` (pública)
 
-- Devuelve la serie si está abierta; `nullptr` si no.
+- **Recibe:** nada.
+- **Devuelve:** puntero compartido a `SeriesInfo` si la fuente está abierta; `nullptr` si está cerrada.
 
 #### `ReadResult read(std::chrono::milliseconds) noexcept` (pública)
 
-- **Devuelve:** el siguiente fotograma, o un estado.
-- **Qué hace:** comprueba el hueco, comprueba que el fichero existe, decodifica, lee su `.txt`, arma el `Frame` y calcula su hora.
+- **Recibe:** un tiempo máximo de espera (ignorado en esta fuente porque la lectura en disco no es bloqueante en vivo).
+- **Devuelve:** `ReadResult` (`status`, `frame`, `index`, `message` y `warnings`).
+- **Qué hace, en orden:**
+  1. Comprueba que la fuente esté abierta y que no se haya solicitado parada (`request_stop()`) ni alcanzado el final de `entries_`.
+  2. Compara el índice esperado (`next_index_`) con el índice real del siguiente fichero (`e.number - first_number_`). Si hay un salto en la numeración, informa del hueco como `Corrupt` sin consumir aún el fichero actual.
+  3. Verifica que el fichero exista en disco, avanza `cursor_` y `next_index_`, y valida los primeros 33 bytes (IHDR) antes de decodificar.
+  4. Decodifica la imagen con `dpot::io::loadFrame` y comprueba que sus dimensiones reales coincidan con `series_`.
+  5. Si el fotograma tiene su propio `.PNG.txt`, lo parsea con `parse_asicap_txt` y actualiza `last_acquisition_`; si no tiene `.txt` o este está corrupto/ilegible, emite un aviso y conserva los ajustes heredados.
+  6. Calcula la marca temporal (`FrameTime`) y `since_series_start`.
+  7. Deduce `bits_per_sample` y `white_level` a partir del formato de cámara (`series_->colour_format`, por ejemplo `RAW12` $\rightarrow$ 12 bits y saturación `4095`), calcula la fase Bayer con `bayer_format_at`, incrementa `stats_.delivered` y devuelve `ReadStatus::Ok`.
+
+**Casos excepcionales:**
 
 | Caso | Respuesta |
 |---|---|
-| Sin `open()` previo | `Fatal` |
-| Parada pedida | `EndOfSource` |
-| Fin de la lista | `EndOfSource` |
-| Número que falta en la secuencia | `Corrupt` con el índice que falta; el fichero actual espera su turno |
-| El fichero ha desaparecido | `Fatal` (sin consumirlo) |
-| Cabecera PNG no válida (firma, tamaño, color, profundidad) | `Corrupt` con el motivo |
-| `dpot` no puede leer el PNG | `Corrupt` con el mensaje de `dpot` |
-| Tamaño real distinto del de la serie | `Corrupt` |
-| `.txt` del fotograma no válido | Aviso; se heredan los ajustes del anterior |
-| `.txt` del fotograma con avisos propios | Se añaden a `warnings` |
-| Sin `.txt` | Aviso; se heredan los ajustes del anterior |
-| Cambio de cámara, tamaño, recorte, flip o formato respecto a la serie | Aviso en este fotograma |
-| `bits_per_sample` mayor que la profundidad del PNG | Aviso |
-| Hora no calculable | Aviso "sin hora utilizable" (salvo en vídeo) |
-| Hay `frame_times.csv` pero no tiene fila para este fotograma | Aviso con la fuente que se usó |
-| Excepción inesperada | `Fatal` con mensaje genérico |
-
-Nota: un fichero roto **se consume igualmente**, para que la lectura no se quede atascada en él.
+| `read()` sin `open()` previo | `status = Fatal`, `frame = nullptr` |
+| Se llamó a `request_stop()` | `status = EndOfSource` con mensaje de parada |
+| Se alcanzó el final de la secuencia (`cursor_ >= entries_.size()`) | `status = EndOfSource` (idempotente en llamadas sucesivas) |
+| Hueco en la numeración `NNNN` (`actual > expected`) | `status = Corrupt`, `index = expected`, incrementa `stats_.corrupt` y avanza `next_index_` (el fichero actual espera al siguiente `read()`) |
+| El fichero existía en `open()` pero desapareció del disco | `status = Fatal` con la ruta desaparecida |
+| Cabecera PNG truncada, firma inválida, no monocromo o tamaño IHDR distinto | `status = Corrupt`, `index = actual`, incrementa `stats_.corrupt` y consume el fichero |
+| `dpot::io::loadFrame` falla o devuelve dimensiones distintas a la serie | `status = Corrupt`, `index = actual`, incrementa `stats_.corrupt` y consume el fichero |
+| El `.PNG.txt` individual del fotograma no se puede leer o parsear (`!pt.ok`) | `status = Ok` con aviso; hereda `last_acquisition_` del fotograma anterior sin marcar `Corrupt` |
+| Fotograma sin `.PNG.txt` propio | `status = Ok` con aviso indicando si hereda hacia atrás (índice 0) o del anterior |
+| El `.txt` del fotograma cambia cámara, tamaño, recorte, flip o formato | `status = Ok` con avisos generados por `compare_series` |
+| Existe `frame_times.csv` cercano pero no tiene entrada para este PNG | `status = Ok` con aviso indicando que se usó hora de sesión o de nombre |
+| No hay hora utilizable (`TimeSource::NONE`) fuera de regla AVI | `status = Ok` con aviso `"Sin hora utilizable para este fotograma."` |
+| Excepción inesperada durante la lectura | Capturada internamente; incrementa `stats_.corrupt` y devuelve `status = Corrupt` |
 
 #### `void request_stop() noexcept`, `bool is_live() const noexcept` y `SourceStats stats() const noexcept` (públicas)
 
-- `request_stop`: marca la parada.
-- `is_live`: siempre `false`.
-- `stats`: contadores.
+- **`request_stop()`:** activa atómicamente `stop_requested_`. Seguro llamarlo desde otro hilo.
+- **`is_live()`:** devuelve siempre `false`.
+- **`stats()`:** devuelve los contadores acumulados (`delivered` y `corrupt`) desde el último `open()`.
 
 #### `SkippableFrameSource* skipper() noexcept` (pública)
 
-- Devuelve `this`: esta fuente sí sabe saltar.
+- **Recibe:** nada.
+- **Devuelve:** `this`, indicando que `PngSequenceSource` soporta saltos rápidos sin decodificar imágenes intermedias.
 
 #### `bool skip_to(std::uint64_t index) noexcept` (pública)
 
-- **Qué hace:** coloca el cursor sobre el primer fichero que corresponde al índice, comparando solo nombres. No abre ni decodifica nada.
+- **Recibe:** el índice relativo de fotograma al que se desea saltar (`0` corresponde al primer PNG encontrado).
+- **Devuelve:** `true` si el salto se realizó; `false` si no es válido.
+- **Qué hace:** busca mediante búsqueda binaria (`std::lower_bound`) el primer fichero cuyo número sea mayor o igual a `first_number_ + index`, actualizando `cursor_` y `next_index_` sin abrir ni decodificar ningún PNG.
 
 | Caso | Respuesta |
 |---|---|
-| Sin `open()` previo | `false` |
-| Índice hacia atrás | `false`, sin cambios |
-| Índice más allá del final | `true`; la siguiente lectura devuelve `EndOfSource` |
-| Índice en un hueco | `true`; la lectura devuelve `Corrupt` para ese índice |
+| Fuente cerrada (`!opened_`) | `false` |
+| Salto hacia atrás (`index < next_index_`) | `false`, sin modificar el cursor |
+| `index` cae en un hueco de numeración | `true`; el siguiente `read()` detectará el hueco y devolverá `Corrupt` |
+| `index` más allá del último fotograma | `true`; `cursor_` queda al final y el siguiente `read()` devolverá `EndOfSource` |
 
 ### Funciones auxiliares públicas
 
 #### `std::string validate_png_header(const std::uint8_t* bytes, std::size_t size, int expected_width, int expected_height)` (pública)
 
-- **Recibe:** los primeros bytes del fichero, su tamaño y el tamaño esperado.
-- **Devuelve:** el motivo del fallo, o cadena vacía si es válida.
-- **Qué hace:** comprueba la firma, el chunk IHDR, el tipo de color (escala de grises), la profundidad (8 o 16) y el tamaño.
+- **Recibe:** puntero a los primeros bytes del fichero, cantidad de bytes leídos y dimensiones esperadas (`0` para omitir comprobación de tamaño).
+- **Devuelve:** cadena vacía `""` si la cabecera es válida, o una descripción del motivo del rechazo.
+- **Qué hace:** comprueba los 8 bytes de firma PNG, que el primer chunk sea `IHDR` de 13 bytes, que el color sea escala de grises (`color_type == 0`), que la profundidad sea de 8 o 16 bits, y que ancho y alto coincidan con los esperados.
 
 | Caso | Respuesta |
 |---|---|
-| Puntero nulo o menos de 33 bytes | Motivo "demasiado corto" |
-| Firma incorrecta | Motivo "no es un PNG" |
-| IHDR ausente | Motivo "cabecera IHDR no encontrada" |
-| Color distinto de escala de grises | Motivo con el tipo |
-| Profundidad distinta de 8 y 16 | Motivo con la profundidad |
-| Tamaño distinto del esperado (si `expected > 0`) | Motivo con el tamaño |
+| `bytes == nullptr` o `size < 33` | `"Cabecera PNG truncada (< 33 bytes)"` |
+| Firma de 8 bytes incorrecta | `"Firma PNG inválida"` |
+| Primer chunk distinto de `IHDR` o longitud $\neq 13$ | `"Primer chunk no es IHDR válido"` |
+| `color_type != 0` (por ejemplo RGB o paleta) | `"PNG no es monocromo (color_type=...)"` |
+| `bit_depth` distinto de 8 y 16 | `"Profundidad de bits no soportada: ..."` |
+| `expected_width > 0` y dimensiones distintas | `"Dimensiones IHDR incompatibles (WxH)"` |
 
-### Funciones auxiliares privadas (namespace anónimo)
+### Funciones auxiliares privadas (namespace anónimo y miembros privados)
 
 | Función | Qué recibe | Qué devuelve | Casos excepcionales |
 |---|---|---|---|
-| `read_be32(p)` | Puntero a 4 bytes | Entero de 32 bits en orden big-endian | Ninguno; el llamante garantiza 4 bytes |
-| `is_png_name(name)` | Un nombre | `true` si termina en `.PNG` (sin distinguir mayúsculas) | Menos de 4 caracteres → `false` |
-| `sequence_number(name)` | Un nombre | El número NNNN, o `nullopt` | Sin `_` o sin dígitos al final → `nullopt` |
-| `tenth_from_file_name(name)` | Un nombre | La décima de minuto, o `nullopt` | Nombre corto o carácter no numérico → `nullopt` |
-| `to_time_point(UtcTime)` | Fecha de `dpot` | `TimePoint`, o `nullopt` | Hora, minuto o segundo fuera de rango; fecha inexistente → `nullopt` |
-| `frame_times_nearby(png)` | Una ruta | `true` si hay `frame_times.csv` en la carpeta o en un padre | Llega a la raíz → `false` |
-| `decode_png(path, w, h, out)` | Ruta, tamaño y destino | Cadena vacía si todo va bien, o el motivo | No se puede abrir; cabecera mala; `dpot` falla; tamaño distinto |
-| `compare_series(ref, now, out)` | Dos series y la lista de avisos | Nada; añade avisos | Cámara vacía en el `.txt` → no se compara |
-
-#### `bool uses_avi_rule() const` (privada)
-
-- **Devuelve:** `true` si la serie trae inicio, fin y número de fotogramas.
-- **Caso excepcional:** sin serie abierta → `false`.
-
-#### `FrameTime time_for(const Entry& e, std::uint64_t index, dpot::io::TimeSource& source) const` (privada)
-
-- **Recibe:** el fichero, el índice, y un parámetro de salida donde deja la fuente usada.
-- **Devuelve:** la `FrameTime` del fotograma.
-- **Qué hace:** si es un vídeo convertido, usa inicio y fin. Si no, pregunta a `captureTime` y aplica la regla que corresponde.
-
-| Caso | Respuesta |
-|---|---|
-| Sin serie | `Unknown`; `source = NONE` |
-| Vídeo con `frame_count` inconsistente | `Unknown` |
-| `captureTime` no encuentra nada | `Unknown` |
-| CSV con hora no válida | `Unknown` |
-| Sesión o nombre sin periodo | `Unknown` |
-| Nombre con décima no válida | `Unknown` |
+| `iequals(a, b)` | Dos `std::string_view` | `true` si son iguales ignorando mayúsculas/minúsculas | Distinta longitud $\rightarrow$ `false` |
+| `parse_asicap_png_name(filename)` | Nombre de fichero (sin ruta) | `std::optional<ParsedPngFilename>` con `nnnn` y `file_t0_utc` opcional | No acaba en `.png`, sin `_` o sufijo no numérico $\rightarrow$ `nullopt`; fecha/hora inválida en prefijo $\rightarrow$ `file_t0_utc = nullopt` |
+| `read_be32(p)` | Puntero a 4 bytes | `std::uint32_t` en big-endian | Ninguno; `validate_png_header` garantiza tamaño $\ge 33$ |
+| `to_time_point(UtcTime)` | Estructura `dpot::common::UtcTime` | `std::optional<TimePoint>` en UTC | Campos fuera de rango o fecha inexistente $\rightarrow$ `nullopt` |
+| `frame_times_nearby(png)` | Ruta de un PNG | `true` si existe `frame_times.csv` en su carpeta o ancestros | Llega a la raíz del sistema sin encontrarlo $\rightarrow$ `false` |
+| `compare_series(ref, now, out)` | Serie de referencia, serie del fotograma y vector de avisos | `void` (añade avisos a `out`) | `now.camera_id` vacío $\rightarrow$ omite comparación de cámara |
+| `bits_from_colour_format(fmt, fallback)` | Cadena `Colour Format` (ej. `"RAW12"`) y profundidad PNG | `std::uint8_t` con los bits reales del sensor (`1`..`32`) | Sin dígitos válidos $\rightarrow$ usa `fallback` (`16` u `8`) |
+| `uses_avi_rule()` (privada de clase) | Nada | `true` si `series_` tiene `start_capture`, `end_capture` y `frame_count` | Sin serie abierta $\rightarrow$ `false` |
+| `time_for(e, index, source)` (privada de clase) | Entrada `Entry`, índice relativo y salida `TimeSource&` | `FrameTime` calculado según prioridad | Sin serie, vídeo inconsistente, `TimeSource::NONE` o falta `frame_period` $\rightarrow$ `FrameTime{}` (`Unknown`) |
 
 ---
 
@@ -944,3 +938,49 @@ Estas funciones de generación de datos de prueba han sido programadas con el us
 
 1. El signo del desfase de `TimeZone` en horas sin `Z`.
 2. La incertidumbre de un vídeo con un solo fotograma.
+
+## Paso 13: Tests unitarios complementarios (`UT_PngSequenceSource`)
+
+### Explicación
+
+Mientras que `UT_Blocking.cpp` actúa como prueba de humo bloqueante usando datos externos de campaña, **`UT_PngSequenceSource.cpp`** es una batería de pruebas unitarias autocontenida. Genera sus propios directorios temporales, imágenes PNG sintéticas y ficheros `.txt` / `.csv` al vuelo, y los limpia automáticamente al terminar cada test mediante RAII (`TempDir`).
+
+Utiliza las macros de aserción de `dpot` (`check.h`) en lugar de `assert()` estándar para garantizar que todas las verificaciones se ejecuten tanto en compilaciones `Debug` como `Release`.
+
+### Ficheros
+
+- `tests/UT_PngSequenceSource.cpp`: ejecutable de pruebas unitarias para `PngSequenceSource`, `MemoryFrameSource` y utilidades de vista/Bayer.
+- `dpot/testing/support/check.h`: cabecera de soporte de `dpot` empleada para las comprobaciones en tiempo de ejecución.
+
+### Utilidades internas del test (privadas al fichero)
+
+| Elemento | Qué recibe | Qué hace / devuelve | Casos excepcionales |
+|---|---|---|---|
+| `struct TempDir` | Sufijo de nombre | Crea una carpeta limpia en `temp_directory_path()` y la borra en su destructor | Ignora errores del sistema al limpiar |
+| `write_text_file(p, content)` | Ruta y texto | Crea subcarpetas necesarias y escribe el fichero en binario | Si falla, fallarán las comprobaciones posteriores |
+| `make_asicap_txt(...)` | Ancho, alto, ganancia, exposición, `colour_format`, `flip` y `frame_count` opcional | Devuelve el texto formateado como un `.txt` real de ASICap | Ninguno |
+| `write_synthetic_png8(p, w, h, base)` | Ruta, dimensiones y valor base | Genera un PNG monocromo de 8 bits válido usando `dpot::io::saveFrame8` | Comprueba con `check(ok)` que la escritura tuvo éxito |
+
+### Casos de prueba cubiertos
+
+1. **`test_order_gaps_duplicates_and_no_copy_view`:**
+   - Verifica que `read()` antes de `open()` devuelve `ReadStatus::Fatal`.
+   - Comprueba la ordenación numérica empezando en índice no nulo (`0005`), el descarte con aviso de números `NNNN` duplicados (`0007`), la detección de huecos (`0006` $\rightarrow$ `ReadStatus::Corrupt`) y la idempotencia de `ReadStatus::EndOfSource`.
+   - Valida que `Frame::view()` devuelve una `cv::Mat` de tipo `CV_16UC1` que apunta exactamente a la misma dirección de memoria que `image.px` (cero copias) y que `to_raw` recupera el valor original.
+2. **`test_camera_bits_and_white_level_from_colour_format`:**
+   - Carga un PNG almacenado en 8/16 bits pero con `Colour Format = RAW12` en su `.txt`, verificando que `bits_per_sample == 12` y `white_level == 4095` (unidades raw de cámara, sin asumir $2^{\text{bits}} - 1$ del contenedor PNG).
+3. **`test_ihdr_validation_and_txt_inheritance`:**
+   - Comprueba la herencia hacia atrás cuando el primer fotograma (`0000`) carece de `.txt` y la herencia hacia delante en fotogramas posteriores (`0004`).
+   - Verifica el rechazo como `Corrupt` de ficheros truncados (`0002`) o con dimensiones IHDR incompatibles (`0003`, `8x8` frente a `16x16`).
+   - Comprueba que un `.PNG.txt` individual corrupto o ilegible (`0005`) **no** invalida el fotograma: devuelve `ReadStatus::Ok` con un *warning* y hereda los ajustes anteriores.
+4. **`test_skip_to_and_beyond_end`:**
+   - Verifica que `skip_to(2)` salta directamente al índice 2 sin decodificar un fotograma corrupto situado en el índice 1 (`stats().corrupt == 0`), que `skip_to(1)` hacia atrás devuelve `false`, y que `skip_to(99)` más allá del final devuelve `true` y hace que la siguiente lectura entregue `EndOfSource`.
+5. **`test_request_stop_and_read_after_end`:**
+   - Comprueba que tras llamar a `request_stop()` a mitad de secuencia, `read()` devuelve `ReadStatus::EndOfSource` de forma inmediata e idempotente en llamadas posteriores, manteniendo exacto el contador `stats().delivered`.
+6. **`test_mismatched_frame_count_and_no_txt_open`:**
+   - Verifica que una discrepancia entre `FrameCount` del `.txt` y los ficheros reales abre con `ok == true` pero emite un *warning*.
+   - Comprueba que `open()` falla limpiamente (`ok == false`) cuando la carpeta no tiene ningún `.txt` ni `manual_series`.
+7. **`test_time_priorities`:**
+   - Verifica la jerarquía temporal: un fotograma listado en `frame_times.csv` recibe `TimeBasis::FramesCsv` (incertidumbre `450 ms`), mientras que el siguiente fotograma de la misma carpeta ausente en el CSV cae a `TimeBasis::SessionFolder` (incertidumbre `500 ms`) generando un aviso.
+8. **`test_memory_source_and_bayer_shift`:**
+   - Comprueba el desplazamiento de fase Bayer (`bayer_format_at`) en las cuatro paridades de `(StartX, StartY)` y el comportamiento de `MemoryFrameSource` ante fotogramas válidos, punteros nulos (`Corrupt`) y fin de flujo (`EndOfSource`).
