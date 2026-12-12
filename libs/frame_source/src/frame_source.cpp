@@ -700,6 +700,13 @@ FrameTime time_from_avi(TimePoint start, TimePoint end, std::uint64_t frame_coun
 
     const Nanos span = std::chrono::duration_cast<Nanos>(end - start);
 
+    if (span <= Nanos{0})
+    {
+        t.quality = TimeQuality::Unknown;
+        t.basis = TimeBasis::None;
+        return t;
+    }
+
     // Un solo fotograma: no hay periodo, así que t = inicio (§7).
     // SUPUESTO a confirmar con Juan: el contrato no fija la incertidumbre en este caso.
     if (frame_count == 1)

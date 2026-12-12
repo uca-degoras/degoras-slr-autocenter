@@ -116,7 +116,7 @@ int main()
     // Si este falla, toda la fuente de ASICap está rota.
     {
         const std::string avi = "tests/data/asicap/asi2600mm_serie_avi.txt";
-        dpot::testing::requireData(avi, "fichero de vídeo de ASICap");
+        CHECK(fs::exists(avi));   // bloqueante: si falta el dato, el test FALLA; no se salta
 
         const AsicapParseResult r = parse_asicap_txt(avi);
         CHECK(r.ok);
