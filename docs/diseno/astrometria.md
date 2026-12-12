@@ -205,8 +205,8 @@ Dado que `libs/dpot` implementa una conversión geométrica rápida (`pointing/h
    * **Convenio de signos y cuadrantes:** $|\Delta\text{Az}| \ll 1^\circ$ (acimut medido desde el Norte hacia el Este, $[0^\circ, 360^\circ)$ ), descartando inversiones en la longitud oeste ($-6{,}205305^\circ$) o desfases de $180^\circ$.
    * **Diferencia física esperada:** la separación angular total $\Delta\theta$ debe situarse en el orden de **$20''$ a $45''$**, debida exclusivamente a la precesión/nutación desde J2000.0 hasta la fecha de observación y a la aberración estelar que SuperNOVAS modela y `horizon.h` omite.   
 3. **Paso B — Con refracción (`NOVAS_WEATHER_AT_LOCATION` / `NOVAS_STANDARD_ATMOSPHERE` vs. `horizon.h`):**
-   * **Signo físico:** $\text{El}_{\text{NOVAS}} > \text{El}_{\text{dpot}}$ para toda estrella sobre el horizonte (la refracción siempre eleva la posición aparente).
-   * **Magnitud esperada:** $\Delta\text{El} = \text{El}_{\text{NOVAS}} - \text{El}_{\text{dpot}}$ sigue la curva física de refracción (alrededor de $\sim 1'$ a elevaciones medias, aumentando progresivamente hacia elevaciones bajas y tendiendo a $0''$ cerca del cénit).
+   * **Signo físico:** El(NOVAS) > El(dpot) para toda estrella sobre el horizonte (la refracción siempre eleva la posición aparente).
+   * **Magnitud esperada:** ΔEl = El(NOVAS) − El(dpot) sigue la curva física de refracción (alrededor de $\sim 1'$ a elevaciones medias, aumentando progresivamente hacia elevaciones bajas y tendiendo a $0''$ cerca del cénit).
 
 ## Punto 3 del Issue 17
 
