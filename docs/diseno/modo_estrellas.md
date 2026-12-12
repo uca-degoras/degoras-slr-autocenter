@@ -144,7 +144,7 @@ los que pertenecen.
 |  | `sfelSite()` | `pointing` | Reutilizar |
 |  | `toHorizon(position, utc, site)` | `pointing` / `horizon.h` | **Sustituir por SuperNOVAS** |
 |  | `starOffset(camera, x, y)` | `pointing` / `camera_model.h` | Reutilizar |
-|  | `frameToMount` | `pointing` | Reutilizar |
+|  | `StarOffset` | `pointing` | **La añadimos nosotros**|
 | **8. Estadísticas** | `mean(values)` | `common` / `stats.h` | Reutilizar |
 |  | `stdev(values)` | `common` / `stats.h` | Reutilizar |
 | **9. Generación de imágenes** | `writeAnnotated(...)` | `main.cpp` | Reutilizar |
@@ -161,8 +161,8 @@ que el ROA pueda mandar versiones nuevas, por lo que usaremos
 
 De las funciones indicadas en la tabla anterior, se sustituirá el uso de
 `pointing::toHorizon` por una implementación basada en SuperNOVAS. Las
-demás funciones, incluida `frameToMount`, se reutilizarán sin modificar la
-librería original.
+demás funciones, incluida `StarOffset`, se reutilizarán sin modificar la
+librería original. 
 
 A continuación, se presenta una propuesta de los nuevos módulos y de
 cómo se integrarán en `astrometry`:
@@ -268,7 +268,7 @@ Para ello:
   estrella con precisión subpíxel.
 
 Por último, se utilizarán las funciones del modelo de cámara de `dpot`,
-incluida `frameToMount`, para expresar la desviación en los ejes de la
+incluida `StarOffset`, para expresar la desviación en los ejes de la
 montura.
 
 En caso de que no se obtenga una solución astrométrica válida o no se
@@ -291,7 +291,7 @@ skyToFrame → (x, y)
     ↓
 measureStar
     ↓
-frameToMount
+StarOffset → MountOffset
 ```
 
 #### ¿Qué se necesita para verificar los test de integración? **[Supuesto]**
