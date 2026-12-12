@@ -31,7 +31,7 @@ De nuevo de forma lineal ya que el cambio es continuo.
 
 Para obtener esta diferencia se debe acudir a una fuente oficial del IERS (si se quiere procesar imágenes de años anteriores) o directamente de la tabla EOP anteriormente mencionada, si es que de la que se obtiene lo trae.
 
-* Esta diferencia varía de forma escalonada (en valores enteros), esto implica que no la podemos calcular. Se van introduciendo segundos intercalares (*leap seconds*) cuando se ve conveniente.
+* Esta diferencia varía de forma escalonada (en valores enteros), esto implica que no la podemos calcular. Se van introduciendo segundos intercalares (*leap seconds*) cuando se ve conveniente. Actualmente la diferencia TAI - UTC es de 37 segundos según el IERS
 * La diferencia que se tendrá en cuenta será la más próxima sin superar la fecha de la imagen (en fecha juliana).
 
 ### 3. Flujo `novas_make_frame` $\rightarrow$ `novas_sky_pos` $\rightarrow$ `novas_app_to_hor`
