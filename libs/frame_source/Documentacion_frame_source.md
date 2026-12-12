@@ -654,8 +654,8 @@ Esta es la fuente real para sesiones grabadas en disco. Lee una carpeta donde ca
 1. Escanea la carpeta en una única pasada, reconoce los PNG que siguen el patrón de ASICap y los ordena numéricamente por su índice `NNNN` (no alfabéticamente).
 2. Lee los `.txt` para extraer la cámara, la geometría y los parámetros de adquisición (o usa `manual_series` si no hay ningún `.txt`).
 3. Comprueba la geometría y valida la cabecera física IHDR del primer PNG antes de dar la apertura por buena.
-4. Calcula la hora exacta de cada fotograma respetando la prioridad entre CSV, sesión, nombre de fichero o vídeo AVI.
-5. En cada `read()`, valida los primeros 33 bytes (IHDR) antes de decodificar con `dpot`, aplica los ajustes de cámara (`Colour Format`) para calcular `bits_per_sample` y `white_level` reales, y gestiona la herencia o tolerancia si falta o falla un `.txt` individual.
+4. Calcula la hora exacta de cada fotograma respetando la prioridad entre CSV, sesión, nombre de fichero (con décima `_d-` obligatoria) o vídeo AVI.
+5. En cada `read()`, valida los primeros 33 bytes (IHDR) antes de decodificar con `dpot`, aplica los formatos de contrato (`RAW8` / `RAW16`) respetando `bits_per_sample <= image.bitDepth` para fijar `bits_per_sample` y `white_level`, y gestiona la herencia o tolerancia si falta o falla un `.txt` individual.
 
 Si falta un número en la secuencia (`NNNN`), lo marca como `Corrupt` para que el resto del programa sepa que existe un hueco temporal, y continúa con el siguiente fotograma sin detenerse.
 
@@ -727,7 +727,7 @@ Es la vía principal para procesar y analizar campañas reales almacenadas en di
   4. Decodifica la imagen con `dpot::io::loadFrame` y comprueba que sus dimensiones reales coincidan con `series_`.
   5. Si el fotograma tiene su propio `.PNG.txt`, lo parsea con `parse_asicap_txt` y actualiza `last_acquisition_`; si no tiene `.txt` o este está corrupto/ilegible, emite un aviso y conserva los ajustes heredados.
   6. Calcula la marca temporal (`FrameTime`) y `since_series_start`.
-  7. Deduce `bits_per_sample` y `white_level` a partir del formato de cámara (`series_->colour_format`, por ejemplo `RAW12` $\rightarrow$ 12 bits y saturación `4095`), calcula la fase Bayer con `bayer_format_at`, incrementa `stats_.delivered` y devuelve `ReadStatus::Ok`.
+  7. Valida `series_->colour_format` frente al contrato (`"RAW8"` o `"RAW16"`, sin asumir fórmulas $2^{\text{bits}} - 1$) y garantiza `bits_per_sample <= image.bitDepth`: fija `16` bits / `65535` si es `RAW16` y el PNG tiene $\ge 16$ bits, o `8` bits / `255` en caso contrario (emitiendo aviso si el formato no es `RAW8`/`RAW16` o si un `RAW16` viene en un PNG de 8 bits). Calcula la fase Bayer con `bayer_format_at`, incrementa `stats_.delivered` y devuelve `ReadStatus::Ok`.
 
 **Casos excepcionales:**
 
@@ -743,7 +743,10 @@ Es la vía principal para procesar y analizar campañas reales almacenadas en di
 | El `.PNG.txt` individual del fotograma no se puede leer o parsear (`!pt.ok`) | `status = Ok` con aviso; hereda `last_acquisition_` del fotograma anterior sin marcar `Corrupt` |
 | Fotograma sin `.PNG.txt` propio | `status = Ok` con aviso indicando si hereda hacia atrás (índice 0) o del anterior |
 | El `.txt` del fotograma cambia cámara, tamaño, recorte, flip o formato | `status = Ok` con avisos generados por `compare_series` |
+| `Colour Format` distinto de `"RAW8"` y `"RAW16"` (ej. `"RAW12"`) | `status = Ok` con aviso; se asume `RAW8` (`8` bits, `white_level = 255`) |
+| `Colour Format = "RAW16"` sobre un PNG de 8 bits | `status = Ok` con aviso; se limita a `8` bits y `white_level = 255` (`bits_per_sample <= image.bitDepth`) |
 | Existe `frame_times.csv` cercano pero no tiene entrada para este PNG | `status = Ok` con aviso indicando que se usó hora de sesión o de nombre |
+| Nombre de archivo sin décima `_d-` en `TimeSource::FILE_NAME` | `FrameTime{}` (`TimeBasis::None`, `TimeQuality::Unknown`) sin fallback al minuto |
 | No hay hora utilizable (`TimeSource::NONE`) fuera de regla AVI | `status = Ok` con aviso `"Sin hora utilizable para este fotograma."` |
 | Excepción inesperada durante la lectura | Capturada internamente; incrementa `stats_.corrupt` y devuelve `status = Corrupt` |
 
@@ -793,14 +796,8 @@ Es la vía principal para procesar y analizar campañas reales almacenadas en di
 | Función | Qué recibe | Qué devuelve | Casos excepcionales |
 |---|---|---|---|
 | `iequals(a, b)` | Dos `std::string_view` | `true` si son iguales ignorando mayúsculas/minúsculas | Distinta longitud $\rightarrow$ `false` |
-| `parse_asicap_png_name(filename)` | Nombre de fichero (sin ruta) | `std::optional<ParsedPngFilename>` con `nnnn` y `file_t0_utc` opcional | No acaba en `.png`, sin `_` o sufijo no numérico $\rightarrow$ `nullopt`; fecha/hora inválida en prefijo $\rightarrow$ `file_t0_utc = nullopt` |
-| `read_be32(p)` | Puntero a 4 bytes | `std::uint32_t` en big-endian | Ninguno; `validate_png_header` garantiza tamaño $\ge 33$ |
-| `to_time_point(UtcTime)` | Estructura `dpot::common::UtcTime` | `std::optional<TimePoint>` en UTC | Campos fuera de rango o fecha inexistente $\rightarrow$ `nullopt` |
-| `frame_times_nearby(png)` | Ruta de un PNG | `true` si existe `frame_times.csv` en su carpeta o ancestros | Llega a la raíz del sistema sin encontrarlo $\rightarrow$ `false` |
-| `compare_series(ref, now, out)` | Serie de referencia, serie del fotograma y vector de avisos | `void` (añade avisos a `out`) | `now.camera_id` vacío $\rightarrow$ omite comparación de cámara |
-| `bits_from_colour_format(fmt, fallback)` | Cadena `Colour Format` (ej. `"RAW12"`) y profundidad PNG | `std::uint8_t` con los bits reales del sensor (`1`..`32`) | Sin dígitos válidos $\rightarrow$ usa `fallback` (`16` u `8`) |
-| `uses_avi_rule()` (privada de clase) | Nada | `true` si `series_` tiene `start_capture`, `end_capture` y `frame_count` | Sin serie abierta $\rightarrow$ `false` |
-| `time_for(e, index, source)` (privada de clase) | Entrada `Entry`, índice relativo y salida `TimeSource&` | `FrameTime` calculado según prioridad | Sin serie, vídeo inconsistente, `TimeSource::NONE` o falta `frame_period` $\rightarrow$ `FrameTime{}` (`Unknown`) |
+| `parse_asicap_png_name(filename)` | Nombre de fichero (sin ruta) | `std::optional<ParsedPngFilename>` con `nnnn` y `file_t0_utc` opcional ($\text{HHMM} + d \times 6\text{ s}$) | No acaba en `.png`, sin `_` o sufijo no numérico / fuera de rango $\rightarrow$ `nullopt`; sin prefijo `AAAA-MM-DD-HHMM_d-` o fecha/hora inválida $\rightarrow$ `file_t0_utc = nullopt` |
+| `read_be32(p)` | Puntero a 4 bytes | `std::uint32_
 
 ---
 
@@ -943,7 +940,7 @@ Estas funciones de generación de datos de prueba han sido programadas con el us
 
 ### Explicación
 
-Mientras que `UT_Blocking.cpp` actúa como prueba de humo bloqueante usando datos externos de campaña, **`UT_PngSequenceSource.cpp`** es una batería de pruebas unitarias autocontenida. Genera sus propios directorios temporales, imágenes PNG sintéticas y ficheros `.txt` / `.csv` al vuelo, y los limpia automáticamente al terminar cada test mediante RAII (`TempDir`).
+Mientras que `UT_Blocking.cpp` actúa como prueba de humo bloqueante usando datos externos de campaña, **`UT_PngSequenceSource.cpp`** es una batería de pruebas unitarias autocontenida. Genera sus propios directorios temporales, imágenes PNG sintéticas (de 8 y 16 bits) y ficheros `.txt` / `.csv` al vuelo, y los limpia automáticamente al terminar cada test mediante RAII (`TempDir`), asegurando que la fuente se destruya antes que el directorio temporal para evitar bloqueos de ficheros en Windows.
 
 Utiliza las macros de aserción de `dpot` (`check.h`) en lugar de `assert()` estándar para garantizar que todas las verificaciones se ejecuten tanto en compilaciones `Debug` como `Release`.
 
@@ -959,7 +956,8 @@ Utiliza las macros de aserción de `dpot` (`check.h`) en lugar de `assert()` est
 | `struct TempDir` | Sufijo de nombre | Crea una carpeta limpia en `temp_directory_path()` y la borra en su destructor | Ignora errores del sistema al limpiar |
 | `write_text_file(p, content)` | Ruta y texto | Crea subcarpetas necesarias y escribe el fichero en binario | Si falla, fallarán las comprobaciones posteriores |
 | `make_asicap_txt(...)` | Ancho, alto, ganancia, exposición, `colour_format`, `flip` y `frame_count` opcional | Devuelve el texto formateado como un `.txt` real de ASICap | Ninguno |
-| `write_synthetic_png8(p, w, h, base)` | Ruta, dimensiones y valor base | Genera un PNG monocromo de 8 bits válido usando `dpot::io::saveFrame8` | Comprueba con `check(ok)` que la escritura tuvo éxito |
+| `write_synthetic_png8(p, w, h, base)` | Ruta, dimensiones y valor base | Genera un PNG monocromo de 8 bits válido usando `dpot::io::saveFrame8` | Comprueba con `CHECK(ok)` que la escritura tuvo éxito |
+| `write_synthetic_png16(p, w, h, base)` | Ruta, dimensiones y valor base | Construye en memoria un PNG monocromo de 16 bits válido (firma, `IHDR`, flujo zlib/deflate con Adler-32 e `IEND`) sin depender de `opencv_imgcodecs` | Comprueba con `CHECK(out.good())` que la escritura tuvo éxito |
 
 ### Casos de prueba cubiertos
 
@@ -967,8 +965,8 @@ Utiliza las macros de aserción de `dpot` (`check.h`) en lugar de `assert()` est
    - Verifica que `read()` antes de `open()` devuelve `ReadStatus::Fatal`.
    - Comprueba la ordenación numérica empezando en índice no nulo (`0005`), el descarte con aviso de números `NNNN` duplicados (`0007`), la detección de huecos (`0006` $\rightarrow$ `ReadStatus::Corrupt`) y la idempotencia de `ReadStatus::EndOfSource`.
    - Valida que `Frame::view()` devuelve una `cv::Mat` de tipo `CV_16UC1` que apunta exactamente a la misma dirección de memoria que `image.px` (cero copias) y que `to_raw` recupera el valor original.
-2. **`test_camera_bits_and_white_level_from_colour_format`:**
-   - Carga un PNG almacenado en 8/16 bits pero con `Colour Format = RAW12` en su `.txt`, verificando que `bits_per_sample == 12` y `white_level == 4095` (unidades raw de cámara, sin asumir $2^{\text{bits}} - 1$ del contenedor PNG).
+2. **`test_raw16_bits_and_white_level`:**
+   - Carga un PNG sintético de 16 bits con `Colour Format = RAW16` en su `.txt`, verificando que `bits_per_sample == 16` y `white_level == 65535`.
 3. **`test_ihdr_validation_and_txt_inheritance`:**
    - Comprueba la herencia hacia atrás cuando el primer fotograma (`0000`) carece de `.txt` y la herencia hacia delante en fotogramas posteriores (`0004`).
    - Verifica el rechazo como `Corrupt` de ficheros truncados (`0002`) o con dimensiones IHDR incompatibles (`0003`, `8x8` frente a `16x16`).
@@ -981,6 +979,8 @@ Utiliza las macros de aserción de `dpot` (`check.h`) en lugar de `assert()` est
    - Verifica que una discrepancia entre `FrameCount` del `.txt` y los ficheros reales abre con `ok == true` pero emite un *warning*.
    - Comprueba que `open()` falla limpiamente (`ok == false`) cuando la carpeta no tiene ningún `.txt` ni `manual_series`.
 7. **`test_time_priorities`:**
-   - Verifica la jerarquía temporal: un fotograma listado en `frame_times.csv` recibe `TimeBasis::FramesCsv` (incertidumbre `450 ms`), mientras que el siguiente fotograma de la misma carpeta ausente en el CSV cae a `TimeBasis::SessionFolder` (incertidumbre `500 ms`) generando un aviso.
-8. **`test_memory_source_and_bayer_shift`:**
+   - Verifica los tres escalones temporales y el rechazo sin décima: un fotograma listado en `frame_times.csv` recibe `TimeBasis::FramesCsv` (incertidumbre `450 ms`), el siguiente fotograma de la misma carpeta ausente en el CSV cae a `TimeBasis::SessionFolder` (incertidumbre `500 ms`) con aviso, un fotograma `AAAA-MM-DD-HHMM_d-...` sin CSV ni carpeta con fecha usa `TimeBasis::FileName` (incertidumbre $\ge 3000\text{ ms}$), y un fotograma sin décima `_d-` queda en `TimeBasis::None` / `TimeQuality::Unknown` sin fallback al minuto.
+8. **`test_no_exceptions_on_malformed_inputs`:**
+   - Comprueba explícitamente que ninguna entrada corrupta o fuera de rango escapa como excepción: carpeta inexistente, nombres con índices `NNNN` o fechas que desbordan enteros estándar, nombres sin patrón y ficheros `.txt` con valores numéricos extremos en `Exposure`, `Gain` y `FrameCount`.
+9. **`test_memory_source_and_bayer_shift`:**
    - Comprueba el desplazamiento de fase Bayer (`bayer_format_at`) en las cuatro paridades de `(StartX, StartY)` y el comportamiento de `MemoryFrameSource` ante fotogramas válidos, punteros nulos (`Corrupt`) y fin de flujo (`EndOfSource`).

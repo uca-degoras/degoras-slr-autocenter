@@ -1165,29 +1165,6 @@ void compare_series(const SeriesInfo& ref, const SeriesInfo& now, std::vector<st
         out.push_back("formato de color distinto dentro de la serie");
 }
 
-std::uint8_t bits_from_colour_format(std::string_view fmt, int fallback_png_depth) noexcept
-{
-    // Busca sufijos numéricos habituales en ASICap: RAW8, RAW10, RAW12, RAW14, RAW16, MON8, MON16...
-    std::uint32_t parsed_bits = 0;
-    bool in_digits = false;
-    for (unsigned char c : fmt)
-    {
-        if (std::isdigit(c))
-        {
-            in_digits = true;
-            parsed_bits = parsed_bits * 10u + static_cast<std::uint32_t>(c - '0');
-        }
-        else if (in_digits)
-        {
-            break;
-        }
-    }
-    if (parsed_bits >= 1 && parsed_bits <= 32)
-        return static_cast<std::uint8_t>(parsed_bits);
-
-    return (fallback_png_depth == 16) ? 16u : 8u;
-}
-
 } // namespace
 
 std::string validate_png_header(const std::uint8_t* bytes, std::size_t size,
@@ -1296,7 +1273,7 @@ OpenResult PngSequenceSource::open() noexcept
         }
 
         // 2. Ordenar por NNNN (desempate determinista por nombre) y filtrar duplicados
-        std::sort(found.begin(), found.end(), [](const Entry& a, const Entry& b) {
+        std::stable_sort(found.begin(), found.end(), [](const Entry& a, const Entry& b) {
             if (a.number != b.number) return a.number < b.number;
             return a.png_path < b.png_path;
         });
@@ -1480,13 +1457,13 @@ FrameTime PngSequenceSource::time_for(const Entry& e, std::uint64_t index,
         case dpot::io::TimeSource::FILE_NAME:
         {
             if (!series_->frame_period) return FrameTime{};
-            const auto parsed_name = parse_asicap_png_name(fs::path(e.png_path).filename().string());
-            if (parsed_name && parsed_name->file_t0_utc)
-                return time_from_filename(*parsed_name->file_t0_utc, *series_->frame_period, index);
-
-            const auto minute = to_time_point(utc);
-            if (!minute) return FrameTime{};
-            return time_from_filename(*minute, *series_->frame_period, index);
+            const auto parsed_name =
+                parse_asicap_png_name(fs::path(e.png_path).filename().string());
+            if (parsed_name && parsed_name->file_t0_utc) {
+                return time_from_filename(*parsed_name->file_t0_utc,
+                                          *series_->frame_period, index);
+            }
+            return FrameTime{}; // sin décima no hay hora de nombre fiable (§2.3)
         }
 
         case dpot::io::TimeSource::NONE:
@@ -1616,16 +1593,25 @@ ReadResult PngSequenceSource::read(std::chrono::milliseconds) noexcept
         if (source == dpot::io::TimeSource::NONE && !uses_avi_rule())
             r.warnings.push_back("Sin hora utilizable para este fotograma.");
 
-        const std::uint8_t cam_bits = bits_from_colour_format(series_->colour_format, raw_img.bitDepth);
-        const std::uint32_t cam_white = (cam_bits >= 32)
-            ? std::numeric_limits<std::uint32_t>::max()
-            : ((1u << cam_bits) - 1u);
+        const bool raw8 = (series_->colour_format == "RAW8");
+        const bool raw16 = (series_->colour_format == "RAW16");
+        if (!raw8 && !raw16) {
+            r.warnings.push_back("Formato de color no contemplado por el contrato: '" +
+                                 series_->colour_format + "'; se asume RAW8");
+        }
+
+        const bool effective_raw16 = raw16 && (raw_img.bitDepth >= 16);
+        if (raw16 && raw_img.bitDepth < 16) {
+            r.warnings.push_back("Colour Format es RAW16 pero el PNG tiene " +
+                                 std::to_string(raw_img.bitDepth) +
+                                 " bits; se limita a " + std::to_string(raw_img.bitDepth) + " bits");
+        }
 
         auto out_frame = std::make_shared<Frame>();
         out_frame->index = actual;
         out_frame->image = std::move(raw_img);
-        out_frame->bits_per_sample = cam_bits;
-        out_frame->white_level = cam_white;
+        out_frame->bits_per_sample = effective_raw16 ? 16u : 8u;
+        out_frame->white_level = effective_raw16 ? 65535u : 255u;
         out_frame->pixel_format = bayer_format_at(
             series_->sensor_pattern, series_->roi_start_x, series_->roi_start_y);
         out_frame->acquisition = last_acquisition_;
