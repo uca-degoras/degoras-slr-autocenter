@@ -4,13 +4,11 @@
 
   "vendor": {
     "org.degoras.readme": [
-      "Presets autosuficientes: NO dependen del shell lanzado desde S:/env. Cada toolchain (ucrt64, clang64)",
-      "fija en su propio 'environment' la raiz del toolchain, vcpkg, el triplet y el PATH, de modo que funcionan",
-      "igual desde Qt Creator, VS Code, CLion o una terminal cualquiera.",
-      "Builds: $DP_BUILDTREES/<proyecto>/<toolchain>-<linkage>-<config> (ej. ucrt64-dynamic-debug).",
-      "PATH: vcpkg bin primero, luego bin del toolchain, luego el PATH heredado. VCPKG_APPLOCAL_DEPS = OFF.",
-      "CMAKE_SYSTEM_NAME / CMAKE_SYSTEM_PROCESSOR ausentes a proposito (efectos de cross-compiling).",
-      "No poner prosa dentro de cacheVariables."
+      "Presets autosuficientes, NO dependen del shell lanzado desde S:/env.",
+      "Cada toolchain (ucrt64/clang64) fija en su propio 'environment' la raiz del toolchain y el triplet,",
+      "así que funciona en Qt Creator, VS Code o cualquier terminal.",
+      "Builds: $DP_BUILDTREES/<proyecto>/<toolchain>-<linkage>-<config>.",
+      "El PATH vcpkg bin tiene prioridad, luego va el bin del toolchain, por último el PATH heredado."
     ]
   },
 
@@ -112,14 +110,6 @@
       "name": "clang64-rel", "configurePreset": "clang64-rel",
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error", "jobs": 0 }
-    },
-    {
-      "name": "ucrt64-deb-unit", "inherits": "ucrt64-deb",
-      "filter": { "include": { "label": "unit" } }
-    },
-    {
-      "name": "clang64-deb-unit", "inherits": "clang64-deb",
-      "filter": { "include": { "label": "unit" } }
     }
   ],
 

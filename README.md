@@ -68,3 +68,42 @@ Nada se sube directamente a `main`: rama propia → pull request → una aprobac
   de plate solving **no se suben**. Se descargan a la raíz del repo, en `databases/d80/` y
   `databases/g05/` (instrucciones en `docs/dpot_databases_LEEME.txt`). `databases/`, `images/` e `index/`
   están en `.gitignore`. Sin ellas los tests `IT_*` salen como Skipped.
+
+
+## Compilación
+
+### Presets disponibles
+| Preset | Toolchain | Configuración | Triplet de vcpkg |
+|---|---|---|---|
+| `ucrt64-deb` | ucrt64 (`gcc`/`g++`) | Debug | `x64-mingw-ucrt-dynamic-release` |
+| `ucrt64-rel` | ucrt64 (`gcc`/`g++`) | Release | `x64-mingw-ucrt-dynamic-release` |
+| `clang64-deb` | clang64 (`clang`/`clang++`) | Debug | `x64-mingw-clang-dynamic-release` |
+| `clang64-rel` | clang64 (`clang`/`clang++`) | Release | `x64-mingw-clang-dynamic-release` |
+
+### Comandos
+Deben lanzarse desde la raíz del repositorio.
+Vease `<preset>` como uno de los cuatro mostrados en la anterior tabla.
+
+
+Muestra la lista de presets disponibles:
+
+    cmake --list-presets
+
+Configura cmake, leyendo las opciones del preset y preparando la carpeta de compilación. (Paso previo a la compilación obligatorio):
+
+    cmake --preset <preset>
+
+Compila:
+
+    cmake --build --preset <preset>
+
+Ejecuta las pruebas:
+
+    ctest --preset <preset>
+
+Atajo para configurar, compilar y probar a la vez:
+ 
+    cmake --workflow --preset <preset>
+
+Los presets de pruebas terminan con error si el proyecto no registra ningún test (`noTestsAction: error`). Los tests
+`IT_*` salen como Skipped si faltan las bases de estrellas.
