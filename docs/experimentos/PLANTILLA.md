@@ -8,7 +8,7 @@ Por ejemplo, `2026-12-09_pendiente.md`
 La plantilla del registro tendrá este esqueleto
 
 # <Título del experimento>
-- **Fecha:** AAAA-MM-DD · **Autor:** <nombre> · **Issue:** #NN
+- **Fecha:** AAAA-MM-DD · **Autor:** <nombre> · **Issue:** NN
 - **Pregunta:** <qué queremos saber>
 - **Resultado esperado:** <que esperamos obtener y de dónde sale esa expectativa>
 
@@ -48,7 +48,7 @@ La plantilla del registro tendrá este esqueleto
 <summary>Ver ejemplo rellenado</summary>
 
 # Tiempo plate solving
-- **Fecha:** 2026-12-10 · **Autor:** Adriana · **Issue:** #16
+- **Fecha:** 2026-12-10 · **Autor:** Adriana · **Issue:** 16
 - **Pregunta:** Comprobar si el plate solving realmente tarda 12-17 ms
 - **Resultado esperado:** 12-17 ms por solve, según la cifra del ROA
 
