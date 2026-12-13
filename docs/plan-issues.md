@@ -75,16 +75,16 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 
 - **Labels:** `diseño`, `docs`
 - **Responsable:** Juan · **Revisores:** Ramón, Mireya; opcional: Santi (requisito de robustez, §5)
-- **Estado:** en revisión (PR #13 del oficial; `docs/diseno/estados.md`).
+- **Estado:** aprobada (PR #13 del oficial, `docs/diseno/estados.md`).
 - **Objetivo:** Documentar los estados del seguimiento y las condiciones de transición entre ellos.
 - **Requisito que cubre:** §5 (pérdida de blanco sin excepciones ni cierres) y §6 (estabilidad y máquina de estados).
 - **Depende de:** 1 (fotogramas ilegibles y descartados) y 2 (qué se publica en cada estado).
 - **Criterios de terminado:**
-  - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
-  - [ ] Incluye diagrama de estados (Mermaid) con los estados de §6: buscando, siguiendo, inestable y perdido.
-  - [ ] Cada transición indica qué evento la dispara, con sus parámetros configurables, y qué se publica en el resultado.
-  - [ ] Define la prioridad entre «inestable» y la señal de montura activa (issue 5).
-  - [ ] Indica cómo se comprobará en un experimento que no hay cierres ni excepciones al perder el blanco.
+  - [x] Documento en `docs/diseno/` revisado y aprobado por el equipo.
+  - [x] Incluye diagrama de estados (Mermaid) con los estados de §6: buscando, siguiendo, inestable y perdido.
+  - [x] Cada transición indica qué evento la dispara, con sus parámetros configurables, y qué se publica en el resultado.
+  - [x] Define la prioridad entre «inestable» y la señal de montura activa (issue 5).
+  - [x] Indica cómo se comprobará en un experimento que no hay cierres ni excepciones al perder el blanco.
 
 ## 5. Contrato de las señales externas (señal de montura y `laser_firing`)
 
@@ -428,5 +428,4 @@ que solo se pueden hacer con el sistema montado.
 | Antonio | Líder | — | 28 | 1 (+ coordinación y memoria) | — |
 
 Las issues compartidas cuentan para cada persona. «Revisa» se calcula con los revisores de las issues 1–27; los paréntesis son revisiones opcionales, y la issue 28 la revisa todo el equipo. La carga de Juan es mayor a propósito: de sus
-contratos de la Fase 1, la 1 y la 3 ya están aprobadas, la 4 en revisión y la 6 en borrador. Jose, Santi y Antonio tienen además el
-análisis, las actas y la coordinación.
+contratos de la Fase 1, la 1, la 3 y la 4 ya están aprobadas y la 6 en borrador. Jose, Santi y Antonio tienen además el análisis, las actas y la coordinación.
