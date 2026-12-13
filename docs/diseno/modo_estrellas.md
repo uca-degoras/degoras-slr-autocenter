@@ -159,9 +159,6 @@ De las funciones indicadas en la tabla anterior, se sustituirá el uso de
 demás funciones, incluida `StarOffset`, se reutilizarán sin modificar la
 librería original. 
 
-A continuación, se presenta una propuesta de los nuevos módulos y de
-cómo se integrarán en `astrometry`:
-
 ### Referencia SuperNOVAS
 
 Documentación de SuperNOVAS (C/C++):
