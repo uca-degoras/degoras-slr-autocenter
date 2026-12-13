@@ -157,7 +157,7 @@ librería original.
 ### Referencia SuperNOVAS
 
 Documentación de SuperNOVAS (C/C++):
-[Documentación C++`de SuperNOVAS](https://sigmyne.github.io/SuperNOVAS/doc/html/cpp/topics.html)
+[Documentación C++ de SuperNOVAS](https://sigmyne.github.io/SuperNOVAS/doc/html/cpp/topics.html)
 
 ### Diseño de verificación de los test de integración
 
