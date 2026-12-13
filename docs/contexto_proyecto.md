@@ -1,41 +1,43 @@
 # Contexto del proyecto: centrado automático por imagen – Estación SLR del ROA
 
-Última actualización: 09/12/2026 (versión consolidada del 03/12/2026 más las respuestas del ROA del 05/12/2026; historial al final).
+Última actualización: 13/12/2026 (versión consolidada del 03/12/2026 más las respuestas del ROA del 05/12/2026; historial al final).
 
 ## 1. Dominio
 **SLR (Satellite Laser Ranging).** La estación dispara pulsos láser a satélites con retrorreflectores y mide el tiempo de ida y vuelta (d = c·t/2) con precisión milimétrica. Usos: órbitas, geodesia, sistemas de referencia y, cada vez más, basura espacial. La estación San Fernando (SFEL) forma parte de la red ILRS.
 
-**El problema.** La montura sigue al objeto con predicciones orbitales, pero queda un desvío residual respecto al eje del telescopio receptor. Hoy lo corrige el operador a mano. Queremos medir automáticamente, en cada fotograma, dónde está el objeto (y el haz láser, si se ve) respecto al centro de la imagen, y dar el desvío en píxeles y en segundos de arco Az/El.
+**El problema.** La montura sigue al objeto con predicciones orbitales, pero queda un desvío residual respecto al eje del telescopio receptor. Hoy lo corrige el operador a mano. Queremos medir automáticamente, en cada fotograma, dónde está el objeto (y el haz láser, si se ve) respecto a un punto de referencia de la imagen, y dar el desvío en píxeles y en segundos de arco Az/El. El ROA integrará esa salida en su bucle de control; nosotros no movemos la montura ni disparamos el láser.
 
 ## 2. Telescopios y cámaras (confirmado por el ROA)
-Ambos telescopios van en la misma montura (la "U"); cada cámara está fija a su telescopio.
+Ambos telescopios van en la misma montura (la "U"); cada cámara está fija a su telescopio. Los valores de calibración son **provisionales**: el ROA volverá a calibrar cuando esté instalado el sistema óptico nuevo.
 
 | | RASA-8 + ASI2600MM Pro | SFEL-RX600 + ASI585MC Pro |
 |---|---|---|
 | Papel | **Apuntador**: campo amplio. Apuntado inicial del haz láser y centrado inicial del objeto/estrella | **Receptor** (telescopio principal, espejo de 600 mm): centrado fino |
-| Cámara | Monocroma, 6248 × 4176, píxel 3,76 µm | Color (Bayer **RGGB**, por confirmar), 3840 × 2160, píxel 2,9 µm |
+| Cámara | Monocroma, 6248 × 4176, píxel 3,76 µm | Color, mosaico Bayer RGGB (según el ROA; se comprueba con la prueba de subplanos), 3840 × 2160, píxel 2,9 µm |
 | Focal efectiva | 400 mm | ~7,89 m (nominal 7,2 m) |
-| Escala | 1,932″/px (plate solving) | **0,0758 ± 0,0003″/px** (parejas de estrellas Gaia DR3) |
+| Escala | **1,9325 ± 0,0003″/px** (plate solving; 1σ entre campos) | **0,0758 ± 0,0003″/px** (parejas de estrellas Gaia DR3; presupuesto de error). Comprobación: 206,265 × 2,9 µm / 7890 mm ≈ 0,0758 |
 | Campo | 3,35° × 2,24° | 4,85′ × 2,73′ |
 | Ejes de imagen | x = +Az, arriba = +El | x = +Az, arriba = +El |
-| Giro respecto a la montura | −0,76° ± 0,09° | +1,0° ± 0,2° |
+| Giro respecto a la montura | −0,76° ± 0,09° (dispersión 1σ de 4 medidas), fijo | +1,0° ± 0,2° (presupuesto de error), fijo |
 | Paridad | Normal (sin espejo) | Normal (sin espejo) |
-| Eje del telescopio | Centro de la imagen | **Desconocido** (falta el píxel del detector C-SPAD) |
+| Volteo de captura (ASICap) | `Flip = Horizon` | `Flip = None` |
+| Eje del telescopio | Centro de la imagen | **Se supone centrado** (centro del sensor) hasta medir el píxel del C-SPAD |
 | Láser visible | Sí | Sí, pero bastante más difícil de ver |
 
-Ojo: en el mensaje de Discord aparece "0,0003″/px" para la ASI585MC; es la incertidumbre. La escala es 0,0758″/px (206,265 × 2,9 µm / 7890 mm ≈ 0,0758).
+Las incertidumbres del receptor son presupuestos de error dominados por un sesgo supuesto en el centroide de estrellas saturadas, no 1σ estrictas. El objetivo del ROA es trabajar **al nivel del arcosegundo**: no hace falta afinar más.
 
-**Convención del giro (resumen de calibración de Ángel):** es el ángulo de la cruz Az/El de la montura vista en la imagen, positivo en sentido antihorario, y se aplica a la imagen. Con +1,0° (receptor) la dirección +El se inclina 1° hacia la izquierda; con −0,76° (RASA), 0,76° hacia la derecha. Comprobable con sus números de Polaris y Matar.
+**Convención del giro:** es el ángulo de la cruz Az/El de la montura vista en la imagen, positivo en sentido antihorario, y se aplica a la imagen. Con +1,0° (receptor) la dirección +El se inclina 1° hacia la izquierda; con −0,76° (RASA), 0,76° hacia la derecha. Verificada con Matar: el modelo de `dpot` da −18,12″ / −39,72″ frente a los −18″ / −40″ medidos por el ROA.
 
 **Consecuencias:**
-- **Conversión px → Az/El**: hay que aplicar escala **y** giro de cada cámara. "Arriba = +El" implica que la fila de píxel crece hacia −El (signo invertido en y). Ángel expresa los desvíos en el cielo como **dAz·cos(El)** y dEl; para la montura (encoder) dAz = (dAz·cos El)/cos El. Confirmar cuál quiere en la salida.
-- **Muestreo**: con seeing ~2,7″, una estrella ocupa ~36 px de FWHM en la ASI585MC (muy sobremuestreada: se puede reducir resolución para ganar velocidad sin perder precisión) y ~1,4 px en la RASA (submuestreada: ahí el centroide subpíxel sí es crítico).
-- **Saturación**: muchas estrellas brillantes saturan en RAW8. El FWHM de una estrella saturada no es el seeing, y el centroide puede sesgarse. Hay que detectar y marcar saturación.
-- **Centro de imagen ≠ eje del receptor ≠ centro del diafragma**: el diafragma de campo de SFEL está desplazado unos (+45…+53, +41…+80) px del centro, y el píxel del C-SPAD no se conoce. El punto de referencia debe ser **configurable** (por defecto, centro de imagen).
-- **Agrupación 2×2**: todo el material está en Bin 1, sin agrupar. Ángel cree que la calibración también se hizo sin agrupación (lo revisará), aunque sus imágenes muestran picos de 1020 = 4 × 255. Agrupar puede dar una solución buena y más rápida: queda como experimento.
+- **Conversión px → Az/El**: escala **y** giro de cada cámara; la fila de píxel crece hacia −El. Desvío = **objeto − referencia** (confirmado por el ROA).
+- **Salida en dos formas**: corrección en cielo (dAz·cos El, dEl) siempre; corrección de encoder (dAz = dAz·cos El / cos El) cuando se conoce la elevación.
+- **Muestreo**: con seeing ~2,7″, una estrella ocupa ~36 px de FWHM en la ASI585MC (sobremuestreada: se puede reducir resolución sin perder precisión) y ~1,4 px en la RASA (submuestreada: el centroide subpíxel es crítico).
+- **Saturación**: muchas estrellas brillantes saturan en RAW8; su FWHM no es el seeing y su centroide puede sesgarse. Hay que detectarla y marcarla.
+- **Puntos de referencia**: centro del sensor (por defecto), diafragma de campo de SFEL y eje del receptor. El diafragma **no está del todo sujeto y se mueve un poco**: su posición es un dato medido por sesión (desplazado unos +45…+53, +41…+80 px del centro en las medidas disponibles). El eje del C-SPAD se supone centrado.
+- **Agrupación 2×2**: todo el material está en Bin 1. Ángel cree que la calibración también se hizo sin agrupar (iba a revisarlo), aunque sus imágenes muestran picos de 1020 = 4 × 255. Agrupar o usar superpíxeles en SFEL queda como experimento.
 
 ## 3. Datos
-- **No hay FITS**: el sistema real trabaja con imágenes en memoria, que no se almacenan. Para pruebas: **PNG y vídeos**. CFITSIO no es necesario.
+- **No hay FITS**: el sistema real trabaja con imágenes en memoria. Para pruebas: **PNG y vídeos AVI** de ASICap. CFITSIO no es necesario.
 - **RAW8** por ahora; RAW16 más adelante.
 - **Material disponible**: series de calibración de la noche del 28/10/2026 (Polaris, Matar, Altair, FK5 1481), de las dos cámaras, entregadas con el paquete del ROA (§4). Las imágenes (4,1 GB) no van al repositorio.
 - **Vídeos reales de pasadas: pendientes.** En ellos los operadores mueven el haz y la montura, y el objeto "se vuelve loco" mientras la montura se estabiliza: hay que detectar y descartar esos tramos.
@@ -88,14 +90,14 @@ Librería estática C++17 `DegorasOpticalTracking` (namespace `dpot`), integrada
 - **Licencia**: el repositorio va bajo **GPL-3.0-or-later**, como `dpot`. El copyright de nuestro código va a nombre de los autores; el ROA nos citará como colaboradores al integrarlo. Los ficheros de faster-astap conservan su licencia MPL-2.0.
 
 ## 6. Flujo de procesado (propuesta)
-1. **Estabilidad**: detectar maniobras de la montura/haz (salto brusco del centroide, emborronamiento, cambio global de la imagen) y marcar el fotograma como "inestable" sin usarlo para el vector.
-2. **Preprocesado**: fondo (mediana móvil o por zonas), ruido, máscara del diafragma, saturación.
-3. **Detección y centroide**: fondo + kσ, centroide en ventana; para SFEL, opcionalmente superpíxel/binning.
-4. **Desvío**: respecto al punto de referencia configurable, en px y en arcsec Az/El (escala + giro + signos).
-5. **Haz láser**: verde en la 585MC; forma/temporal en la 2600MM.
+1. **Estabilidad**: detectar maniobras de la montura o del haz (salto brusco del centroide, emborronamiento, cambio global de la imagen, señal de montura) y marcar el fotograma como "inestable" sin usarlo para el vector.
+2. **Preprocesado**: fondo, ruido, máscara del diafragma y saturación (detectada en bruto, antes de filtrar).
+3. **Detección y centroide**: fondo + kσ, centroide en ventana; en SFEL, opcionalmente superpíxel o agrupación.
+4. **Desvío**: respecto al punto de referencia configurable, en px y en arcsec Az/El.
+5. **Haz láser**: verde en la 585MC; forma o diferencia temporal en la 2600MM.
 6. **Salida**: estructura → JSON, etiquetas y overlay.
 
-Máquina de estados: *buscando → siguiendo → inestable (maniobra) → siguiendo*, y *perdido* (último valor congelado).
+Máquina de estados: *buscando → siguiendo → inestable (maniobra) → siguiendo*, y *perdido* (último valor congelado). Detalle en `docs/diseno/estados.md`.
 
 ## 7. Entorno de desarrollo
 - **Generador**: github.com/AngelVeraHerrera/WindowsDevDrive-Env-Setup. Configuración oficial: `drivenv-cfg_proc-video_v1.0.0.json` (Degoras Project PoC-proc-video, 9/11/2026).
@@ -132,7 +134,10 @@ Targets CMake separados; Qt solo en `apps/gui`.
 | 2026-10-29, 0h UTC | 0,142830 | 0,318192 | −0,0526037 |
 
   TAI−UTC = 37 s. Hacia las 19:12 UTC del 28/10 (fracción ≈ 0,8): xp ≈ 0,143114″, yp ≈ 0,318242″, UT1−UTC ≈ −0,052441 s.
-- **Unidades en SuperNOVAS 1.8.0**: UT1−UTC en segundos; en `novas_eop` el movimiento del polo va en ″, y en `novas_frame` se guarda en mas (miliarcosegundos). Las unidades de xp, yp en `novas_make_frame` hay que confirmarlas (probablemente mas: multiplicar por 1000). Desde la 1.8 la lista de segundos intercalares va fijada en la librería; comprobar con una prueba numérica si `novas_set_time` ignora el parámetro.
+- **Unidades en SuperNOVAS 1.8.0** (comprobadas en el código fuente de la v1.8.0):
+  - UT1−UTC en segundos.
+  - `xp`, `yp` en `novas_make_frame()` van en mas (miliarcosegundos): los EOP del IERS vienen en segundos de arco (`novas_eop` los guarda en ″) y se multiplican por 1000. Fuente: documentación de `novas_make_frame()` en `src/c99/frames.c`.
+  - Desde la 1.8, `novas_set_time()` no usa el parámetro `leap`: toma los segundos intercalares de su tabla interna. Se puede pasar 37, pero no tiene efecto (la documentación recomienda 0 o −1). Fuente: documentación de `novas_set_time()` en `src/c99/timescale.c`. Comprobado numéricamente el 13/12/2026.
 - **Flujo recomendado**: `novas_make_frame` → `novas_sky_pos` → `novas_app_to_hor`, con el modelo de refracción elegido.
 - **Refracción** — Requisito (ROA, 17/11/2026): presión, temperatura y humedad de la noche, buscadas en un histórico meteorológico; si no se encuentran, atmósfera estándar a nivel del mar. La presión es la de la estación (a 98 m), no el QNH de los METAR. La fuente de los valores se cita en el registro de experimentos. La humedad se rellena a mano en el observador.
 
@@ -147,7 +152,6 @@ Targets CMake separados; Qt solo en `apps/gui`.
 - Registro meteorológico propio de la estación (presión, temperatura y humedad) de la noche del 28/10, como fuente mejor que el histórico público; el criterio de refracción ya lo fijó Ángel el 17/11 (§9). Preguntado antes del 07/12.
 - Si nuestro código debe ser C++17 para integrarlo en Degoras (hoy C++20); preguntado a Ángel el 07/12.
 - Cómo entrega DegorasASI los fotogramas (callback, lectura bloqueante o cola propia); preguntado a Ángel el 07/12.
-- Unidades de xp, yp en `novas_make_frame` y tratamiento de los segundos intercalares en SuperNOVAS 1.8.0.
 - Si al final hay ZMQ, añadir zeromq/cppzmq a la configuración.
 
 ## 11. Organización
@@ -168,6 +172,7 @@ Targets CMake separados; Qt solo en `apps/gui`.
 - **07/12/2026**: los tests de integración de `dpot` con la base D80 funcionan en el equipo. Enviado al ROA el estado del proyecto con nuevas preguntas (C++17, DegorasASI, registro de la montura) y la petición de FFmpeg en el entorno.
 - **08/12/2026**: plan de la Fase 3 aprobado; issues 18–28 creadas como #42–#52. Portabilidad a Linux/UNIX añadida como requisito del entorno (§7).
 - **09/12/2026**: el criterio de refracción (§9) se marca como requisito del ROA del 17/11; la pregunta abierta queda limitada al registro meteorológico propio de la estación.
+- **13/12/2026**: cerradas las preguntas sobre SuperNOVAS 1.8.0 (unidades de `xp`/`yp` en mas; `leap` sin efecto en `novas_set_time`) con el código fuente (§9).
 
 **Correspondencia con la numeración anterior** (los contratos y el plan de issues escritos antes del 03/12 citan la antigua):
 

@@ -38,7 +38,7 @@
                   • Shot noise: Poisson(max(0, combined))
                   • Ruido de lectura: + Normal(0, read_noise)
             8. Cuantización RAW8: clip(round(noisy), 0, 255) -> uint8
-            9. Guardar NNNN.png, NNNN.txt y añadir entrada en ground_truth.json
+            9. Guardar <prefijo>_NNNN.PNG, <prefijo>_NNNN.PNG.txt y añadir entrada en ground_truth.json
    ```
 
    ---
@@ -74,10 +74,14 @@
    - La amplitud de cada paso se divide por `steps` (`amp_step = amplitude / len(ts)`), de modo que el **flujo total integrado se conserva** y el pico de brillo cae cuando el objeto se mueve rápido durante la exposición.
    - Para el satélite se usa `trail = (vx * 0.5, vy * 0.5)` porque el tiempo de exposición (`100 ms`) es menor que el periodo real entre fotogramas (`~240–286 ms`).
 
-   ### 4.3 Amplitudes y saturación
+   ### 4.3 Amplitudes, SNR con ruido de fondo y saturación
+   - Ruido total de fondo (shot noise del cielo + ruido de lectura en cuadratura):
+     $$\sigma_{\text{fondo}} = \sqrt{\text{bg\_level} + \sigma_{\text{lectura}}^2}$$
+     donde `bg_level = max(brightness, sky_bg)` en `585MC` y `max(0, sky_bg)` en `RASA` (`~4.27 ADU` en `RASA` con cielo `12`, `~7.16 ADU` en `585MC` con cielo `45`).
    - Estrellas normales: `rng.uniform(8.0, 65.0) * read_noise` (`20..162.5 ADU` sobre el fondo).
    - Con `--saturate`: la estrella `0` recibe `255 * 1.4 = 357 ADU` para garantizar saturación en `255` en varios píxeles centrales sin destruir la pendiente exterior. En `ground_truth.json` se marca `"saturated": true` si `sky_bg + star_amp >= 255`.
-   - Satélite: `amplitude = satellite_snr * read_noise`.
+   - Satélite: `amplitude = satellite_snr * bg_noise` (SNR pico nominal respecto al ruido total del fondo).
+   - Haz láser: `beam_amp = laser_snr * bg_noise * laser_gain_factor` (en `585MC`, `laser_gain_factor = 0.25`, por lo que `ground_truth.json` guarda el `peak_snr` efectivo `laser_snr * 0.25`).
 
    ---
 
@@ -88,7 +92,7 @@
 
    1. **Geometría de ejes**:
       Dado el ángulo $\theta$ (de la punta hacia el borde de entrada), el vector unitario del eje es $\mathbf{u} = (\cos\theta, \sin\theta)$ y su normal $\mathbf{n} = (-\sin\theta, \cos\theta)$.
-      `ray_exit_distance` calcula la distancia $s_{\text{exit}}$ hasta cortar el borde del sensor (`base_x, base_y`), y se construye una **caja delimitadora ajustada** alrededor del cono para no procesar la imagen entera.
+      `ray_exit_distance` calcula la distancia $s_{\text{exit}}$ hasta cortar el borde del sensor y `clip_ray_to_field_stop` la recorta también contra el círculo del diafragma cuando está activo (`585MC` sin `--no-field-stop`), obteniendo los extremos visibles (`tip_x, tip_y` y `base_x, base_y`). Se construye una **caja delimitadora ajustada** alrededor del cono para no procesar la imagen entera.
 
    2. **Coordenadas locales en el cono**:
       Para cada píxel `(x, y)` dentro de la caja:
@@ -110,7 +114,7 @@
       donde $h(s)$ crece suavemente de `0` en la punta a `0.22` en la zona ancha (`broadness`). Esto reproduce un núcleo casi gaussiano en la punta y un perfil ligeramente plano/hueco (bordes algo más brillantes que el centro) en la base del cono, como el observado en los cortes transversales de `LAGEOS2`.
 
    ### 5.2 Haz rectilíneo (`render_laser_line`, por defecto en `585MC`)
-   En el campo estrecho del receptor (`4.85' × 2.73'`), la perspectiva cónica es imperceptible en unos pocos minutos de arco. Se dibuja un segmento desde `(x1, y1)` hasta `(tip_x, tip_y)` usando la distancia mínima punto-segmento $d_{\perp}$ con perfil gaussiano transversal $\exp(-d_\perp^2 / (2\sigma_{\text{line}}^2))$ y $\sigma_{\text{line}} = \max(1.8, 0.4\,\sigma)$, restringido a su caja delimitadora.
+   En el campo estrecho del receptor (`4.85' × 2.73'`), la perspectiva cónica es imperceptible en unos pocos minutos de arco. Se dibuja un segmento desde `(x1, y1)` hasta `(tip_x, tip_y)` usando la distancia mínima punto-segmento $d_{\perp}$ con perfil gaussiano transversal $\exp(-d_\perp^2 / (2\sigma_{\text{line}}^2))$ y $\sigma_{\text{line}} = \max(1.8, 0.4\,\sigma)$, restringido a su caja delimitadora. Cuando el diafragma de campo está activo, `clip_ray_to_field_stop` recorta el segmento `[0, seg_len]` al círculo `(cx, cy, radius)` antes de renderizar y guardar `ground_truth.json` (si el rayo queda completamente fuera del círculo, `laser_beam` se guarda como `null`).
 
    ### 5.3 Variación entre semillas y fotogramas
    - Si no se fijan `--beam-tip` ni `--beam-angle`, ambos se sortean con `rng` al inicio de la serie.

@@ -82,7 +82,7 @@ def parsear():
     parser.add_argument("--star-trail-angle", type=float, default=None,
                         help="Ángulo del trazo estelar en grados (por defecto aleatorio según --seed)")
     parser.add_argument("--satellite-snr", type=float, default=4.5,
-                        help="SNR pico del satélite tenue (0 = sin satélite)")
+                        help="SNR pico nominal del satélite respecto al ruido total de fondo (cielo + lectura; 0 = sin satélite)")
     parser.add_argument("--satellite-pos", type=float, nargs=2, metavar=("X", "Y"), default=None,
                         help="Posición inicial (X Y) del satélite en px (por defecto aleatoria según --seed)")
     parser.add_argument("--satellite-vel", type=float, nargs=2,
@@ -92,7 +92,7 @@ def parsear():
     parser.add_argument("--beam-style", type=str, default="auto", choices=["auto", "cone", "line"],
                         help="Modelo del haz: auto (cono en RASA, línea en 585MC), cone o line")
     parser.add_argument("--laser-snr", type=float, default=45.0,
-                        help="SNR pico de referencia del haz láser (en la punta del cono o eje de línea)")
+                        help="SNR pico de referencia del haz láser sobre el ruido total de fondo (en 585MC se escala por 0.25)")
     parser.add_argument("--beam-tip", type=float, nargs=2, metavar=("X", "Y"), default=None,
                         help="Coordenadas (X Y) de la punta del haz en px (por defecto aleatoria según --seed)")
     parser.add_argument("--beam-angle", type=float, default=None,
@@ -105,6 +105,8 @@ def parsear():
                         help="Probabilidad [0..1] de que el haz esté visible en cada fotograma")
     parser.add_argument("--saturate", action="store_true", help="Forzar saturación en estrella brillante")
     parser.add_argument("--seed", type=int, default=42, help="Semilla fija para reproducibilidad")
+    parser.add_argument("--prefix", type=str, default="2026-10-28-1924_4-CapObj",
+                        help="Prefijo ASICap de salida (<prefijo>_NNNN.PNG y <prefijo>_NNNN.PNG.txt)")
     parser.add_argument("--out-dir", type=Path, required=True, help="Directorio de salida")
     return parser.parse_args()
 
@@ -152,21 +154,52 @@ def ray_exit_distance(x0, y0, ux, uy, width, height):
     return min(pos) if pos else 0.0
 
 
-def render_laser_cone(img, tip_x, tip_y, angle_rad, amplitude, sigma_tip, spread=0.24):
+def clip_ray_to_field_stop(x0, y0, ux, uy, s_max, field_stop):
+    """Recorta el intervalo [0, s_max] del rayo contra el círculo del diafragma."""
+    if s_max <= 0.0:
+        return None
+    if field_stop is None:
+        return 0.0, float(s_max)
+
+    dx = x0 - field_stop["cx"]
+    dy = y0 - field_stop["cy"]
+    r = field_stop["radius"]
+    b = dx * ux + dy * uy
+    c = dx * dx + dy * dy - r * r
+    disc = b * b - c
+    if disc <= 0.0:
+        return None
+
+    sqrt_disc = float(np.sqrt(disc))
+    s_start = max(0.0, -b - sqrt_disc)
+    s_end = min(float(s_max), -b + sqrt_disc)
+    if s_end <= s_start:
+        return None
+    return s_start, s_end
+
+
+def render_laser_cone(img, tip_x, tip_y, angle_rad, amplitude, sigma_tip, spread=0.24, field_stop=None):
     """Dibuja un haz láser cónico en perspectiva (retrodispersión Rayleigh).
 
-    El haz nace ancho y tenue en el borde de entrada de la imagen y converge
-    hacia la punta brillante `(tip_x, tip_y)` en dirección contraria a `angle_rad`.
-    Reproduce la geometría y perfil transversal observados en la RASA-8.
+    El haz nace ancho y tenue en el borde de entrada de la imagen (o del diafragma
+    si está activo) y converge hacia la punta brillante `(tip_x, tip_y)` en dirección
+    contraria a `angle_rad`. Reproduce la geometría y perfil transversal observados
+    en la RASA-8.
     """
     h, w = img.shape
     ux, uy = float(np.cos(angle_rad)), float(np.sin(angle_rad))
     nx, ny = -uy, ux
 
-    s_exit = ray_exit_distance(tip_x, tip_y, ux, uy, w, h)
-    if s_exit <= 1.0:
-        return tip_x, tip_y
+    s_rect = ray_exit_distance(tip_x, tip_y, ux, uy, w, h)
+    clipped = clip_ray_to_field_stop(tip_x, tip_y, ux, uy, s_rect, field_stop)
+    if clipped is None:
+        return None
+    s_start, s_exit = clipped
+    if (s_exit - s_start) <= 1.0:
+        return None
 
+    vis_tip_x = tip_x + s_start * ux
+    vis_tip_y = tip_y + s_start * uy
     base_x = tip_x + s_exit * ux
     base_y = tip_y + s_exit * uy
 
@@ -174,14 +207,14 @@ def render_laser_cone(img, tip_x, tip_y, angle_rad, amplitude, sigma_tip, spread
     pad_tip = 4.0 * sigma_tip
     pad_base = 3.5 * (sigma_tip + spread * s_exit)
     xs_pts = [
-        tip_x - pad_tip * abs(nx) - pad_tip * abs(ux),
-        tip_x + pad_tip * abs(nx) + pad_tip * abs(ux),
+        vis_tip_x - pad_tip * abs(nx) - pad_tip * abs(ux),
+        vis_tip_x + pad_tip * abs(nx) + pad_tip * abs(ux),
         base_x - pad_base * abs(nx) + 4.0 * abs(ux),
         base_x + pad_base * abs(nx) + 4.0 * abs(ux),
     ]
     ys_pts = [
-        tip_y - pad_tip * abs(ny) - pad_tip * abs(uy),
-        tip_y + pad_tip * abs(ny) + pad_tip * abs(uy),
+        vis_tip_y - pad_tip * abs(ny) - pad_tip * abs(uy),
+        vis_tip_y + pad_tip * abs(ny) + pad_tip * abs(uy),
         base_y - pad_base * abs(ny) + 4.0 * abs(uy),
         base_y + pad_base * abs(ny) + 4.0 * abs(uy),
     ]
@@ -190,7 +223,7 @@ def render_laser_cone(img, tip_x, tip_y, angle_rad, amplitude, sigma_tip, spread
     ymin = max(0, int(np.floor(min(ys_pts))))
     ymax = min(h, int(np.ceil(max(ys_pts))) + 1)
     if xmin >= xmax or ymin >= ymax:
-        return base_x, base_y
+        return vis_tip_x, vis_tip_y, base_x, base_y
 
     yy = np.arange(ymin, ymax, dtype=np.float32)[:, None] - np.float32(tip_y)
     xx = np.arange(xmin, xmax, dtype=np.float32)[None, :] - np.float32(tip_x)
@@ -218,7 +251,7 @@ def render_laser_cone(img, tip_x, tip_y, angle_rad, amplitude, sigma_tip, spread
 
     beam_patch = np.where(u < np.float32(4.5), longitudinal * transverse, np.float32(0.0))
     img[ymin:ymax, xmin:xmax] += beam_patch
-    return base_x, base_y
+    return vis_tip_x, vis_tip_y, base_x, base_y
 
 
 def render_laser_line(img, x1, y1, x2, y2, amplitude, sigma_width):
@@ -257,7 +290,8 @@ def make_field_stop_mask(width, height):
     yy = np.arange(height, dtype=np.float32)[:, None]
     xx = np.arange(width, dtype=np.float32)[None, :]
     dist = np.hypot(xx - np.float32(cx), yy - np.float32(cy))
-    mask = 1.0 / (1.0 + np.exp((dist - np.float32(radius)) / np.float32(edge_softness)))
+    exponent = np.clip((dist - np.float32(radius)) / np.float32(edge_softness), np.float32(-60.0), np.float32(60.0))
+    mask = np.float32(1.0) / (np.float32(1.0) + np.exp(exponent))
     info = {
         "cx": round(float(cx), 2),
         "cy": round(float(cy), 2),
@@ -352,6 +386,8 @@ def main():
     max_adu = profile["max_adu"]
     read_noise = profile["read_noise"]
     sky_bg = args.sky_bg if args.sky_bg is not None else profile["sky_bg_default"]
+    bg_level = max(float(profile["brightness"]), float(sky_bg)) if profile["bayer"] == "RGGB" else max(0.0, float(sky_bg))
+    bg_noise = float(np.sqrt(bg_level + read_noise * read_noise))
     num_stars = args.num_stars if args.num_stars is not None else profile["default_num_stars"]
 
     rng = np.random.default_rng(args.seed)
@@ -398,7 +434,7 @@ def main():
     else:
         sat_x0 = rng.uniform(width * 0.2, width * 0.8)
         sat_y0 = rng.uniform(height * 0.2, height * 0.8)
-    sat_amp = args.satellite_snr * read_noise
+    sat_amp = args.satellite_snr * bg_noise
 
     # Configuración del haz láser (variado según --seed y parámetros CLI)
     beam_style = profile["default_beam_style"] if args.beam_style == "auto" else args.beam_style
@@ -418,7 +454,8 @@ def main():
         if args.beam_angle is not None
         else float(rng.uniform(0.0, 360.0))
     )
-    beam_amp = args.laser_snr * read_noise * profile["laser_gain_factor"]
+    beam_amp = args.laser_snr * bg_noise * profile["laser_gain_factor"]
+    effective_beam_snr = round(float(args.laser_snr * profile["laser_gain_factor"]), 4)
     sigma_tip = max(1.8, min(width, height) * 0.0012, sigma * 0.8)
 
     ground_truth = {
@@ -429,8 +466,10 @@ def main():
         "seeing_arcsec": None if args.fwhm is not None else args.seeing,
         "fwhm_px": round(float(fwhm_px), 4),
         "sky_bg_adu": round(float(sky_bg), 2),
+        "bg_noise_adu": round(bg_noise, 4),
         "field_stop": field_stop_info,
         "seed": args.seed,
+        "prefix": args.prefix,
         "width": width,
         "height": height,
         "bit_depth": 8,
@@ -479,43 +518,51 @@ def main():
             angle_rad = float(np.deg2rad(angle_deg))
 
             if beam_style == "cone":
-                base_x, base_y = render_laser_cone(
-                    laser_layer, tip_x, tip_y, angle_rad, beam_amp, sigma_tip, args.beam_spread
+                cone_pts = render_laser_cone(
+                    laser_layer, tip_x, tip_y, angle_rad, beam_amp, sigma_tip,
+                    args.beam_spread, field_stop=field_stop_info
                 )
-                beam_info = {
-                    "style": "cone",
-                    "tip_x": round(tip_x, 4),
-                    "tip_y": round(tip_y, 4),
-                    "base_x": round(float(base_x), 4),
-                    "base_y": round(float(base_y), 4),
-                    "x1": round(float(base_x), 4),
-                    "y1": round(float(base_y), 4),
-                    "x2": round(tip_x, 4),
-                    "y2": round(tip_y, 4),
-                    "angle_deg": round(angle_deg, 3),
-                    "spread": args.beam_spread,
-                    "peak_snr": args.laser_snr,
-                }
+                if cone_pts is not None:
+                    vis_tip_x, vis_tip_y, base_x, base_y = cone_pts
+                    beam_info = {
+                        "style": "cone",
+                        "tip_x": round(float(vis_tip_x), 4),
+                        "tip_y": round(float(vis_tip_y), 4),
+                        "base_x": round(float(base_x), 4),
+                        "base_y": round(float(base_y), 4),
+                        "x1": round(float(base_x), 4),
+                        "y1": round(float(base_y), 4),
+                        "x2": round(float(vis_tip_x), 4),
+                        "y2": round(float(vis_tip_y), 4),
+                        "angle_deg": round(angle_deg, 3),
+                        "spread": args.beam_spread,
+                        "peak_snr": effective_beam_snr,
+                    }
             else:
                 ux, uy = float(np.cos(angle_rad)), float(np.sin(angle_rad))
                 s_exit = ray_exit_distance(tip_x, tip_y, ux, uy, width, height)
                 seg_len = min(s_exit, min(width, height) * 0.45)
-                x1 = tip_x + seg_len * ux
-                y1 = tip_y + seg_len * uy
-                line_sigma = max(1.8, sigma * 0.4)
-                render_laser_line(laser_layer, x1, y1, tip_x, tip_y, beam_amp, line_sigma)
-                beam_info = {
-                    "style": "line",
-                    "tip_x": round(tip_x, 4),
-                    "tip_y": round(tip_y, 4),
-                    "x1": round(float(x1), 4),
-                    "y1": round(float(y1), 4),
-                    "x2": round(tip_x, 4),
-                    "y2": round(tip_y, 4),
-                    "angle_deg": round(angle_deg, 3),
-                    "sigma_px": round(float(line_sigma), 4),
-                    "peak_snr": args.laser_snr,
-                }
+                clipped = clip_ray_to_field_stop(tip_x, tip_y, ux, uy, seg_len, field_stop_info)
+                if clipped is not None and (clipped[1] - clipped[0]) > 1.0:
+                    s_start, s_end = clipped
+                    vis_tip_x = tip_x + s_start * ux
+                    vis_tip_y = tip_y + s_start * uy
+                    x1 = tip_x + s_end * ux
+                    y1 = tip_y + s_end * uy
+                    line_sigma = max(1.8, sigma * 0.4)
+                    render_laser_line(laser_layer, x1, y1, vis_tip_x, vis_tip_y, beam_amp, line_sigma)
+                    beam_info = {
+                        "style": "line",
+                        "tip_x": round(float(vis_tip_x), 4),
+                        "tip_y": round(float(vis_tip_y), 4),
+                        "x1": round(float(x1), 4),
+                        "y1": round(float(y1), 4),
+                        "x2": round(float(vis_tip_x), 4),
+                        "y2": round(float(vis_tip_y), 4),
+                        "angle_deg": round(angle_deg, 3),
+                        "sigma_px": round(float(line_sigma), 4),
+                        "peak_snr": effective_beam_snr,
+                    }
 
         if profile["bayer"] == "RGGB":
             combined = apply_bayer_rggb(
@@ -530,16 +577,17 @@ def main():
         noisy += rng.normal(0.0, read_noise, size=combined.shape).astype(np.float32)
         quantized = np.clip(np.rint(noisy), 0, max_adu).astype(np.uint8)
 
-        stem = f"{idx:04d}"
-        png_path = args.out_dir / f"{stem}.png"
-        txt_path = args.out_dir / f"{stem}.txt"
+        stem = f"{args.prefix}_{idx:04d}"
+        png_name = f"{stem}.PNG"
+        png_path = args.out_dir / png_name
+        txt_path = args.out_dir / f"{png_name}.txt"
 
         Image.fromarray(quantized, mode="L").save(png_path)
         write_asicap_txt(txt_path, profile, width, height)
 
         ground_truth["frames"].append({
             "frame": idx,
-            "file": f"{stem}.png",
+            "file": png_name,
             "saturated_pixels": int(np.sum(quantized == max_adu)),
             "satellite": sat_info,
             "laser_beam": beam_info,

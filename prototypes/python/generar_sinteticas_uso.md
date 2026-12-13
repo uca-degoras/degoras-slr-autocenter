@@ -1,6 +1,6 @@
 # Guía de uso de `generar_sinteticas.py`
 
-> Script de **PRUEBA** (Issue #26 / Plan #13). Genera series sintéticas de fotogramas PNG en RAW8, sus metadatos `.txt` estilo ASICap y un fichero `ground_truth.json` con la posición exacta de cada objeto para validar prototipos de detección, centroide y haz láser.
+> Script de **PRUEBA** (Issue #26 / Plan #13 · registro en [2026-12-13_imagenes_sinteticas.md](../../docs/experimentos/2026-12-13_imagenes_sinteticas.md)). Genera series sintéticas de fotogramas PNG en RAW8, sus metadatos `.PNG.txt` estilo ASICap y un fichero `ground_truth.json` con la posición exacta de cada objeto para validar prototipos de detección, centroide y haz láser.
 
 ## 1. Requisitos e invocación básica
 
@@ -44,7 +44,8 @@ Los valores físicos proceden de [contexto_proyecto.md](file:///s:/workspace/deg
 | Opción | Tipo / Defecto | Qué hace |
 |---|---|---|
 | `--camera {RASA,585MC}` | Obligatoria | Selecciona el perfil físico y de cabecera ASICap. |
-| `--out-dir RUTA` | Obligatoria | Carpeta donde se escriben `NNNN.png`, `NNNN.txt` y `ground_truth.json` (se crea si no existe). |
+| `--out-dir RUTA` | Obligatoria | Carpeta donde se escriben `<prefijo>_NNNN.PNG`, `<prefijo>_NNNN.PNG.txt` y `ground_truth.json` (se crea si no existe). |
+| `--prefix STR` | `str`, `2026-10-28-1924_4-CapObj` | Prefijo ASICap (`AAAA-MM-DD-HHMM_d-CapObj`) para que `PngSequenceSource` reconozca la serie. |
 | `--num-frames N` | `int`, `10` | Número de fotogramas de la serie (`0000` a `N-1`). |
 | `--width W` | `int`, nativa | Ancho en píxeles. Útil reducirlo (p. ej. `512` u `800`) para series rápidas de test. |
 | `--height H` | `int`, nativa | Alto en píxeles. |
@@ -72,7 +73,7 @@ Los valores físicos proceden de [contexto_proyecto.md](file:///s:/workspace/deg
 
 | Opción | Tipo / Defecto | Qué hace |
 |---|---|---|
-| `--satellite-snr SNR` | `float`, `4.5` | Relación señal/ruido pico del satélite respecto al ruido de lectura (`amplitud = SNR * 2.5`). Pon `0` para generar escenas **sin satélite** (control de falsos positivos). |
+| `--satellite-snr SNR` | `float`, `4.5` | Relación señal/ruido pico nominal del satélite respecto al ruido total de fondo ($\sigma_{\text{fondo}} = \sqrt{\text{fondo} + \sigma_{\text{lectura}}^2}$, con `amplitud = SNR * σ_fondo`). Pon `0` para generar escenas **sin satélite** (control de falsos positivos). |
 | `--satellite-pos X Y` | `float float`, aleatoria | Posición inicial del satélite en el fotograma `0` (en píxeles). Si se omite, se sortea dentro de la zona útil central (o dentro del diafragma en `585MC`). |
 | `--satellite-vel VX VY` | `float float`, `2.0 -1.0` | Desplazamiento en píxeles por fotograma. También genera un trazo intra-fotograma de longitud `0.5 * (VX, VY)` simulando la fracción de exposición respecto al periodo entre fotogramas. |
 
@@ -82,7 +83,7 @@ Los valores físicos proceden de [contexto_proyecto.md](file:///s:/workspace/deg
 |---|---|---|
 | `--laser-beam` | Flag (`False`) | Activa la generación de la traza láser. Sin este flag no hay haz en la serie. |
 | `--beam-style {auto,cone,line}` | `str`, `auto` | `cone`: penacho cónico en perspectiva (realista en `RASA`). `line`: segmento rectilíneo de grosor constante (realista en `585MC`). `auto` elige `cone` para `RASA` y `line` para `585MC`. |
-| `--laser-snr SNR` | `float`, `45.0` | SNR de referencia del haz en la punta (en `585MC` se multiplica por `laser_gain_factor = 0.25` porque es mucho más tenue). |
+| `--laser-snr SNR` | `float`, `45.0` | SNR de referencia del haz en la punta respecto al ruido total de fondo $\sigma_{\text{fondo}}$ (en `585MC` se multiplica por `laser_gain_factor = 0.25` porque es mucho más tenue, y en `ground_truth.json` se guarda el `peak_snr` efectivo). |
 | `--beam-tip X Y` | `float float`, aleatoria | Coordenadas base `(X, Y)` de la punta del haz en píxeles. Si se omite, varía según `--seed`. |
 | `--beam-angle DEG` | `float`, aleatoria | Dirección del eje desde la punta hacia el borde de entrada (`0` = derecha, `90` = abajo, `180` = izquierda, `270` = arriba). |
 | `--beam-spread S` | `float`, `0.24` | Solo en `cone`. Tasa de apertura angular $\mathrm{d}\sigma/\mathrm{d}s$. Con `0.24`, el ancho FWHM crece ~`0.57` px por cada píxel desde la punta (valor medido en `LAGEOS2` real: ~`0.60`). |
@@ -94,11 +95,11 @@ Los valores físicos proceden de [contexto_proyecto.md](file:///s:/workspace/deg
 ## 4. Ficheros generados
 
 En `--out-dir` se crean:
-1. **`0000.png`, `0001.png`, ...**: imágenes en escala de grises de 8 bits (`mode="L"`, `0..255`). En `585MC` contienen el **mosaico Bayer RGGB sin interpolar** (tal como guarda ASICap con `Raw Format = ON`).
-2. **`0000.txt`, `0001.txt`, ...**: ajustes de captura imitando los `.txt` de ASICap para que el lector de `frame_source` (Issue #10/#11) pueda identificar cámara, formato, `Flip`, `StartX/StartY` y `Capture Area Size` (actualizado con `width * height`).
+1. **`<prefijo>_0000.PNG`, `<prefijo>_0001.PNG`, ...** (por defecto `2026-10-28-1924_4-CapObj_NNNN.PNG`): imágenes en escala de grises de 8 bits (`mode="L"`, `0..255`). En `585MC` contienen el **mosaico Bayer RGGB sin interpolar** (tal como guarda ASICap con `Raw Format = ON`).
+2. **`<prefijo>_0000.PNG.txt`, `<prefijo>_0001.PNG.txt`, ...**: ajustes de captura imitando los `.PNG.txt` de ASICap para que `PngSequenceSource` (`frame_source`, Issue #10/#11) pueda reconocer la serie, identificar cámara, formato, `Flip`, `StartX/StartY` y `Capture Area Size` (actualizado con `width * height`).
 3. **`ground_truth.json`**: verdad terreno por serie y por fotograma:
-   - Metadatos globales: `camera`, `model_header`, `bayer`, `scale_arcsec_px`, `seeing_arcsec`, `fwhm_px`, `sky_bg_adu`, `field_stop` (`{cx, cy, radius}` o `null`), `seed`, `width`, `height`, `bit_depth`.
-   - Por fotograma (`frames[i]`): `frame`, `file`, `saturated_pixels`, `satellite` (`{x, y, snr}` o `null`), `laser_beam` (`{style, tip_x, tip_y, base_x, base_y, x1, y1, x2, y2, angle_deg, ...}` o `null`), `stars` (`[{id, x, y, saturated}, ...]`).
+   - Metadatos globales: `camera`, `model_header`, `bayer`, `scale_arcsec_px`, `seeing_arcsec`, `fwhm_px`, `sky_bg_adu`, `bg_noise_adu`, `field_stop` (`{cx, cy, radius}` o `null`), `seed`, `prefix`, `width`, `height`, `bit_depth`.
+   - Por fotograma (`frames[i]`): `frame`, `file`, `saturated_pixels`, `satellite` (`{x, y, snr}` o `null`), `laser_beam` (`{style, tip_x, tip_y, base_x, base_y, x1, y1, x2, y2, angle_deg, ...}` o `null`; en `585MC` con diafragma activo sus extremos quedan recortados al círculo iluminado para coincidir con la traza visible en el PNG), `stars` (`[{id, x, y, saturated}, ...]`).
 
 ---
 
