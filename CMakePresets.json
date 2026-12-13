@@ -35,7 +35,8 @@
         "VCPKG_HOST_TRIPLET": "$env{DP_TRIPLET}",
         "VCPKG_MANIFEST_MODE": "OFF",
         "VCPKG_APPLOCAL_DEPS": "OFF",
-        "CMAKE_PREFIX_PATH": "$env{DP_VCPKG_ROOT}/installed/$env{DP_TRIPLET}"
+        "CMAKE_PREFIX_PATH": "$env{DP_VCPKG_ROOT}/installed/$env{DP_TRIPLET}",
+        "DPOT_DATA_DIR": "S:/workspace/degoras-slr-autocenter"
       },
       "environment": {
         "DP_MSYS_ROOT": "S:/msys64",

@@ -87,23 +87,30 @@ Vease `<preset>` como uno de los cuatro mostrados en la anterior tabla.
 
 Muestra la lista de presets disponibles:
 
-    cmake --list-presets
+    S:\msys64\ucrt64\bin\cmake.exe --list-presets
 
 Configura cmake, leyendo las opciones del preset y preparando la carpeta de compilación. (Paso previo a la compilación obligatorio):
 
-    cmake --preset <preset>
+    S:\msys64\ucrt64\bin\cmake.exe --preset <preset>
 
 Compila:
 
-    cmake --build --preset <preset>
+    S:\msys64\ucrt64\bin\cmake.exe --build --preset <preset>
 
 Ejecuta las pruebas:
 
-    ctest --preset <preset>
+    S:\msys64\ucrt64\bin\ctest.exe --preset <preset>
 
 Atajo para configurar, compilar y probar a la vez:
  
-    cmake --workflow --preset <preset>
+    S:\msys64\ucrt64\bin\cmake.exe --workflow --preset <preset>
 
 Los presets de pruebas terminan con error si el proyecto no registra ningún test (`noTestsAction: error`). Los tests
 `IT_*` salen como Skipped si faltan las bases de estrellas.
+
+Para simplificar la escritura de los comandos, podemos definir funciones para cmake y ctest:
+
+    function cmake { & "S:\msys64\ucrt64\bin\cmake.exe" @args }
+    function ctest { & "S:\msys64\ucrt64\bin\ctest.exe" @args }
+
+Estas funciones se puede crear usando el cmake/ctest alojados en la carpeta de ucrt64 o clang64 independientemente. Por la construcción del proyecto, tenemos dos copias identicas de cmake en dos carpetas distintas. Funcionará para los dos toolchains sin importar que PATH escribas al llamar el ejecutable o creando la función.
