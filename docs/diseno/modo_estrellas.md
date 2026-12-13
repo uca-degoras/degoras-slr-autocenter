@@ -139,7 +139,7 @@ los que pertenecen.
 |  | `sfelSite()` | `pointing` | Reutilizar |
 |  | `toHorizon(position, utc, site)` | `pointing` / `horizon.h` | **Sustituir por SuperNOVAS** |
 |  | `starOffset(camera, x, y)` | `pointing` / `camera_model.h` | Reutilizar |
-|  | `StarOffset` | `pointing` | **La añadimos nosotros**|
+|  | `StarOffset` | `pointing` | Reutilizar**(usa frameToMount internamente)**|
 | **8. Estadísticas** | `mean(values)` | `common` / `stats.h` | Reutilizar |
 |  | `stdev(values)` | `common` / `stats.h` | Reutilizar |
 | **9. Generación de imágenes** | `writeAnnotated(...)` | `main.cpp` | Reutilizar |
