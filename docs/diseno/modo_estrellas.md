@@ -19,9 +19,7 @@ diseño del modo estrellas sobre `dpot`, explicando qué se usa como tal,
 cómo se elige la estrella principal y cómo se obtiene su posición
 predicha en la imagen.
 
-Además indicará qué se debe añadir o sustituir en el diseño original
-para que el cálculo del Az/El aplique nutación, aberración y
-refracción.
+El cálculo de Az/El con SuperNOVAS está en docs/diseno/astrometria.md (#58); los datos y la base D80, en la #29
 
 **Requisitos que cubre:** §4 (`dpot`) y §5 (modo estrellas, plate solving).
 
