@@ -1,0 +1,322 @@
+{
+  "camera": "585MC",
+  "model_header": "ZWO ASI585MC Pro",
+  "bayer": "RGGB",
+  "scale_arcsec_px": 0.0758,
+  "seeing_arcsec": 2.7,
+  "fwhm_px": 35.6201,
+  "sky_bg_adu": 45.0,
+  "bg_noise_adu": 7.1589,
+  "field_stop": {
+    "cx": 410.0,
+    "cy": 316.68,
+    "radius": 275.2
+  },
+  "seed": 2,
+  "prefix": "2026-10-28-1924_4-CapObj",
+  "width": 800,
+  "height": 600,
+  "bit_depth": 8,
+  "frames": [
+    {
+      "frame": 0,
+      "file": "2026-10-28-1924_4-CapObj_0000.PNG",
+      "saturated_pixels": 0,
+      "satellite": {
+        "x": 400.0192,
+        "y": 243.0368,
+        "snr": 4.5
+      },
+      "laser_beam": {
+        "style": "line",
+        "tip_x": 435.7849,
+        "tip_y": 324.9947,
+        "x1": 394.1874,
+        "y1": 591.4253,
+        "x2": 435.7849,
+        "y2": 324.9947,
+        "angle_deg": 98.874,
+        "sigma_px": 6.0506,
+        "peak_snr": 6.25
+      },
+      "stars": [
+        {
+          "id": 0,
+          "x": 399.8363,
+          "y": 455.7359,
+          "saturated": false
+        }
+      ]
+    },
+    {
+      "frame": 1,
+      "file": "2026-10-28-1924_4-CapObj_0001.PNG",
+      "saturated_pixels": 0,
+      "satellite": {
+        "x": 402.0192,
+        "y": 242.0368,
+        "snr": 4.5
+      },
+      "laser_beam": {
+        "style": "line",
+        "tip_x": 431.596,
+        "tip_y": 324.03,
+        "x1": 392.4457,
+        "y1": 591.1765,
+        "x2": 431.596,
+        "y2": 324.03,
+        "angle_deg": 98.337,
+        "sigma_px": 6.0506,
+        "peak_snr": 6.25
+      },
+      "stars": [
+        {
+          "id": 0,
+          "x": 399.8363,
+          "y": 455.7359,
+          "saturated": false
+        }
+      ]
+    },
+    {
+      "frame": 2,
+      "file": "2026-10-28-1924_4-CapObj_0002.PNG",
+      "saturated_pixels": 0,
+      "satellite": {
+        "x": 404.0192,
+        "y": 241.0368,
+        "snr": 4.5
+      },
+      "laser_beam": {
+        "style": "line",
+        "tip_x": 435.61,
+        "tip_y": 325.4557,
+        "x1": 392.0332,
+        "y1": 591.2929,
+        "x2": 435.61,
+        "y2": 325.4557,
+        "angle_deg": 99.309,
+        "sigma_px": 6.0506,
+        "peak_snr": 6.25
+      },
+      "stars": [
+        {
+          "id": 0,
+          "x": 399.8363,
+          "y": 455.7359,
+          "saturated": false
+        }
+      ]
+    },
+    {
+      "frame": 3,
+      "file": "2026-10-28-1924_4-CapObj_0003.PNG",
+      "saturated_pixels": 0,
+      "satellite": {
+        "x": 406.0192,
+        "y": 240.0368,
+        "snr": 4.5
+      },
+      "laser_beam": {
+        "style": "line",
+        "tip_x": 433.4444,
+        "tip_y": 324.5854,
+        "x1": 391.4913,
+        "y1": 591.2569,
+        "x2": 433.4444,
+        "y2": 324.5854,
+        "angle_deg": 98.941,
+        "sigma_px": 6.0506,
+        "peak_snr": 6.25
+      },
+      "stars": [
+        {
+          "id": 0,
+          "x": 399.8363,
+          "y": 455.7359,
+          "saturated": false
+        }
+      ]
+    },
+    {
+      "frame": 4,
+      "file": "2026-10-28-1924_4-CapObj_0004.PNG",
+      "saturated_pixels": 0,
+      "satellite": {
+        "x": 408.0192,
+        "y": 239.0368,
+        "snr": 4.5
+      },
+      "laser_beam": {
+        "style": "line",
+        "tip_x": 431.0497,
+        "tip_y": 323.6241,
+        "x1": 391.9852,
+        "y1": 590.7832,
+        "x2": 431.0497,
+        "y2": 323.6241,
+        "angle_deg": 98.319,
+        "sigma_px": 6.0506,
+        "peak_snr": 6.25
+      },
+      "stars": [
+        {
+          "id": 0,
+          "x": 399.8363,
+          "y": 455.7359,
+          "saturated": false
+        }
+      ]
+    },
+    {
+      "frame": 5,
+      "file": "2026-10-28-1924_4-CapObj_0005.PNG",
+      "saturated_pixels": 0,
+      "satellite": {
+        "x": 410.0192,
+        "y": 238.0368,
+        "snr": 4.5
+      },
+      "laser_beam": {
+        "style": "line",
+        "tip_x": 433.7468,
+        "tip_y": 325.6726,
+        "x1": 394.0396,
+        "y1": 591.4168,
+        "x2": 433.7468,
+        "y2": 325.6726,
+        "angle_deg": 98.498,
+        "sigma_px": 6.0506,
+        "peak_snr": 6.25
+      },
+      "stars": [
+        {
+          "id": 0,
+          "x": 399.8363,
+          "y": 455.7359,
+          "saturated": false
+        }
+      ]
+    },
+    {
+      "frame": 6,
+      "file": "2026-10-28-1924_4-CapObj_0006.PNG",
+      "saturated_pixels": 0,
+      "satellite": {
+        "x": 412.0192,
+        "y": 237.0368,
+        "snr": 4.5
+      },
+      "laser_beam": {
+        "style": "line",
+        "tip_x": 434.4082,
+        "tip_y": 326.5002,
+        "x1": 392.1567,
+        "y1": 591.3009,
+        "x2": 434.4082,
+        "y2": 326.5002,
+        "angle_deg": 99.066,
+        "sigma_px": 6.0506,
+        "peak_snr": 6.25
+      },
+      "stars": [
+        {
+          "id": 0,
+          "x": 399.8363,
+          "y": 455.7359,
+          "saturated": false
+        }
+      ]
+    },
+    {
+      "frame": 7,
+      "file": "2026-10-28-1924_4-CapObj_0007.PNG",
+      "saturated_pixels": 0,
+      "satellite": {
+        "x": 414.0192,
+        "y": 236.0368,
+        "snr": 4.5
+      },
+      "laser_beam": {
+        "style": "line",
+        "tip_x": 433.7206,
+        "tip_y": 323.9344,
+        "x1": 390.2354,
+        "y1": 590.4096,
+        "x2": 433.7206,
+        "y2": 323.9344,
+        "angle_deg": 99.268,
+        "sigma_px": 6.0506,
+        "peak_snr": 6.25
+      },
+      "stars": [
+        {
+          "id": 0,
+          "x": 399.8363,
+          "y": 455.7359,
+          "saturated": false
+        }
+      ]
+    },
+    {
+      "frame": 8,
+      "file": "2026-10-28-1924_4-CapObj_0008.PNG",
+      "saturated_pixels": 0,
+      "satellite": {
+        "x": 416.0192,
+        "y": 235.0368,
+        "snr": 4.5
+      },
+      "laser_beam": {
+        "style": "line",
+        "tip_x": 436.2443,
+        "tip_y": 326.0608,
+        "x1": 396.3838,
+        "y1": 591.5429,
+        "x2": 436.2443,
+        "y2": 326.0608,
+        "angle_deg": 98.539,
+        "sigma_px": 6.0506,
+        "peak_snr": 6.25
+      },
+      "stars": [
+        {
+          "id": 0,
+          "x": 399.8363,
+          "y": 455.7359,
+          "saturated": false
+        }
+      ]
+    },
+    {
+      "frame": 9,
+      "file": "2026-10-28-1924_4-CapObj_0009.PNG",
+      "saturated_pixels": 0,
+      "satellite": {
+        "x": 418.0192,
+        "y": 234.0368,
+        "snr": 4.5
+      },
+      "laser_beam": {
+        "style": "line",
+        "tip_x": 432.2416,
+        "tip_y": 325.032,
+        "x1": 390.2342,
+        "y1": 591.1693,
+        "x2": 432.2416,
+        "y2": 325.032,
+        "angle_deg": 98.97,
+        "sigma_px": 6.0506,
+        "peak_snr": 6.25
+      },
+      "stars": [
+        {
+          "id": 0,
+          "x": 399.8363,
+          "y": 455.7359,
+          "saturated": false
+        }
+      ]
+    }
+  ]
+}

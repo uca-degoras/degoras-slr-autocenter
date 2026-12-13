@@ -1,0 +1,816 @@
+{
+  "camera": "RASA",
+  "model_header": "ZWO ASI2600MM Pro",
+  "bayer": null,
+  "scale_arcsec_px": 1.932,
+  "seeing_arcsec": 2.7,
+  "fwhm_px": 1.3975,
+  "sky_bg_adu": 12.0,
+  "bg_noise_adu": 4.272,
+  "field_stop": null,
+  "seed": 111,
+  "prefix": "2026-10-28-1924_4-CapObj",
+  "width": 6248,
+  "height": 4176,
+  "bit_depth": 8,
+  "frames": [
+    {
+      "frame": 0,
+      "file": "2026-10-28-1924_4-CapObj_0000.PNG",
+      "saturated_pixels": 0,
+      "satellite": {
+        "x": 4447.8401,
+        "y": 2613.8019,
+        "snr": 4.5
+      },
+      "laser_beam": {
+        "style": "cone",
+        "tip_x": 1851.4316,
+        "tip_y": 2885.2522,
+        "base_x": 1163.2473,
+        "base_y": 0.0,
+        "x1": 1163.2473,
+        "y1": 0.0,
+        "x2": 1851.4316,
+        "y2": 2885.2522,
+        "angle_deg": 256.585,
+        "spread": 0.24,
+        "peak_snr": 25.0
+      },
+      "stars": [
+        {
+          "id": 0,
+          "x": 973.9297,
+          "y": 807.4029,
+          "saturated": false
+        },
+        {
+          "id": 1,
+          "x": 1071.0349,
+          "y": 3298.3119,
+          "saturated": false
+        },
+        {
+          "id": 2,
+          "x": 3161.0265,
+          "y": 1552.126,
+          "saturated": false
+        },
+        {
+          "id": 3,
+          "x": 4105.602,
+          "y": 3498.4508,
+          "saturated": false
+        },
+        {
+          "id": 4,
+          "x": 4785.1421,
+          "y": 400.3534,
+          "saturated": false
+        },
+        {
+          "id": 5,
+          "x": 698.0841,
+          "y": 2330.0429,
+          "saturated": false
+        },
+        {
+          "id": 6,
+          "x": 4971.4792,
+          "y": 2293.3028,
+          "saturated": false
+        },
+        {
+          "id": 7,
+          "x": 6033.9746,
+          "y": 975.5734,
+          "saturated": false
+        },
+        {
+          "id": 8,
+          "x": 1553.0615,
+          "y": 932.882,
+          "saturated": false
+        },
+        {
+          "id": 9,
+          "x": 1246.1659,
+          "y": 3176.7401,
+          "saturated": false
+        },
+        {
+          "id": 10,
+          "x": 2120.0145,
+          "y": 3472.9975,
+          "saturated": false
+        },
+        {
+          "id": 11,
+          "x": 4461.3102,
+          "y": 1617.3,
+          "saturated": false
+        },
+        {
+          "id": 12,
+          "x": 510.5238,
+          "y": 3433.1518,
+          "saturated": false
+        },
+        {
+          "id": 13,
+          "x": 2602.5917,
+          "y": 1836.0972,
+          "saturated": false
+        },
+        {
+          "id": 14,
+          "x": 2489.1991,
+          "y": 228.2456,
+          "saturated": false
+        },
+        {
+          "id": 15,
+          "x": 5848.3889,
+          "y": 1044.546,
+          "saturated": false
+        },
+        {
+          "id": 16,
+          "x": 1916.0741,
+          "y": 2873.7977,
+          "saturated": false
+        },
+        {
+          "id": 17,
+          "x": 3800.4506,
+          "y": 3260.0846,
+          "saturated": false
+        },
+        {
+          "id": 18,
+          "x": 4616.8172,
+          "y": 3297.8376,
+          "saturated": false
+        },
+        {
+          "id": 19,
+          "x": 503.3064,
+          "y": 985.1274,
+          "saturated": false
+        },
+        {
+          "id": 20,
+          "x": 5327.9263,
+          "y": 2318.81,
+          "saturated": false
+        },
+        {
+          "id": 21,
+          "x": 3241.7294,
+          "y": 507.9665,
+          "saturated": false
+        },
+        {
+          "id": 22,
+          "x": 5404.034,
+          "y": 1458.3777,
+          "saturated": false
+        },
+        {
+          "id": 23,
+          "x": 2861.5546,
+          "y": 146.7579,
+          "saturated": false
+        },
+        {
+          "id": 24,
+          "x": 5710.7199,
+          "y": 1516.0863,
+          "saturated": false
+        },
+        {
+          "id": 25,
+          "x": 5716.2338,
+          "y": 2979.7405,
+          "saturated": false
+        },
+        {
+          "id": 26,
+          "x": 1584.6225,
+          "y": 2798.7463,
+          "saturated": false
+        },
+        {
+          "id": 27,
+          "x": 708.9261,
+          "y": 744.2711,
+          "saturated": false
+        },
+        {
+          "id": 28,
+          "x": 1404.9906,
+          "y": 3132.4072,
+          "saturated": false
+        },
+        {
+          "id": 29,
+          "x": 2829.1522,
+          "y": 2355.756,
+          "saturated": false
+        },
+        {
+          "id": 30,
+          "x": 5519.3865,
+          "y": 436.9766,
+          "saturated": false
+        },
+        {
+          "id": 31,
+          "x": 1135.6972,
+          "y": 2733.9534,
+          "saturated": false
+        },
+        {
+          "id": 32,
+          "x": 4767.4316,
+          "y": 141.4724,
+          "saturated": false
+        },
+        {
+          "id": 33,
+          "x": 1285.477,
+          "y": 140.0119,
+          "saturated": false
+        },
+        {
+          "id": 34,
+          "x": 532.4706,
+          "y": 2873.5323,
+          "saturated": false
+        },
+        {
+          "id": 35,
+          "x": 1116.9609,
+          "y": 2317.8398,
+          "saturated": false
+        },
+        {
+          "id": 36,
+          "x": 750.3706,
+          "y": 3316.6539,
+          "saturated": false
+        },
+        {
+          "id": 37,
+          "x": 2361.4716,
+          "y": 2603.0805,
+          "saturated": false
+        },
+        {
+          "id": 38,
+          "x": 3000.8657,
+          "y": 2739.1637,
+          "saturated": false
+        },
+        {
+          "id": 39,
+          "x": 4908.4929,
+          "y": 2667.1258,
+          "saturated": false
+        }
+      ]
+    },
+    {
+      "frame": 1,
+      "file": "2026-10-28-1924_4-CapObj_0001.PNG",
+      "saturated_pixels": 0,
+      "satellite": {
+        "x": 4449.8401,
+        "y": 2612.8019,
+        "snr": 4.5
+      },
+      "laser_beam": {
+        "style": "cone",
+        "tip_x": 1850.921,
+        "tip_y": 2886.5588,
+        "base_x": 1193.4373,
+        "base_y": 0.0,
+        "x1": 1193.4373,
+        "y1": 0.0,
+        "x2": 1850.921,
+        "y2": 2886.5588,
+        "angle_deg": 257.168,
+        "spread": 0.24,
+        "peak_snr": 25.0
+      },
+      "stars": [
+        {
+          "id": 0,
+          "x": 973.9297,
+          "y": 807.4029,
+          "saturated": false
+        },
+        {
+          "id": 1,
+          "x": 1071.0349,
+          "y": 3298.3119,
+          "saturated": false
+        },
+        {
+          "id": 2,
+          "x": 3161.0265,
+          "y": 1552.126,
+          "saturated": false
+        },
+        {
+          "id": 3,
+          "x": 4105.602,
+          "y": 3498.4508,
+          "saturated": false
+        },
+        {
+          "id": 4,
+          "x": 4785.1421,
+          "y": 400.3534,
+          "saturated": false
+        },
+        {
+          "id": 5,
+          "x": 698.0841,
+          "y": 2330.0429,
+          "saturated": false
+        },
+        {
+          "id": 6,
+          "x": 4971.4792,
+          "y": 2293.3028,
+          "saturated": false
+        },
+        {
+          "id": 7,
+          "x": 6033.9746,
+          "y": 975.5734,
+          "saturated": false
+        },
+        {
+          "id": 8,
+          "x": 1553.0615,
+          "y": 932.882,
+          "saturated": false
+        },
+        {
+          "id": 9,
+          "x": 1246.1659,
+          "y": 3176.7401,
+          "saturated": false
+        },
+        {
+          "id": 10,
+          "x": 2120.0145,
+          "y": 3472.9975,
+          "saturated": false
+        },
+        {
+          "id": 11,
+          "x": 4461.3102,
+          "y": 1617.3,
+          "saturated": false
+        },
+        {
+          "id": 12,
+          "x": 510.5238,
+          "y": 3433.1518,
+          "saturated": false
+        },
+        {
+          "id": 13,
+          "x": 2602.5917,
+          "y": 1836.0972,
+          "saturated": false
+        },
+        {
+          "id": 14,
+          "x": 2489.1991,
+          "y": 228.2456,
+          "saturated": false
+        },
+        {
+          "id": 15,
+          "x": 5848.3889,
+          "y": 1044.546,
+          "saturated": false
+        },
+        {
+          "id": 16,
+          "x": 1916.0741,
+          "y": 2873.7977,
+          "saturated": false
+        },
+        {
+          "id": 17,
+          "x": 3800.4506,
+          "y": 3260.0846,
+          "saturated": false
+        },
+        {
+          "id": 18,
+          "x": 4616.8172,
+          "y": 3297.8376,
+          "saturated": false
+        },
+        {
+          "id": 19,
+          "x": 503.3064,
+          "y": 985.1274,
+          "saturated": false
+        },
+        {
+          "id": 20,
+          "x": 5327.9263,
+          "y": 2318.81,
+          "saturated": false
+        },
+        {
+          "id": 21,
+          "x": 3241.7294,
+          "y": 507.9665,
+          "saturated": false
+        },
+        {
+          "id": 22,
+          "x": 5404.034,
+          "y": 1458.3777,
+          "saturated": false
+        },
+        {
+          "id": 23,
+          "x": 2861.5546,
+          "y": 146.7579,
+          "saturated": false
+        },
+        {
+          "id": 24,
+          "x": 5710.7199,
+          "y": 1516.0863,
+          "saturated": false
+        },
+        {
+          "id": 25,
+          "x": 5716.2338,
+          "y": 2979.7405,
+          "saturated": false
+        },
+        {
+          "id": 26,
+          "x": 1584.6225,
+          "y": 2798.7463,
+          "saturated": false
+        },
+        {
+          "id": 27,
+          "x": 708.9261,
+          "y": 744.2711,
+          "saturated": false
+        },
+        {
+          "id": 28,
+          "x": 1404.9906,
+          "y": 3132.4072,
+          "saturated": false
+        },
+        {
+          "id": 29,
+          "x": 2829.1522,
+          "y": 2355.756,
+          "saturated": false
+        },
+        {
+          "id": 30,
+          "x": 5519.3865,
+          "y": 436.9766,
+          "saturated": false
+        },
+        {
+          "id": 31,
+          "x": 1135.6972,
+          "y": 2733.9534,
+          "saturated": false
+        },
+        {
+          "id": 32,
+          "x": 4767.4316,
+          "y": 141.4724,
+          "saturated": false
+        },
+        {
+          "id": 33,
+          "x": 1285.477,
+          "y": 140.0119,
+          "saturated": false
+        },
+        {
+          "id": 34,
+          "x": 532.4706,
+          "y": 2873.5323,
+          "saturated": false
+        },
+        {
+          "id": 35,
+          "x": 1116.9609,
+          "y": 2317.8398,
+          "saturated": false
+        },
+        {
+          "id": 36,
+          "x": 750.3706,
+          "y": 3316.6539,
+          "saturated": false
+        },
+        {
+          "id": 37,
+          "x": 2361.4716,
+          "y": 2603.0805,
+          "saturated": false
+        },
+        {
+          "id": 38,
+          "x": 3000.8657,
+          "y": 2739.1637,
+          "saturated": false
+        },
+        {
+          "id": 39,
+          "x": 4908.4929,
+          "y": 2667.1258,
+          "saturated": false
+        }
+      ]
+    },
+    {
+      "frame": 2,
+      "file": "2026-10-28-1924_4-CapObj_0002.PNG",
+      "saturated_pixels": 0,
+      "satellite": {
+        "x": 4451.8401,
+        "y": 2611.8019,
+        "snr": 4.5
+      },
+      "laser_beam": {
+        "style": "cone",
+        "tip_x": 1854.9857,
+        "tip_y": 2882.3496,
+        "base_x": 1211.783,
+        "base_y": 0.0,
+        "x1": 1211.783,
+        "y1": 0.0,
+        "x2": 1854.9857,
+        "y2": 2882.3496,
+        "angle_deg": 257.42,
+        "spread": 0.24,
+        "peak_snr": 25.0
+      },
+      "stars": [
+        {
+          "id": 0,
+          "x": 973.9297,
+          "y": 807.4029,
+          "saturated": false
+        },
+        {
+          "id": 1,
+          "x": 1071.0349,
+          "y": 3298.3119,
+          "saturated": false
+        },
+        {
+          "id": 2,
+          "x": 3161.0265,
+          "y": 1552.126,
+          "saturated": false
+        },
+        {
+          "id": 3,
+          "x": 4105.602,
+          "y": 3498.4508,
+          "saturated": false
+        },
+        {
+          "id": 4,
+          "x": 4785.1421,
+          "y": 400.3534,
+          "saturated": false
+        },
+        {
+          "id": 5,
+          "x": 698.0841,
+          "y": 2330.0429,
+          "saturated": false
+        },
+        {
+          "id": 6,
+          "x": 4971.4792,
+          "y": 2293.3028,
+          "saturated": false
+        },
+        {
+          "id": 7,
+          "x": 6033.9746,
+          "y": 975.5734,
+          "saturated": false
+        },
+        {
+          "id": 8,
+          "x": 1553.0615,
+          "y": 932.882,
+          "saturated": false
+        },
+        {
+          "id": 9,
+          "x": 1246.1659,
+          "y": 3176.7401,
+          "saturated": false
+        },
+        {
+          "id": 10,
+          "x": 2120.0145,
+          "y": 3472.9975,
+          "saturated": false
+        },
+        {
+          "id": 11,
+          "x": 4461.3102,
+          "y": 1617.3,
+          "saturated": false
+        },
+        {
+          "id": 12,
+          "x": 510.5238,
+          "y": 3433.1518,
+          "saturated": false
+        },
+        {
+          "id": 13,
+          "x": 2602.5917,
+          "y": 1836.0972,
+          "saturated": false
+        },
+        {
+          "id": 14,
+          "x": 2489.1991,
+          "y": 228.2456,
+          "saturated": false
+        },
+        {
+          "id": 15,
+          "x": 5848.3889,
+          "y": 1044.546,
+          "saturated": false
+        },
+        {
+          "id": 16,
+          "x": 1916.0741,
+          "y": 2873.7977,
+          "saturated": false
+        },
+        {
+          "id": 17,
+          "x": 3800.4506,
+          "y": 3260.0846,
+          "saturated": false
+        },
+        {
+          "id": 18,
+          "x": 4616.8172,
+          "y": 3297.8376,
+          "saturated": false
+        },
+        {
+          "id": 19,
+          "x": 503.3064,
+          "y": 985.1274,
+          "saturated": false
+        },
+        {
+          "id": 20,
+          "x": 5327.9263,
+          "y": 2318.81,
+          "saturated": false
+        },
+        {
+          "id": 21,
+          "x": 3241.7294,
+          "y": 507.9665,
+          "saturated": false
+        },
+        {
+          "id": 22,
+          "x": 5404.034,
+          "y": 1458.3777,
+          "saturated": false
+        },
+        {
+          "id": 23,
+          "x": 2861.5546,
+          "y": 146.7579,
+          "saturated": false
+        },
+        {
+          "id": 24,
+          "x": 5710.7199,
+          "y": 1516.0863,
+          "saturated": false
+        },
+        {
+          "id": 25,
+          "x": 5716.2338,
+          "y": 2979.7405,
+          "saturated": false
+        },
+        {
+          "id": 26,
+          "x": 1584.6225,
+          "y": 2798.7463,
+          "saturated": false
+        },
+        {
+          "id": 27,
+          "x": 708.9261,
+          "y": 744.2711,
+          "saturated": false
+        },
+        {
+          "id": 28,
+          "x": 1404.9906,
+          "y": 3132.4072,
+          "saturated": false
+        },
+        {
+          "id": 29,
+          "x": 2829.1522,
+          "y": 2355.756,
+          "saturated": false
+        },
+        {
+          "id": 30,
+          "x": 5519.3865,
+          "y": 436.9766,
+          "saturated": false
+        },
+        {
+          "id": 31,
+          "x": 1135.6972,
+          "y": 2733.9534,
+          "saturated": false
+        },
+        {
+          "id": 32,
+          "x": 4767.4316,
+          "y": 141.4724,
+          "saturated": false
+        },
+        {
+          "id": 33,
+          "x": 1285.477,
+          "y": 140.0119,
+          "saturated": false
+        },
+        {
+          "id": 34,
+          "x": 532.4706,
+          "y": 2873.5323,
+          "saturated": false
+        },
+        {
+          "id": 35,
+          "x": 1116.9609,
+          "y": 2317.8398,
+          "saturated": false
+        },
+        {
+          "id": 36,
+          "x": 750.3706,
+          "y": 3316.6539,
+          "saturated": false
+        },
+        {
+          "id": 37,
+          "x": 2361.4716,
+          "y": 2603.0805,
+          "saturated": false
+        },
+        {
+          "id": 38,
+          "x": 3000.8657,
+          "y": 2739.1637,
+          "saturated": false
+        },
+        {
+          "id": 39,
+          "x": 4908.4929,
+          "y": 2667.1258,
+          "saturated": false
+        }
+      ]
+    }
+  ]
+}
