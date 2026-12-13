@@ -24,7 +24,7 @@ Todo el código de este documento son firmas y esquemas en C++20, sin implementa
 
 **Qué cubre.** Los módulos de la aplicación, de qué depende cada uno, qué hilo ejecuta cada parte, cómo encajan `libs/dpot` y faster-astap, qué implican las licencias y cómo se organizan las carpetas y CMake.
 
-**Qué no cubre.** El formato del resultado y del JSON (issue 2, `contrato_salida.md`), la señal de montura (issue 5), el diseño del modo estrellas con SuperNOVAS (issue 8), la interfaz gráfica (issue 9) ni los algoritmos de detección (issues 14 y 15). Aquí solo se fija dónde viven y cómo se conectan.
+**Qué no cubre.** El formato del resultado y del JSON (issue 2, `contrato_salida.md`), la señal de montura (issue 5), el diseño del modo estrellas (issue 8) y el cálculo de Az/El con SuperNOVAS (issue 17), la interfaz gráfica (issue 9) ni los algoritmos de detección (issues 14 y 15). Aquí solo se fija dónde viven y cómo se conectan.
 
 **Fuentes, por orden de autoridad:**
 
@@ -299,7 +299,7 @@ Es un **requisito (contexto §5):** pérdida de blanco sin excepciones ni cierre
       struct ObservedAzEl  { AstroStatus status; double az_rad, el_rad; std::string message; };
 
   `SolveOutcome` traduce `dpot::solve::Status` (que ya trae los códigos de salida de ASTAP: `Status` en `solve/solver.h`). Un fallo del solver es «sin identificar la estrella principal»: sin candidata, la máquina sigue en `Searching` (`estados.md` §4.1); en `Tracking` cuenta como fallo y tras N consecutivos pasa a `Lost` con causa `TargetNotFound` (`estados.md` §4.2). Nunca una excepción.
-- **SuperNOVAS** es una API en C. **SUPUESTO:** sus funciones devuelven códigos de error que `astrometry` convierte en `AstroStatus`; se comprueba en `novas.h` 1.8.0 al hacer la issue 17. Una elevación o un instante que no se pueda calcular se traduce en «sin dAz» (`calibracion.md` §8.2), no en un cierre.
+- **SuperNOVAS** es una API en C. Sus funciones devuelven `int`: 0 si van bien y distinto de 0 si hay error (`make_observer_on_surface`, `novas_set_time`, `novas_make_frame`, `novas_sky_pos` y `novas_app_to_hor`, comprobado en el fuente de la v1.8.0 el 13/12/2026). No abortan ni lanzan excepciones. `astrometry` convierte esos códigos en `AstroStatus`. Una elevación o un instante que no se pueda calcular se traduce en «sin dAz» (`calibracion.md` §8.2), no en un cierre. Nuestra compilación lleva cURL (el overlay depende de `curl`) y SuperNOVAS trae activada por defecto la descarga automática de EOP: si `dut1`, `xp` o `yp` llegan como NaN, hace una petición de red al IERS (`src/c99/iers.c`, `timescale.c` y `frames.c`). **[Propuesta]** `astrometry` desactiva la descarga al iniciarse (`novas_set_auto_fetch_eop(0)`), que es lo que garantiza que no haya peticiones de red en el hilo de procesado, y pasa siempre `dut1`, `xp` e `yp` finitos, interpolados de nuestra tabla. Con la descarga desactivada, un `xp` o `yp` NaN hace que `novas_make_frame` devuelva −1, pero un `dut1` NaN no da error en `novas_set_time` y se propaga como NaN al resultado (comprobado el 13/12/2026); por eso `astrometry` comprueba que los tres valores son finitos antes de llamar a SuperNOVAS y, si no lo son, devuelve `AstroStatus::BadInput` (si lo que falta es la hora del fotograma, `NoTime`).
 - **Sin datos de refracción** (presión, temperatura, humedad) se usa la atmósfera estándar y se avisa en `warnings`; no es un error (contexto §9).
 
 **Cómo se aplica a `mount_signal` [Propuesta, D12].**
