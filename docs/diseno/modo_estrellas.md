@@ -237,21 +237,3 @@ measureStar
     ↓
 starOffset → MountOffset
 ```
-
-### Detalles del Diseño
-
-En el repositorio nuestro módulo se llamará `astrometry` en
-`libs/astrometry`.
-
-La nueva estructura deberá quedar de la siguiente manera:
-
-```text
-astrometry
-        |-- include
-            |-- astrometry
-                (Cabeceras de Az/El con SuperNOVAS)
-        `-- src
-            (Implementación del cálculo del Az/El con SuperNOVAS)
-```
-
-Los tests irán en `tests/astrometry` en la raíz del repositorio.
