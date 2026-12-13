@@ -10,6 +10,7 @@ La plantilla del registro tendrá este esqueleto
 # <Título del experimento>
 - **Fecha:** AAAA-MM-DD · **Autor:** <nombre> · **Issue:** #NN
 - **Pregunta:** <qué queremos saber>
+- **Resultado esperado:** <que esperamos obtener y de dónde sale esa expectativa>
 
 ## Técnica
 <método probado>
@@ -27,6 +28,9 @@ La plantilla del registro tendrá este esqueleto
 ## Resultado
 | Caso | Valor |
 | --- | --- |
+
+## Comparación con lo esperado
+<¿coincide? Si no, por qué creemos que no ha coincidido>
 
 ## Coste por fotograma
 <ms por fotograma; equipo; toolchain ucrt64/clang64>
@@ -46,6 +50,7 @@ La plantilla del registro tendrá este esqueleto
 # Tiempo plate solving
 - **Fecha:** 2026-12-10 · **Autor:** Adriana · **Issue:** #16
 - **Pregunta:** Comprobar si el plate solving realmente tarda 12-17 ms
+- **Resultado esperado:** 12-17 ms por solve, según la cifra del ROA
 
 ## Técnica
 El método que utilizamos es el modo a ciegas
@@ -73,6 +78,9 @@ El plate solving se mide en memoria sin contar la lectura del PNG y se mide en m
 | --- | --- |
 | uctr64 | pendiente ms |
 | clang64 | pendiente ms |
+
+## Comparación con lo esperado
+Pendiente
 
 ## Coste por fotograma
 Pendiente
