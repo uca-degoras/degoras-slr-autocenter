@@ -427,6 +427,25 @@ void test_mismatched_frame_count_and_no_txt_open() {
         const auto res = src.open();
         CHECK(!res.ok);
     }
+    // 3) Serie cuyo único fichero .PNG tiene contenido no-PNG -> open() Ok y read() da Corrupt (§5, §7)
+    {
+        TempDir tmp("single_non_png");
+        const fs::path p0 = tmp.path / "2026-10-28-1924_4-CapObj_0000.PNG";
+        write_text_file(p0, "ESTO_NO_ES_UN_PNG");
+        write_text_file(p0.string() + ".txt", make_asicap_txt(16, 16, 400, 50.0));
+
+        PngSequenceConfig cfg{};
+        cfg.directory = tmp.path.string();
+        cfg.camera_id = "ASI2600MM";
+
+        PngSequenceSource src(cfg);
+        CHECK(src.open().ok);
+
+        const auto r0 = src.read(10ms);
+        CHECK(r0.status == ReadStatus::Corrupt);
+        CHECK(r0.index == 0);
+        CHECK(src.read(10ms).status == ReadStatus::EndOfSource);
+    }
 }
 
 void test_time_priorities() {

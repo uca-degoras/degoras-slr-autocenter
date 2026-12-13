@@ -1341,19 +1341,37 @@ OpenResult PngSequenceSource::open() noexcept
         if (base.width <= 0 || base.height <= 0)
             return OpenResult{false, "Dimensiones de imagen de la serie no válidas.", result.warnings};
 
-        // 5. Validar cabecera IHDR del primer PNG real
+        // 5. Validar cabecera IHDR del primer PNG real (§5, §7):
+        //    - Si no se puede leer o no es PNG válido (firma/IHDR ausente), open() continúa
+        //      y deja que read() devuelva ReadStatus::Corrupt.
+        //    - Solo falla open() si el IHDR se lee correctamente pero tiene otro tamaño,
+        //      no es monocromo (color_type != 0) o tiene profundidad no soportada.
         {
             std::ifstream f(entries_.front().png_path, std::ios::binary);
-            if (!f.is_open())
-                return OpenResult{false, "No se pudo abrir el primer PNG: " + entries_.front().png_path, result.warnings};
-            std::array<unsigned char, 33> buf{};
-            f.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(buf.size()));
-            const std::string ihdr_err = validate_png_header(
-                buf.data(), static_cast<std::size_t>(f.gcount()), base.width, base.height);
-            if (!ihdr_err.empty())
-                return OpenResult{false, "Primer fotograma inválido: " + ihdr_err, result.warnings};
-        }
+            if (f.is_open())
+            {
+                std::array<unsigned char, 33> buf{};
+                f.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(buf.size()));
+                const std::size_t nread = static_cast<std::size_t>(f.gcount());
 
+                static constexpr std::uint8_t kSig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+                static constexpr char kIhdr[4] = {'I', 'H', 'D', 'R'};
+
+                const bool has_readable_ihdr =
+                    nread >= 33 &&
+                    std::equal(std::begin(kSig), std::end(kSig), buf.data()) &&
+                    read_be32(buf.data() + 8) == 13 &&
+                    std::equal(std::begin(kIhdr), std::end(kIhdr), buf.data() + 12);
+
+                if (has_readable_ihdr)
+                {
+                    const std::string ihdr_err =
+                        validate_png_header(buf.data(), nread, base.width, base.height);
+                    if (!ihdr_err.empty())
+                        return OpenResult{false, "Primer fotograma inválido: " + ihdr_err, result.warnings};
+                }
+            }
+        }
         auto series = std::make_shared<SeriesInfo>(base);
         series->source_name  = config_.directory;
         series->camera_id    = camera;
