@@ -8,7 +8,7 @@ Por ejemplo, `2026-12-09_pendiente.md`
 La plantilla del registro tendrá este esqueleto
 
 # <Título del experimento>
-- **Fecha:** AAAA-MM-DD · **Autor:** <nombre> · **Issue:** NN
+- **Fecha:** AAAA-MM-DD · **Autor:** <nombre> · **Issue:** #NN
 - **Pregunta:** <qué queremos saber>
 - **Resultado esperado:** <que esperamos obtener y de dónde sale esa expectativa>
 
@@ -48,7 +48,7 @@ La plantilla del registro tendrá este esqueleto
 <summary>Ver ejemplo rellenado</summary>
 
 # Tiempo plate solving
-- **Fecha:** 2026-12-10 · **Autor:** Adriana · **Issue:** 16
+- **Fecha:** 2026-12-10 · **Autor:** Adriana · **Issue:** #29
 - **Pregunta:** Comprobar si el plate solving realmente tarda 12-17 ms
 - **Resultado esperado:** 12-17 ms por solve, según la cifra del ROA
 
@@ -64,7 +64,7 @@ El método que utilizamos es el modo a ciegas
 | Base de estrellas | D80 | 
 | Modo | a ciegas |
 | Indice | Fuera del tiempo de medición |
-| Toolchain | uctr64 y clang64 |
+| Toolchain | ucrt64 y clang64 |
 | Hilos | 16 |
 
 ## Datos usados
@@ -76,7 +76,7 @@ El plate solving se mide en memoria sin contar la lectura del PNG y se mide en m
 ## Resultado
 | Caso | Valor |
 | --- | --- |
-| uctr64 | pendiente ms |
+| ucrt64 | pendiente ms |
 | clang64 | pendiente ms |
 
 ## Comparación con lo esperado
