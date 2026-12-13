@@ -162,49 +162,6 @@ librería original.
 A continuación, se presenta una propuesta de los nuevos módulos y de
 cómo se integrarán en `astrometry`:
 
-### Apuntado: Az/El **[Propuesta]**
-
-#### Nueva cabecera: `astrometry/include/astrometry/horizon.h`
-
-- **Qué se puede aprovechar del `horizon.h` de `dpot`:**
-
-  `pointing::sfelSite()`  →  Usa la posición de la estación.  
-  `pointing::parallacticAngle`  →  No aplica al diseño (Dejar
-  por si acaso).
-
-- **Qué necesita `astrometry/include/astrometry/horizon.h`:**
-
-  Funciones que apliquen estándares anteriores al IAU 2000 y cambiarla
-  por funciones de la librería de SuperNOVAS (Mirar unidades). Deberá
-  quedar una función `astrometry::toHorizon` a SuperNOVAS que pueda
-  llamarse en el flujo principal.
-
-  (`toHorizon` es un nombre de referencia como una función que calcula el
-  Az/El, no tiene por qué llamarse así)
-
-#### Parámetros de `astrometry::toHorizon`
-
-`astrometry::toHorizon` deberá reimplementar `pointing::toHorizon` usando
-los modelos de precesión y nutación modernos de la librería de
-SuperNOVAS además de aplicar aberración y refracción usando
-presión/temperatura/humedad del 28/10/2026 (día que se tomaron las
-imágenes) o atmósfera estándar a nivel del mar.
-
-Parámetro de orientación de la Tierra para la noche de las imágenes:
-
-| Fecha (0h UTC) | xₚ (″) | yₚ (″) | UT1 − UTC (s) |
-| --- | ---: | ---: | ---: |
-| 2026-10-28 | 0,144251 | 0,318440 | -0,0517904 |
-| 2026-10-29 | 0,142830 | 0,318192 | -0,0526037 |
-
-**TAI − UTC = 37 s**
-
-#### Test de pruebas en `astrometry::UT_Pointing.cpp`
-
-Reimplementar la anterior aproximación implica generar nuevos test de
-pruebas y quitar las de la anterior implementación. Verificar que pasa
-el nuevo test.
-
 ### Referencia SuperNOVAS
 
 Documentación de SuperNOVAS (C/C++):
@@ -288,30 +245,6 @@ measureStar
     ↓
 StarOffset → MountOffset
 ```
-
-#### ¿Qué se necesita para verificar los test de integración? **[Supuesto]**
-
-Importar los directorios `databases` e `images` desde el comprimido del
-equipo del ROA (`DegorasOpticalTracking_Alumnos_2026-11-16.zip`) y cargar
-la base de datos D80 dentro de `d80` (Se descarga en `LEEME.txt`).
-
-Se crea un nuevo directorio llamado `DPOT_DATA_DIR` en la raíz del
-repositorio y se importan los dos:
-
-```text
-DPOT_DATA_DIR
-        |-- databases
-            |-- d80
-            `-- g05
-        |-- images
-            |-- RASA-8-ASI2600MMPRO
-            `-- SFEL-RX600_ASI585MCPRO
-```
-
-**`DPOT_DATA_DIR/images` no se debe añadir a ninguna rama.**
-
-Como tal esta pequeña sección queda fuera del diseño de este documento,
-pero útil para probar los test de `dpot_identify`.
 
 ### Detalles del Diseño
 
