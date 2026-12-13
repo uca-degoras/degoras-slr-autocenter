@@ -32,16 +32,14 @@ cielo tomadas con las cámaras RASA-8 y SFEL-RX600 del ROA. Con la
 librería `dpot`, desarrollada por el equipo del ROA, actualmente
 resuelve:
 
-1. *Stacking*: Alineamiento de frames en una imagen apilada
+1. Resolución de placa en 12-17 ms por imagen del RASA 8.
 
-2. Resolución de placa en 12-17 ms por imagen del RASA 8.
+2. Identificación y medida de estrellas FK5.
 
-3. Identificación y medida de estrellas FK5.
-
-4. La estrella única de la cámara del receptor de SFEL (centroide,
+3. La estrella única de la cámara del receptor de SFEL (centroide,
   diafragma de campo y mapa de exceso de verde)
 
-5. Apuntado: Az/El aproximados de una estrella, el modelo de cada cámara
+4. Apuntado: Az/El aproximados de una estrella, el modelo de cada cámara
   (escala y giro calibrados) y el desvío estrella-eje en los ejes de la
   montura.
 
@@ -136,7 +134,7 @@ los que pertenecen.
 | **7. Desviación de apuntado** | `rasaCamera()` | `pointing` / `camera_model.h` | Reutilizar |
 |  | `sfelSite()` | `pointing` | Reutilizar |
 |  | `toHorizon(position, utc, site)` | `pointing` / `horizon.h` | **Sustituir por SuperNOVAS** |
-|  | `starOffset(camera, x, y)` | `pointing` / `camera_model.h` | Reutilizar**(usa frameToMount internamente)** |
+|  | `starOffset(camera, x, y)` | `pointing` / `camera_model.h` | Reutilizar **(usa frameToMount internamente)** |
 | **8. Estadísticas** | `mean(values)` | `common` / `stats.h` | Reutilizar |
 |  | `stdev(values)` | `common` / `stats.h` | Reutilizar |
 | **9. Generación de imágenes** | `writeAnnotated(...)` | `main.cpp` | Reutilizar |
@@ -159,7 +157,7 @@ librería original.
 ### Referencia SuperNOVAS
 
 Documentación de SuperNOVAS (C/C++):
-[https://sigmyne.github.io/SuperNOVAS/](https://sigmyne.github.io/SuperNOVAS/doc/html/cpp/topics.html)
+[Documentación C++`de SuperNOVAS](https://sigmyne.github.io/SuperNOVAS/doc/html/cpp/topics.html)
 
 ### Diseño de verificación de los test de integración
 
@@ -222,7 +220,7 @@ pueda medir la estrella principal, se considerará que el procesamiento
 de esa imagen no ha sido satisfactorio.
 
 Este último tratamiento de errores es una propuesta de diseño adicional,
-no un comportamiento de `dpot` que haya verificado.
+no un comportamiento comprobado de dpot.
 
 El flujo quedaría así:
 
