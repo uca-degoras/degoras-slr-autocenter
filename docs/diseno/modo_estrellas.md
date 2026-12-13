@@ -138,8 +138,7 @@ los que pertenecen.
 | **7. Desviación de apuntado** | `rasaCamera()` | `pointing` / `camera_model.h` | Reutilizar |
 |  | `sfelSite()` | `pointing` | Reutilizar |
 |  | `toHorizon(position, utc, site)` | `pointing` / `horizon.h` | **Sustituir por SuperNOVAS** |
-|  | `starOffset(camera, x, y)` | `pointing` / `camera_model.h` | Reutilizar |
-|  | `StarOffset` | `pointing` | Reutilizar**(usa frameToMount internamente)**|
+|  | `starOffset(camera, x, y)` | `pointing` / `camera_model.h` | Reutilizar**(usa frameToMount internamente)** |
 | **8. Estadísticas** | `mean(values)` | `common` / `stats.h` | Reutilizar |
 |  | `stdev(values)` | `common` / `stats.h` | Reutilizar |
 | **9. Generación de imágenes** | `writeAnnotated(...)` | `main.cpp` | Reutilizar |
@@ -156,7 +155,7 @@ que el ROA pueda mandar versiones nuevas, por lo que usaremos
 
 De las funciones indicadas en la tabla anterior, se sustituirá el uso de
 `pointing::toHorizon` por una implementación basada en SuperNOVAS. Las
-demás funciones, incluida `StarOffset`, se reutilizarán sin modificar la
+demás funciones, incluida `starOffset`, se reutilizarán sin modificar la
 librería original. 
 
 ### Referencia SuperNOVAS
@@ -217,7 +216,7 @@ Para ello:
   estrella con precisión subpíxel.
 
 Por último, se utilizarán las funciones del modelo de cámara de `dpot`,
-incluida `StarOffset`, para expresar la desviación en los ejes de la
+incluida `starOffset`, para expresar la desviación en los ejes de la
 montura.
 
 En caso de que no se obtenga una solución astrométrica válida o no se
@@ -240,7 +239,7 @@ skyToFrame → (x, y)
     ↓
 measureStar
     ↓
-StarOffset → MountOffset
+starOffset → MountOffset
 ```
 
 ### Detalles del Diseño
