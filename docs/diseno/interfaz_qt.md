@@ -219,3 +219,50 @@ La GUI **no lee directamente** ficheros JSON ni estructuras internas de `core` o
 | **Diagnóstico** | `jump_check`, `warnings` | Barra inferior de avisos permanentes (ej. `jump_check == Disabled`). |
 
 *(Nota de licencias, `arquitectura.md` §8: el diálogo «Acerca de» de `apps/gui` incluirá la atribución al WG Star Names de la IAU por el catálogo IAU-CSN y los textos de licencia GPL-3.0-or-later y MPL-2.0).*
+
+---
+
+## 6. Guía: cómo leer e interpretar la interfaz
+
+Esta sección resume qué significa cada bloque visual en pantalla para un operador o revisor que abra la ventana por primera vez.
+
+### 6.1 Barra superior (Control de sesión y configuración)
+
+| Control | Qué selecciona el operador | Qué ocurre en la aplicación |
+| :--- | :--- | :--- |
+| **Fuente** | Origen de los fotogramas (`Carpeta PNG`, `Vídeo AVI` o `Cámara ZWO ASI`). | Indica de dónde entran las imágenes. La cámara concreta (`ASI2600MM` o `ASI585MC`) no se elige aquí porque viene identificada en los datos de la propia fuente y se muestra en la barra inferior. |
+| **Modo** | Objetivo principal del seguimiento: **Satélite**, **Estrellas** o **Haz láser**. | Cambia qué algoritmo lidera el seguimiento y qué capas se resaltan en el *overlay* (p. ej., estrellas de campo en verde en modo *Estrellas*, o tolerancia infinita a ausencias en modo *Haz láser*). |
+| **Referencia** | El punto «cero» respecto al cual se mide el desvío (`sensor_center`, `field_stop`, `receiver_axis`, `frame_center`, `manual`). | Desplaza la cruz **magenta** en el lienzo y recalcula `(dx, dy)` y `(dAz, dEl)` respecto a ese punto. Si el punto elegido no está disponible en la calibración, pasa automáticamente a `frame_center` con aviso. |
+| **Marcar Ref. Manual** | Activa la selección por ratón sobre la imagen. | El siguiente clic sobre el lienzo fija las coordenadas de la referencia `manual` para la sesión actual (no modifica los ficheros JSON de calibración). |
+| **▶ Iniciar / ■ Detener / ↺ Reiniciar** | Control de reproducción y sesión. | **Iniciar** arranca el procesado; **Detener** pausa la sesión manteniendo el último fotograma en pantalla; **Reiniciar** vuelve al inicio de la serie, limpia la trayectoria amarilla y pone los contadores a cero. |
+| **Acerca de** | Diálogo informativo y legal. | Muestra versión, créditos del catálogo estelar **IAU-CSN** y textos de las licencias **GPL-3.0-or-later** y **MPL-2.0**. |
+
+### 6.2 Lienzo central (Imagen + *Overlay* vectorial)
+
+Para interpretar los colores superpuestos sobre la imagen de un vistazo:
+- **Dónde está el objetivo ahora:** busca la cruz/círculo **rojo** (si el trazo es discontinuo, la posición está congelada de un fotograma anterior).
+- **Por dónde ha pasado:** sigue la línea **amarilla** (trayectoria acumulada en la sesión).
+- **Hacia dónde hay que llevarlo (el «cero»):** busca la cruz **magenta** (punto de referencia activo).
+- **Límites ópticos del telescopio receptor:** el círculo **naranja** marca el borde del diafragma (`field_stop`) y el **cian** el campo efectivo del detector **C-SPAD**.
+- **Orientación y tamaño real en el cielo:** las flechas **`+Az` / `+El`** (rotadas según el ángulo de cámara) indican hacia dónde se mueven los ejes de la montura, y la barra inferior izquierda (**`50"`** o **`10"`**) sirve de regla visual en arcosegundos.
+
+### 6.3 Panel lateral derecho (Estado, desvío y calibración)
+
+1. **Bloque superior — Estado del seguimiento:**
+   - **Distintivo de color:** **Azul** (`BUSCANDO`) mientras confirma el blanco; **Verde** (`SIGUIENDO`) cuando está enganchado; **Naranja** (`INESTABLE`) si la montura se mueve o la imagen sale borrosa; **Rojo** (`PERDIDO`) si el objetivo desaparece tras `N` fotogramas.
+   - **Descartados (Realtime):** cuántos fotogramas se ha saltado la fuente porque el procesado iba más lento que la cadencia real (`0` en modo *Fast*).
+
+2. **Bloque central — Vector de desvío:**
+   - **Frescura (`FRESH` vs `HELD`):** si pone **`FRESH`**, los números corresponden al fotograma actual. Si pone **`HELD`** (ámbar), el sistema está reteniendo el último dato válido antes de una perturbación o pérdida y muestra cuántos fotogramas/segundos han pasado desde entonces.
+   - **Tres formas de leer el desvío:**
+     - `dx / dy` (**píxeles**): desplazamiento bruto sobre el sensor respecto a la referencia magenta.
+     - `dAz·cos(El)` y `dEl` (**arcsec en el cielo**): separación angular real en la bóveda celeste.
+     - `dAz (encoder)` (**arcsec de motor**): giro que debe aplicar el eje de acimut de la montura (aparece como `N/D` si no hay dato de elevación o si se apunta a más de `85°` cerca del cénit).
+
+3. **Bloque inferior — Calibración y métricas:**
+   - Muestra si la calibración está lista (`Ready`) o degradada, el nombre y origen de la referencia activa (indicando `(Supuesto)` o `(Inicial JSON)` si no es una medida directa), la nitidez de la imagen (`FWHM`), el pico de brillo (`ADU`, alertando si hay saturación) y si se ve el haz láser secundario.
+
+### 6.4 Barra inferior (Telemetría de fotograma y avisos)
+
+- **Izquierda:** Cámara activa (`ASI2600MM` o `ASI585MC`), número de fotograma (`Frame #N`) y marca temporal UTC junto con su calidad (`Measured`, `Estimated`, etc.).
+- **Derecha:** Lista de **avisos activos** (por ejemplo, si el filtro de saltos está desactivado, si la escala es provisional o si se ha perdido el enlace con la montura).
