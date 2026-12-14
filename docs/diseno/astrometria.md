@@ -162,12 +162,12 @@ struct WeatherSample {
 };
 
 struct CatalogStar {
-    double ra_icrs_deg = 0.0;        ///< Ascensión recta ICRS (J2000.0) [deg]
-    double dec_icrs_deg = 0.0;       ///< Declinación ICRS (J2000.0) [deg]
-    double pm_ra_mas_yr = 0.0;       ///< Movimiento propio RA*cos(Dec) [mas/yr]
-    double pm_dec_mas_yr = 0.0;      ///< Movimiento propio Dec [mas/yr]
+    double ra_icrs_deg = 0.0;        ///< FK5 J2000, tratado como ICRS; diferencia < 0,1″ [deg]
+    double dec_icrs_deg = 0.0;       ///< FK5 J2000, tratado como ICRS; diferencia < 0,1″ [deg]
+    double pm_ra_mas_yr = 0.0;       ///< Movimiento propio en RA * cos(Dec) [mas/yr]
+    double pm_dec_mas_yr = 0.0;      ///< Movimiento propio en Dec [mas/yr]
     double parallax_mas = 0.0;       ///< Paralaje anual [mas]
-    double radial_vel_km_s = 0.0;    ///< Velocidad radial [km/s]
+    double radial_vel_km_s = 0.0;    ///< Velocidad radial heliocéntrica [km/s]
 };
 
 struct HorizontalCoords {
@@ -199,6 +199,18 @@ public:
 } // namespace degoras::astrometry
 ```
 
+#### Conversión desde `dpot::catalog::Fk5Star` (`libs/dpot/includes/catalog/fk5.h:46-54`)
+
+La estructura `Fk5Star` del catálogo de `dpot` almacena las coordenadas en época `J2000.0` en radianes (`ra`, `dec`) y el movimiento propio en ascensión recta como derivada directa $\dot{\alpha} = \mathrm{d}\alpha/\mathrm{d}t$ en $\text{rad/año}$ **sin multiplicar por $\cos\delta$** (*«d alpha / dt, not times cos dec»*), mientras que `pmDec` está en $\text{rad/año}$. Por el contrario, `CatalogStar` y SuperNOVAS (`make_cat_entry`) esperan $\mu_{\alpha*} = \dot{\alpha}\cos\delta$ en $\text{mas/año}$:
+
+* **Posición en época `J2000.0`:** se toma directamente la posición base del catálogo (`ra`, `dec`), **nunca** la salida de `dpot::catalog::positionAt()`, para evitar aplicar el movimiento propio dos veces (es SuperNOVAS quien lo propaga hasta la fecha de observación).
+* **Conversión de unidades:**
+  $$\text{ra\_icrs\_deg} = \text{ra} \cdot \frac{180}{\pi}, \qquad \text{dec\_icrs\_deg} = \text{dec} \cdot \frac{180}{\pi}$$
+  $$\text{pm\_ra\_mas\_yr} = \text{pmRa} \cdot \cos(\text{dec}) \cdot \frac{180}{\pi} \cdot 3{,}6\times 10^6$$
+  $$\text{pm\_dec\_mas\_yr} = \text{pmDec} \cdot \frac{180}{\pi} \cdot 3{,}6\times 10^6$$
+  *(Omitir el factor $\cos\delta$ en `pm_ra_mas_yr` amplifica el error de movimiento propio en ascensión recta por $1/\cos\delta$, unas $77\times$ en Polaris a $\delta \approx 89{,}26^\circ$).*
+* **[SUPUESTO] Paralaje y velocidad radial nulos (`parallax_mas = 0.0`, `radial_vel_km_s = 0.0`):** `Fk5Star` de `dpot` no incluye paralaje ni velocidad radial. Se fijan a `0.0` al ser su efecto despreciable frente al presupuesto de error del sistema (incluso para una estrella cercana como Altair a $5{,}13\text{ pc}$, la paralaje anual máxima es $\approx 0{,}19''$ y el término secular de perspectiva por velocidad radial en $26{,}8\text{ años}$ es $< 0{,}01''$).
+
 ---
 
 ### 7. Verificación y pruebas (`UT_Astrometry` e `IT_AstrometryVsDpot`) **[Propuesta]**
@@ -212,6 +224,8 @@ public:
    * Comprobar que `novas_set_time` con `leap = 0` y con `leap = 37` produce exactamente el mismo tiempo terrestre `TT`.
 3. **Coherencia `NOVAS_TOD` frente a `NOVAS_CIRS`:**
    * Comprobar que `NOVAS_TOD` $\rightarrow$ `NOVAS_TOD` y `NOVAS_CIRS` $\rightarrow$ `NOVAS_CIRS` coinciden, mientras que mezclar `NOVAS_TOD` con `NOVAS_CIRS` introduce un desfase en ascensión recta del orden de la ecuación de los orígenes ($\sim 20'$ en 2026).
+4. **Conversión `Fk5Star` $\rightarrow$ `CatalogStar` con Polaris:**
+   * Verificar con Polaris ($\delta \approx +89{,}26^\circ$, $\cos\delta \approx 0{,}0129$) que `pm_ra_mas_yr` incluye el factor $\cos(\text{dec})$ y que, al propagar $26{,}8\text{ años}$ desde `J2000.0` hasta `2026-10-28`, la posición aparente coincide con la referencia sin el error amplificado ($\sim 77\times$) que se produciría al omitir $\cos\delta$.
 
 #### 7.2. Verificación frente a `pointing/horizon.h` (`IT_AstrometryVsDpot`)
 
@@ -244,9 +258,10 @@ En `enum novas_refraction_model` (`novas.h`, líneas `1013–1040`), la API de S
 
 #### Criterio de aplicación meteorológica
 
-1. **Requisito (ROA, 17/11/2026) (contexto §9):** la refracción atmosférica debe calcularse con `NOVAS_WEATHER_AT_LOCATION` empleando la presión en la estación (`QFE`), la temperatura y la humedad relativa de la sesión del `28/10/2026`. En ausencia de dichos datos meteorológicos locales, se empleará `NOVAS_STANDARD_ATMOSPHERE` (registrando el aviso correspondiente en `warnings`, sin bloquear el procesado):
+1. **Requisito (ROA, 17/11/2026) (contexto §9):** la refracción atmosférica debe calcularse con `NOVAS_WEATHER_AT_LOCATION` empleando la presión en la estación (`QFE`), la temperatura y la humedad relativa de la sesión del `28/10/2026`:
    * **Presión barométrica en la estación (`QFE`):** medida directamente a la cota del observatorio ($98{,}2684\text{ m}$) en $\text{hPa}$ ($\text{mbar}$). **No se debe utilizar `QNH`** (presión reducida al nivel del mar habitual en partes METAR), ya que introduciría un sesgo sistemático en la densidad del aire local y en el ángulo de refracción.
    * **Temperatura ambiente:** medida en estación en grados Celsius ($^\circ\text{C}$), pasada en `make_observer_on_surface` (`novas.h`, línea `2787`).
    * **Humedad relativa:** medida en estación en porcentaje ($\%$), asignada explícitamente en `obs.on_surf.humidity` tras crear el observador (dado que `make_observer_on_surface` no incluye la humedad en su firma).
    * Aunque en `novas_app_to_hor` la humedad tiene un efecto inferior a $1''$ en el óptico, se registran las tres variables (`QFE`, temperatura y humedad) para caracterizar completamente el momento de la observación.
 2. **Pregunta abierta (origen del registro meteorológico):** queda abierta la consulta al ROA sobre si existe un **registro meteorológico propio de la estación** para la noche del `28/10/2026` o si debe tomarse del histórico meteorológico público del ROA (<https://www2.roa.es/cgi-bin/meteosf.cgi>).
+3. **[SUPUESTO] Respaldo con atmósfera estándar (`NOVAS_STANDARD_ATMOSPHERE`):** mientras no se disponga de registros meteorológicos locales de la sesión del `28/10/2026` ni estén integrados en el módulo, se empleará `NOVAS_STANDARD_ATMOSPHERE` como respaldo (registrando el aviso correspondiente en `warnings`, sin bloquear el procesado).
