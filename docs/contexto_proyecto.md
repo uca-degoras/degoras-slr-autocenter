@@ -1,6 +1,6 @@
 # Contexto del proyecto: centrado automático por imagen – Estación SLR del ROA
 
-Última actualización: 13/12/2026 (versión consolidada del 03/12/2026 más las respuestas del ROA del 05/12 y del 13/12/2026; historial al final).
+Última actualización: 14/12/2026 (versión consolidada del 03/12/2026 más las respuestas del ROA del 05/12 y del 13/12/2026; historial al final).
 
 ## 1. Dominio
 **SLR (Satellite Laser Ranging).** La estación dispara pulsos láser a satélites con retrorreflectores y mide el tiempo de ida y vuelta (d = c·t/2) con precisión milimétrica. Usos: órbitas, geodesia, sistemas de referencia y, cada vez más, basura espacial. La estación San Fernando (SFEL) forma parte de la red ILRS.
@@ -141,17 +141,18 @@ Targets CMake separados; Qt solo en `apps/gui`.
   - `xp`, `yp` en `novas_make_frame()` van en mas (miliarcosegundos): los EOP del IERS vienen en segundos de arco (`novas_eop` los guarda en ″) y se multiplican por 1000. Fuente: documentación de `novas_make_frame()` en `src/c99/frames.c`.
   - Desde la 1.8, `novas_set_time()` no usa el parámetro `leap`: toma los segundos intercalares de su tabla interna. Se puede pasar 37, pero no tiene efecto (la documentación recomienda 0 o −1). Fuente: documentación de `novas_set_time()` en `src/c99/timescale.c`. Comprobado numéricamente el 13/12/2026.
 - **Flujo recomendado**: `novas_make_frame` → `novas_sky_pos` → `novas_app_to_hor`, con el modelo de refracción elegido.
-- **Refracción** — Requisito (ROA, 17/11/2026): presión, temperatura y humedad de la noche, buscadas en un histórico meteorológico; si no se encuentran, atmósfera estándar a nivel del mar. La presión es la de la estación (a 98 m), no el QNH de los METAR. La fuente de los valores se cita en el registro de experimentos. La humedad se rellena a mano en el observador. El 13/12 Ángel indicó que «la refracción ya está aplicada en las imágenes»; Interpretación pendiente de confirmar: todas nuestras medidas son relativas dentro de la imagen, donde la refracción afecta igual a todos los puntos y la solución la absorbe (`experimento/docs/11_apuntado_altaz.md`, líneas 29 y 152: < 1″ entre puntos a 3′); solo haría falta para comparar Az/El absolutos con los encoders de la montura.
+- **Refracción** — Requisito (ROA, 17/11/2026): presión, temperatura y humedad de la noche, buscadas en un histórico meteorológico; si no se encuentran, atmósfera estándar a nivel del mar. La presión es la de la estación (a 98 m), no el QNH de los METAR. La fuente de los valores se cita en el registro de experimentos. La humedad se rellena a mano en el observador. El 13/12 Ángel indicó que «la refracción ya está aplicada en las imágenes»; interpretación pendiente de confirmar: todas nuestras medidas son relativas dentro de la imagen, donde la refracción afecta igual a todos los puntos y la solución la absorbe (`experimento/docs/11_apuntado_altaz.md`, líneas 29 y 152: < 1″ entre puntos a 3′); solo haría falta para comparar Az/El absolutos con los encoders de la montura.
 
 ## 10. Preguntas abiertas
 - Registro de posiciones de la montura del 28/10: no está en el paquete; el ROA lo pasa (13/12).
 - Patrón Bayer de la ASI585MC: comprobarlo con la prueba de subplanos sobre un PNG real.
-- Si el campo útil del C-SPAD son los 50″ de diámetro del log ILRS (limitado por un diafragma) y los 73″ × 73″ lo que cubre el sensor, y cuál se dibuja en el overlay; preguntado el 13/12 (log ILRS: https://edc.dgfi.tum.de/en/stations/7824/site_log/ascii).
+- Si el campo útil del C-SPAD son los 50″ de diámetro del log ILRS (limitado por un diafragma) y los 73″ × 73″ lo que cubre el sensor, y cuál se dibuja en el overlay; preguntado el 14/12 (log ILRS: https://edc.dgfi.tum.de/en/stations/7824/site_log/ascii).
 - FFmpeg: aceptado por el ROA el 13/12; pendiente de añadirlo con vcpkg (`opencv4[ffmpeg]`) y probarlo.
 - Registro meteorológico propio de la estación (presión, temperatura y humedad) de la noche del 28/10, como fuente mejor que el histórico público; el criterio de refracción ya lo fijó Ángel el 17/11 (§9). Sin respuesta. La estación tiene sensores (0,3 hPa, 0,3 °C, 2 % HR, cada 10 min, según `experimento/docs/11_apuntado_altaz.md`:126); solo haría falta si se confirma lo de los encoders.
-- Confirmar que la refracción solo importa para comparar con los encoders (preguntado el 13/12).
-- Imágenes reales con el haz láser: no venían en el paquete; el ROA se comprometió a aportarlas (`experimento/docs/11_apuntado_altaz.md`:296-297); recordado el 13/12.
+- Confirmar que la refracción solo importa para comparar con los encoders (preguntado el 14/12).
+- Imágenes reales con el haz láser: no venían en el paquete; el ROA se comprometió a aportarlas (`experimento/docs/11_apuntado_altaz.md`:296-297); recordado el 14/12.
 - Si al final hay ZMQ, añadir zeromq/cppzmq a la configuración.
+- Formato de la señal de montura: lo propone el equipo (requisito, ROA 05/12); propuesta en `docs/diseno/senales_externas.md` (issue 5, #18, en revisión), pendiente de enviar al ROA tras la revisión.
 
 ## 11. Organización
 - **Comunicación**: Discord con Ángel Vera (entorno, arquitectura, ASTAP), Jesús Relinque Madroñal (contacto técnico del ROA) y los técnicos de la estación.
@@ -173,6 +174,7 @@ Targets CMake separados; Qt solo en `apps/gui`.
 - **09/12/2026**: el criterio de refracción (§9) se marca como requisito del ROA del 17/11; la pregunta abierta queda limitada al registro meteorológico propio de la estación.
 - **13/12/2026**: cerradas las preguntas sobre SuperNOVAS 1.8.0 (unidades de `xp`/`yp` en mas; `leap` sin efecto en `novas_set_time`) con el código fuente (§9).
 - **13/12/2026**: respuestas del ROA (estado en cada resultado, C++20, DegorasZwoASI con lectura bloqueante o callback, FFmpeg con vcpkg, Bin 1, calibración del 28/10 sin agrupar, C-SPAD no medible y su campo, registro de la montura y comentario sobre la refracción).
+- **14/12/2026**: la issue 5 (señales externas) pasa a ser compartida, la lidera Juan con Guille; borrador del contrato `senales_externas.md` en revisión (#18). Preguntas al ROA sobre refracción, C-SPAD, registro de la montura e imágenes con el haz.
 
 **Correspondencia con la numeración anterior** (los contratos y el plan de issues escritos antes del 03/12 citan la antigua):
 
