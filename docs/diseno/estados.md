@@ -9,6 +9,8 @@
 **Revisión del 2026-12-05 (respuestas del ROA, Jesús Relinque y Ángel Vera).** Se aplican las respuestas a las preguntas de §15: el vector retenido no caduca por defecto y su edad máxima es configurable (§7.1); un corte del enlace de la señal de montura, que será de microsegundos, no interrumpe el procesado: se conserva el último valor y solo se marca si dura más de `mount_link_timeout` (§6.2), con lo que desaparece la causa `MountLinkLost`; el haz no tiene un tiempo normal sin verse y se publica si se ve o no (§7.5); y se recoge la sugerencia del ROA de una futura entrada `laser_firing` (§6.4). Lo que viene de las respuestas se cita como «requisito (ROA, 05/12)»; los nombres y valores nuevos son **[Propuesta]**. La pregunta sobre el estado en cada fotograma sigue abierta, reformulada (§15).
 **Revisión del 2026-12-13 (respuesta del ROA).** Jesús Relinque (ROA), tras consultar con Ángel Vera, responde la pregunta 1 de §15: el bucle del ROA recibe el estado del seguimiento de forma continua, haya o no cambios. Se cita como «requisito (ROA, 13/12)». Nuestro resultado por fotograma, siempre con su estado, deja de ser **[Propuesta]** (§14).
 
+**Revisión del 2026-12-14.** Errata de redacción en §6.3: decía que al desactivarse la señal se entra en `Settling` en general; se alinea con la fila 19 de §8, que es la que manda. Sin cambios de comportamiento.
+
 ## Cómo leer este documento
 
 Cada decisión lleva una etiqueta, según `docs/diseno/README.md` («Etiquetas de decisión»):
@@ -284,7 +286,7 @@ La detección se sigue calculando si el presupuesto de ~100 ms lo permite **[Dec
 
 ### 6.3 Al desactivarse
 
-Al pasar de activa a inactiva, la máquina entra en `Settling` durante `post_signal_holdoff_frames` fotogramas entregados y después cuenta `settle_frames` estables (§4.3). El formato de la señal, y si se desactiva al terminar de asentarse o antes, son de la issue 5: la definición la propone el equipo (requisito (ROA, 05/12)).
+Al pasar de activa a inactiva (fila 19 de §8): en `Unstable`, la máquina entra en `Settling` durante `post_signal_holdoff_frames` fotogramas entregados y después cuenta `settle_frames` estables (§4.3); en `Searching` y `Lost`, los contadores se reinician a 0; en `Tracking` no aplica, porque con la señal activa no se está en `Tracking`. El formato de la señal y cuándo se desactiva son de la issue 5 (`senales_externas.md`, en revisión, que propone desactivarla al terminar de mover): la definición la propone el equipo (requisito (ROA, 05/12)).
 
 ### 6.4 Entrada futura `laser_firing`
 
