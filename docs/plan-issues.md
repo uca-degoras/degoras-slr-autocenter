@@ -89,7 +89,7 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 ## 5. Contrato de las señales externas (señal de montura y `laser_firing`)
 
 - **Labels:** `diseño`, `docs`, `pregunta-ROA`
-- **Responsable:** Guille · **Revisores:** Adrián, Jose
+- **Responsable:** Juan, con Guille · **Revisores:** Adrián, Jose
 - **Objetivo:** Documentar la señal de montura («montura aplicando offsets / en tránsito») y la futura `laser_firing` como entradas del módulo de señales externas (`mount_signal`). La definición de la señal la propone el equipo (requisito, ROA 05/12); los cortes del enlace serán de microsegundos y el procesado sigue.
 - **Requisito que cubre:** §5 (señal de montura) y §8.6 (`mount_signal`, señales externas).
 - **Depende de:** 4.
@@ -414,7 +414,7 @@ que solo se pueden hacer con el sistema montado.
 
 | Persona | Rol | Fases 1–2 | Fase 3 | Total | Revisa |
 |---|---|---|---|---|---|
-| Juan | Diseñador | 1, 3, 4, 6 | 18 (lidera), 23 | 6 | 2, 8, 9, 14, 20, 24, 25 |
+| Juan | Diseñador | 1, 3, 4, 5, 6 | 18 (lidera), 23 | 7 | 2, 8, 9, 14, 20, 24, 25 |
 | Guille | Diseñador | 5, 6, 8 | 22 (con Dani) | 4 | 16, 17, 27 |
 | Adrián | Programador | 12, 16 | 18, 21 | 4 | 5, 8, 13, 17, 23, 27 |
 | Manulo | Programador | 11, 17 | 19 | 3 | 3, 7, 10, 16, 21, 26 |
@@ -428,4 +428,4 @@ que solo se pueden hacer con el sistema montado.
 | Antonio | Líder | — | 28 | 1 (+ coordinación y memoria) | — |
 
 Las issues compartidas cuentan para cada persona. «Revisa» se calcula con los revisores de las issues 1–27; los paréntesis son revisiones opcionales, y la issue 28 la revisa todo el equipo. La carga de Juan es mayor a propósito: de sus
-contratos de la Fase 1, la 1, la 3 y la 4 ya están aprobadas y la 6 en borrador. Jose, Santi y Antonio tienen además el análisis, las actas y la coordinación. Las issues 10 y 15 intercambiaron revisora (Mireya en la 10, Adriana en la 15) el 14/12/2026.
+contratos de la Fase 1, la 1, la 3 y la 4 ya están aprobadas, la 6 en revisión y la 5 en redacción. Jose, Santi y Antonio tienen además el análisis, las actas y la coordinación. Las issues 10 y 15 intercambiaron revisora (Mireya en la 10, Adriana en la 15) el 14/12/2026. La issue 5 pasa a ser compartida el 14/12/2026: la lidera Juan, con Guille.
