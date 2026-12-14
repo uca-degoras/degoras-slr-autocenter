@@ -135,7 +135,6 @@ Aplicando la interpolación lineal y la conversión a `mas` ($\times 1000$) requ
 
 #include <chrono>
 #include <cstdint>
-#include <string>
 
 namespace degoras::astrometry {
 
@@ -162,6 +161,15 @@ struct WeatherSample {
     double humidity_pct = 50.0;        ///< Humedad relativa [%]
 };
 
+struct CatalogStar {
+    double ra_icrs_deg = 0.0;        ///< Ascensión recta ICRS (J2000.0) [deg]
+    double dec_icrs_deg = 0.0;       ///< Declinación ICRS (J2000.0) [deg]
+    double pm_ra_mas_yr = 0.0;       ///< Movimiento propio RA*cos(Dec) [mas/yr]
+    double pm_dec_mas_yr = 0.0;      ///< Movimiento propio Dec [mas/yr]
+    double parallax_mas = 0.0;       ///< Paralaje anual [mas]
+    double radial_vel_km_s = 0.0;    ///< Velocidad radial [km/s]
+};
+
 struct HorizontalCoords {
     double azimuth_deg = 0.0;   ///< Acimut topocéntrico observado [0, 360) deg (N=0, E=90)
     double elevation_deg = 0.0; ///< Elevación topocéntrica observada [-90, 90] deg
@@ -170,7 +178,7 @@ struct HorizontalCoords {
 struct HorizontalOutcome {
     AstroStatus status = AstroStatus::InternalError;
     HorizontalCoords coords{};
-    std::string message;
+    const char* message = ""; ///< Mensaje literal estático (sin heap, seguro en noexcept)
 };
 
 class HorizontalSolver {
@@ -185,8 +193,7 @@ public:
         const EopSample& eop_day1) noexcept;
 
     [[nodiscard]] HorizontalOutcome catalogToHorizontal(
-        double ra_icrs_deg,
-        double dec_icrs_deg) const noexcept;
+        const CatalogStar& star) const noexcept;
 };
 
 } // namespace degoras::astrometry
@@ -237,10 +244,9 @@ En `enum novas_refraction_model` (`novas.h`, líneas `1013–1040`), la API de S
 
 #### Criterio de aplicación meteorológica
 
-1. **Requisito (ROA, 17/11/2026) (contexto §9):** la refracción atmosférica debe calcularse con `NOVAS_WEATHER_AT_LOCATION` empleando la presión en la estación (`QFE`), la temperatura y la humedad relativa de la sesión del `28/10/2026`:
+1. **Requisito (ROA, 17/11/2026) (contexto §9):** la refracción atmosférica debe calcularse con `NOVAS_WEATHER_AT_LOCATION` empleando la presión en la estación (`QFE`), la temperatura y la humedad relativa de la sesión del `28/10/2026`. En ausencia de dichos datos meteorológicos locales, se empleará `NOVAS_STANDARD_ATMOSPHERE` (registrando el aviso correspondiente en `warnings`, sin bloquear el procesado):
    * **Presión barométrica en la estación (`QFE`):** medida directamente a la cota del observatorio ($98{,}2684\text{ m}$) en $\text{hPa}$ ($\text{mbar}$). **No se debe utilizar `QNH`** (presión reducida al nivel del mar habitual en partes METAR), ya que introduciría un sesgo sistemático en la densidad del aire local y en el ángulo de refracción.
    * **Temperatura ambiente:** medida en estación en grados Celsius ($^\circ\text{C}$), pasada en `make_observer_on_surface` (`novas.h`, línea `2787`).
    * **Humedad relativa:** medida en estación en porcentaje ($\%$), asignada explícitamente en `obs.on_surf.humidity` tras crear el observador (dado que `make_observer_on_surface` no incluye la humedad en su firma).
    * Aunque en `novas_app_to_hor` la humedad tiene un efecto inferior a $1''$ en el óptico, se registran las tres variables (`QFE`, temperatura y humedad) para caracterizar completamente el momento de la observación.
 2. **Pregunta abierta (origen del registro meteorológico):** queda abierta la consulta al ROA sobre si existe un **registro meteorológico propio de la estación** para la noche del `28/10/2026` o si debe tomarse del histórico meteorológico público del ROA (<https://www2.roa.es/cgi-bin/meteosf.cgi>).
-3. **[SUPUESTO] Respaldo temporal:** mientras no estén disponibles o integrados los datos meteorológicos locales de la sesión del `28/10/2026`, se empleará `NOVAS_STANDARD_ATMOSPHERE` (registrando el aviso correspondiente en `warnings`).
