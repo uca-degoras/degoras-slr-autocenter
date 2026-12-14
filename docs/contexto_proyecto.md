@@ -1,6 +1,6 @@
 # Contexto del proyecto: centrado automático por imagen – Estación SLR del ROA
 
-Última actualización: 13/12/2026 (versión consolidada del 03/12/2026 más las respuestas del ROA del 05/12/2026; historial al final).
+Última actualización: 13/12/2026 (versión consolidada del 03/12/2026 más las respuestas del ROA del 05/12 y del 13/12/2026; historial al final).
 
 ## 1. Dominio
 **SLR (Satellite Laser Ranging).** La estación dispara pulsos láser a satélites con retrorreflectores y mide el tiempo de ida y vuelta (d = c·t/2) con precisión milimétrica. Usos: órbitas, geodesia, sistemas de referencia y, cada vez más, basura espacial. La estación San Fernando (SFEL) forma parte de la red ILRS.
@@ -8,7 +8,7 @@
 **El problema.** La montura sigue al objeto con predicciones orbitales, pero queda un desvío residual respecto al eje del telescopio receptor. Hoy lo corrige el operador a mano. Queremos medir automáticamente, en cada fotograma, dónde está el objeto (y el haz láser, si se ve) respecto a un punto de referencia de la imagen, y dar el desvío en píxeles y en segundos de arco Az/El. El ROA integrará esa salida en su bucle de control; nosotros no movemos la montura ni disparamos el láser.
 
 ## 2. Telescopios y cámaras (confirmado por el ROA)
-Ambos telescopios van en la misma montura (la "U"); cada cámara está fija a su telescopio. Los valores de calibración son **provisionales**: el ROA volverá a calibrar cuando esté instalado el sistema óptico nuevo.
+Ambos telescopios van en la misma montura (la "U"); cada cámara está fija a su telescopio. Los valores de calibración son **provisionales**: el ROA volverá a calibrar cuando esté instalado el sistema óptico nuevo. La calibración actual es la de la noche del 28/10/2026, sin agrupar (Bin 1) (confirmado por el ROA el 13/12).
 
 | | RASA-8 + ASI2600MM Pro | SFEL-RX600 + ASI585MC Pro |
 |---|---|---|
@@ -21,7 +21,7 @@ Ambos telescopios van en la misma montura (la "U"); cada cámara está fija a su
 | Giro respecto a la montura | −0,76° ± 0,09° (dispersión 1σ de 4 medidas), fijo | +1,0° ± 0,2° (presupuesto de error), fijo |
 | Paridad | Normal (sin espejo) | Normal (sin espejo) |
 | Volteo de captura (ASICap) | `Flip = Horizon` | `Flip = None` |
-| Eje del telescopio | Centro de la imagen | **Se supone centrado** (centro del sensor) hasta medir el píxel del C-SPAD |
+| Eje del telescopio | Centro de la imagen | **Se supone centrado** (centro del sensor): el ROA indica que no se puede medir (13/12) |
 | Láser visible | Sí | Sí, pero bastante más difícil de ver |
 
 Las incertidumbres del receptor son presupuestos de error dominados por un sesgo supuesto en el centroide de estrellas saturadas, no 1σ estrictas. El objetivo del ROA es trabajar **al nivel del arcosegundo**: no hace falta afinar más.
@@ -33,8 +33,8 @@ Las incertidumbres del receptor son presupuestos de error dominados por un sesgo
 - **Salida en dos formas**: corrección en cielo (dAz·cos El, dEl) siempre; corrección de encoder (dAz = dAz·cos El / cos El) cuando se conoce la elevación.
 - **Muestreo**: con seeing ~2,7″, una estrella ocupa ~36 px de FWHM en la ASI585MC (sobremuestreada: se puede reducir resolución sin perder precisión) y ~1,4 px en la RASA (submuestreada: el centroide subpíxel es crítico).
 - **Saturación**: muchas estrellas brillantes saturan en RAW8; su FWHM no es el seeing y su centroide puede sesgarse. Hay que detectarla y marcarla.
-- **Puntos de referencia**: centro del sensor (por defecto), diafragma de campo de SFEL y eje del receptor. El diafragma **no está del todo sujeto y se mueve un poco**: su posición es un dato medido por sesión (desplazado unos +45…+53, +41…+80 px del centro en las medidas disponibles). El eje del C-SPAD se supone centrado.
-- **Agrupación 2×2**: todo el material está en Bin 1. Ángel cree que la calibración también se hizo sin agrupar (iba a revisarlo), aunque sus imágenes muestran picos de 1020 = 4 × 255. Agrupar o usar superpíxeles en SFEL queda como experimento.
+- **Puntos de referencia**: centro del sensor (por defecto), diafragma de campo de SFEL y eje del receptor. El diafragma **no está del todo sujeto y se mueve un poco**: su posición es un dato medido por sesión (desplazado unos +45…+53, +41…+80 px del centro en las medidas disponibles). El eje del C-SPAD se supone centrado de forma permanente: no se puede medir (ROA, 13/12). Campo del C-SPAD: sensor de 0,2 × 0,2 mm, que según el ROA equivale a 73″ × 73″ (≈ 963 px en la ASI585MC); pendiente de confirmar: el log ILRS de la estación (03/10/2025) da un campo de 50″ de diámetro; los 73″ × 73″ serían lo que cubre el sensor de 0,2 mm (con la focal del receptor, 0,2 mm serían unos 5″, así que habría otra óptica delante).
+- **Agrupación 2×2**: todo el material está en Bin 1. La calibración también se hizo sin agrupar (Bin 1), confirmado por el ROA el 13/12/2026; sus imágenes muestran, sin embargo, picos de 1020 = 4 × 255, observación sin explicar. Agrupar o usar superpíxeles en SFEL queda como experimento.
 
 ## 3. Datos
 - **No hay FITS**: el sistema real trabaja con imágenes en memoria. Para pruebas: **PNG y vídeos AVI** de ASICap. CFITSIO no es necesario.
@@ -47,7 +47,7 @@ Las incertidumbres del receptor son presupuestos de error dominados por un sesgo
 - **Nombre**: `AAAA-MM-DD-HHMM_d-CapObj_NNNN.PNG`, hora UTC con décimas de minuto; `NNNN` = número de fotograma. El nombre **trunca** las décimas (confirmado en 6 de 8 sesiones).
 - **Un `.txt` por fotograma** (`<nombre>.PNG.txt`; 367 para 372 PNG en el material del 28/10). Empieza con una cabecera que identifica la cámara (`[ZWO ASI2600MM Pro]`, `[ZWO ASI585MC Pro]`) y sigue con líneas `Clave = Valor`, con unidades dentro del valor (`100ms`, `-0.5 C`, `6248 * 4176`). Incluye exposición, ganancia, Bin, área de captura y su origen (StartX/StartY), formato, debayer, temperatura, `Brightness` (offset o nivel de negro), `Flip` y `Timestamp Frames = OFF`, además de parámetros de USB y autoexposición que no usamos.
 - **Los ajustes cambian dentro de una serie** (por ejemplo, 5 ganancias distintas en 17 fotogramas de RASA/Matar): ganancia, exposición y temperatura son datos por fotograma.
-- **ASI585MC**: `Debayer Type = RGGB` con `Raw Format = ON` (mosaico en bruto) y `Flip = None`. **ASI2600MM**: `Flip = Horizon`. La calibración se hizo con esta misma configuración: no hay que voltear nada. La convención «x = +Az» vale para imágenes con ese volteo: si una fuente no lo aplicara, el signo de x cambiaría, por eso el volteo esperado es un parámetro de la calibración de cada cámara. DegorasASI es configurable y aplicará el volteo que haga falta.
+- **ASI585MC**: `Debayer Type = RGGB` con `Raw Format = ON` (mosaico en bruto) y `Flip = None`. **ASI2600MM**: `Flip = Horizon`. La calibración se hizo con esta misma configuración: no hay que voltear nada. La convención «x = +Az» vale para imágenes con ese volteo: si una fuente no lo aplicara, el signo de x cambiaría, por eso el volteo esperado es un parámetro de la calibración de cada cámara. DegorasZwoASI es configurable y aplicará el volteo que haga falta.
 - **Valores típicos de las series del 28/10**: exposición 100 ms, ganancias entre 214 y 606 según serie y fotograma, temperatura del sensor en torno a −0,5 °C, `Hardware Bin = OFF`, `High Speed Mode = OFF`.
 - **Vídeos AVI**: su `.txt` añade `Output Format = *.AVI`, `StartCapture`, `EndCapture`, `TimeZone = 0` y `FrameCount`. Ejemplo (`2026-10-28-1916_5-CapObj.AVI`, Altair, ASI2600MM): `StartCapture = 2026-10-28T19:16:31.237Z`, `EndCapture = 2026-10-28T19:17:35.494Z`, 226 fotogramas, ~3,5 fps (0,2856 s entre fotogramas; el límite lo pone la lectura USB del sensor de 26 MP), ~5,9 GB sin comprimir.
 
@@ -56,9 +56,9 @@ Las incertidumbres del receptor son presupuestos de error dominados por un sesgo
 - Respaldos: carpeta de sesión (inicio de captura al segundo, UTC) y nombre del fichero.
 - Periodos medidos: RASA 0,285 s; SFEL 0,240 s.
 
-**Lectura de vídeo:** la configuración PoC compila OpenCV **sin FFmpeg**, así que `cv::VideoCapture` no abre estos AVI. QtMultimedia queda descartada porque obligaría a leer vídeo desde la interfaz (Qt solo en la GUI). Por ahora, los AVI se convierten a secuencias PNG con un script de prueba en Python (`opencv-python` sí trae FFmpeg); la solución definitiva es añadir FFmpeg a OpenCV en el entorno.
+**Lectura de vídeo:** la configuración PoC compila OpenCV **sin FFmpeg**, así que `cv::VideoCapture` no abre estos AVI. QtMultimedia queda descartada porque obligaría a leer vídeo desde la interfaz (Qt solo en la GUI). Por ahora, los AVI se convierten a secuencias PNG con un script de prueba en Python (`opencv-python` sí trae FFmpeg); la solución definitiva es añadir FFmpeg a OpenCV en el entorno: el ROA lo aceptó el 13/12 y lo añadimos nosotros con vcpkg (`opencv4[ffmpeg]`); mientras no esté, se siguen convirtiendo los AVI a PNG.
 
-**Elevación y montura:** el material actual no trae Az/El por fotograma. En operación la elevación debería llegar con cada fotograma. Con estrellas se puede calcular a partir de la hora del fotograma, la posición de la estación y la de catálogo; con satélites haría falta la predicción orbital o la telemetría de la montura. El registro de posiciones de la montura del 28/10 debería estar con las imágenes (pendiente de localizar).
+**Elevación y montura:** el material actual no trae Az/El por fotograma. En operación la elevación debería llegar con cada fotograma. Con estrellas se puede calcular a partir de la hora del fotograma, la posición de la estación y la de catálogo; con satélites haría falta la predicción orbital o la telemetría de la montura. El ROA cree que el registro de posiciones de la montura del 28/10 venía con las imágenes en un .txt (13/12); el paquete no contiene ningún registro de la montura (comprobado el 13/12: la columna de encoder de `experimento/docs/11_apuntado_altaz.md` es calculada); el ROA se ofreció a pasarlo.
 
 ## 4. Base del ROA: librería `dpot` (entregada el 17/11/2026)
 Librería estática C++17 `DegorasOpticalTracking` (namespace `dpot`), integrada **sin modificar** en `libs/dpot/`. Tiene 8 capas con reglas de dependencia comprobadas por un test (`UT_LayerRules`) y no usa vcpkg ni OpenCV: faster-astap y stb van en `thirdparty/`. El ROA nos da libertad completa para usarla, integrarla y modificarla; es una prueba de concepto. Es la base del modo estrellas y de la conversión a Az/El.
@@ -74,9 +74,10 @@ Librería estática C++17 `DegorasOpticalTracking` (namespace `dpot`), integrada
 
 ## 5. Requisitos de la aplicación
 - **Aplicación de experimentación**, escritorio, **Qt** simple. Sin interfaces web.
-- **Entrada**: ficheros (imágenes y vídeos). En el sistema real se leerá de las cámaras con **DegorasASI** (wrapper del ROA sobre el SDK de ZWO). No es obligatorio integrarlo, pero **la arquitectura debe permitirlo fácilmente**.
+- **Entrada**: ficheros (imágenes y vídeos). En el sistema real se leerá de las cámaras con **DegorasZwoASI** (antes citado como DegorasASI; [DegorasProjectTeam/DegorasZwoASI](https://github.com/DegorasProjectTeam/DegorasZwoASI), wrapper del ROA sobre el SDK de ZWO). No es obligatorio integrarlo, pero **la arquitectura debe permitirlo fácilmente**. Admite lecturas bloqueantes en bucle o un callback que vaya metiendo los fotogramas en una estructura; elegimos nosotros (ROA, 13/12). **[Propuesta]** lectura bloqueante dentro de la fuente, que encaja con el contrato *pull*.
 - **Una sola aplicación con tres modos**: **estrellas**, **satélite** y **haz láser**, sobre el mismo núcleo (propuesta de Ángel, «lo más elegante»).
 - **Salida**: estructura C++ **serializable a JSON** (nlohmann-json), mostrada como etiquetas y overlay. Campos mínimos: desvío en **píxeles y en arcsec**, con el acimut en las dos formas (cielo y encoder), posición del centroide y estado de detección; ampliable (seeing/FWHM, haz láser, saturación…).
+- **Estado del seguimiento**: el bucle del ROA recibe el estado del seguimiento en cada resultado, haya o no cambios (ROA, 13/12).
 - **Objetivos**: satélites con retrorreflector y también **basura espacial** (ROA, 05/12/2026).
 - **Satélites: trabajo relativo al punto de referencia.** No hace falta su posición real en el cielo: basta la distancia al punto de referencia con la escala calibrada.
 - **Señal "montura aplicando offsets / en tránsito"**: hoy no existe; el ROA la añadirá. La aplicación debe estar preparada para recibirla y **dejar de actuar mientras esté activa**. **La definición de la señal la proponemos nosotros**, y los cortes del enlace serán de microsegundos: el algoritmo debe seguir (ROA, 05/12/2026). El filtrado de maniobras por análisis de imagen es complementario.
@@ -103,7 +104,8 @@ Máquina de estados: *buscando → siguiendo → inestable (maniobra) → siguie
 - **Generador**: github.com/AngelVeraHerrera/WindowsDevDrive-Env-Setup. Configuración oficial: `drivenv-cfg_proc-video_v1.0.0.json` (Degoras Project PoC-proc-video, 9/11/2026).
 - **Toolchains**: **ucrt64** (GCC 16.2.0, recomendado) y **clang64**; el código debe compilar con los dos.
 - **Portabilidad**: el código del producto debe ser portable a Linux/UNIX: nada de `windows.h` ni APIs propietarias; usar la biblioteca estándar (`std::filesystem`, `std::thread`, `std::chrono`).
-- **Versiones**: Qt 6.11.2, OpenCV 4.14.0 (sin FFmpeg), spdlog 1.17.0, fmt 12.2.0, nlohmann-json, curl 8.23.0, openssl 3.6.5.
+- **Versiones**: Qt 6.11.2, OpenCV 4.14.0 (sin FFmpeg; se añadirá con vcpkg, aceptado por el ROA el 13/12), spdlog 1.17.0, fmt 12.2.0, nlohmann-json, curl 8.23.0, openssl 3.6.5.
+- **Estándar de C++**: C++20 confirmado por el ROA (13/12): no es un problema y ellos pasarán a C++20 más adelante. `dpot` sigue en C++17 en su target.
 - **Letra de unidad**: libre al generar; un disco importado conserva la del original (en el de Juan, `S:`, entorno `DegorasPoCProcVideo`). El VHDX se monta con una tarea al arrancar; si `S:` no aparece, montar el `.vhdx` de `C:\DevDrives` con doble clic.
 - **Generación completa**: ~6 h 30 min, pico de 17,5 GB de RAM (OpenCV con GCC). Con 16 GB de RAM, bajar la concurrencia o importar un disco exportado (`tools\Export-DevDrive.ps1`).
 - Sin Hyper-V (Windows Home, o Pro sin activarlo): `force_diskpart: true`. Ángel pide comentarios sobre ese camino (el paso 1 abortaba por falta de Hyper-V antes de llegar a la alternativa con diskpart).
@@ -114,7 +116,7 @@ Máquina de estados: *buscando → siguiendo → inestable (maniobra) → siguie
 Targets CMake separados; Qt solo en `apps/gui`.
 
 1. **libs/dpot**: librería del ROA (detección, medida, plate solving, modelo de cámara). Sin modificar.
-2. **frame_source**: interfaz "siguiente fotograma + hora + metadatos". Implementaciones: secuencia PNG (sobre `dpot`), memoria (tests) y ritmo Fast/Realtime; vídeo cuando haya FFmpeg; DegorasASI en el futuro. Contrato: `docs/diseno/fuente_fotogramas.md`.
+2. **frame_source**: interfaz "siguiente fotograma + hora + metadatos". Implementaciones: secuencia PNG (sobre `dpot`), memoria (tests) y ritmo Fast/Realtime; vídeo cuando haya FFmpeg; DegorasZwoASI en el futuro. Contrato: `docs/diseno/fuente_fotogramas.md`.
 3. **calibration**: parámetros por cámara desde un JSON, construidos sobre `pointing::CameraModel`; puntos de referencia y conversión px → arcsec. Contrato: `docs/diseno/calibracion.md`.
 4. **core** (C++ puro): estabilidad, preprocesado, detección, centroide, haz, conversión y máquina de estados. Devuelve siempre un resultado con estado. Contrato de estados: `docs/diseno/estados.md`.
 5. **astrometry**: plate solving (faster-astap vía `dpot`) y Az/El observados con SuperNOVAS.
@@ -139,19 +141,16 @@ Targets CMake separados; Qt solo en `apps/gui`.
   - `xp`, `yp` en `novas_make_frame()` van en mas (miliarcosegundos): los EOP del IERS vienen en segundos de arco (`novas_eop` los guarda en ″) y se multiplican por 1000. Fuente: documentación de `novas_make_frame()` en `src/c99/frames.c`.
   - Desde la 1.8, `novas_set_time()` no usa el parámetro `leap`: toma los segundos intercalares de su tabla interna. Se puede pasar 37, pero no tiene efecto (la documentación recomienda 0 o −1). Fuente: documentación de `novas_set_time()` en `src/c99/timescale.c`. Comprobado numéricamente el 13/12/2026.
 - **Flujo recomendado**: `novas_make_frame` → `novas_sky_pos` → `novas_app_to_hor`, con el modelo de refracción elegido.
-- **Refracción** — Requisito (ROA, 17/11/2026): presión, temperatura y humedad de la noche, buscadas en un histórico meteorológico; si no se encuentran, atmósfera estándar a nivel del mar. La presión es la de la estación (a 98 m), no el QNH de los METAR. La fuente de los valores se cita en el registro de experimentos. La humedad se rellena a mano en el observador.
+- **Refracción** — Requisito (ROA, 17/11/2026): presión, temperatura y humedad de la noche, buscadas en un histórico meteorológico; si no se encuentran, atmósfera estándar a nivel del mar. La presión es la de la estación (a 98 m), no el QNH de los METAR. La fuente de los valores se cita en el registro de experimentos. La humedad se rellena a mano en el observador. El 13/12 Ángel indicó que «la refracción ya está aplicada en las imágenes»; Interpretación pendiente de confirmar: todas nuestras medidas son relativas dentro de la imagen, donde la refracción afecta igual a todos los puntos y la solución la absorbe (`experimento/docs/11_apuntado_altaz.md`, líneas 29 y 152: < 1″ entre puntos a 3′); solo haría falta para comparar Az/El absolutos con los encoders de la montura.
 
 ## 10. Preguntas abiertas
-- Localizar el registro de posiciones de la montura del 28/10; si no está, avisar al ROA; preguntado a Ángel el 07/12.
+- Registro de posiciones de la montura del 28/10: no está en el paquete; el ROA lo pasa (13/12).
 - Patrón Bayer de la ASI585MC: comprobarlo con la prueba de subplanos sobre un PNG real.
-- Fecha de medida de la calibración actual: se asume el 28/10/2026, pendiente de confirmar con el ROA.
-- Si la calibración se hizo sin agrupar (Bin 1), como cree Ángel; pendiente de su revisión.
-- Cuándo se medirá el píxel del C-SPAD (hasta entonces, se supone centrado).
-- Si el bucle del ROA necesita el estado del seguimiento en cada resultado o solo cuando cambia (el ROA no entendió la pregunta el 05/12; reformulada en `docs/diseno/estados.md` §15).
-- Añadir FFmpeg a OpenCV en la configuración del entorno. Ángel reconoce que falta y sugería QtMultimedia (descartado: Qt solo en la interfaz y lectura *pull*); pedido el 07/12 que lo añada a la configuración oficial (`opencv4[ffmpeg]`).
-- Registro meteorológico propio de la estación (presión, temperatura y humedad) de la noche del 28/10, como fuente mejor que el histórico público; el criterio de refracción ya lo fijó Ángel el 17/11 (§9). Preguntado antes del 07/12.
-- Si nuestro código debe ser C++17 para integrarlo en Degoras (hoy C++20); preguntado a Ángel el 07/12.
-- Cómo entrega DegorasASI los fotogramas (callback, lectura bloqueante o cola propia); preguntado a Ángel el 07/12.
+- Si el campo útil del C-SPAD son los 50″ de diámetro del log ILRS (limitado por un diafragma) y los 73″ × 73″ lo que cubre el sensor, y cuál se dibuja en el overlay; preguntado el 13/12 (log ILRS: https://edc.dgfi.tum.de/en/stations/7824/site_log/ascii).
+- FFmpeg: aceptado por el ROA el 13/12; pendiente de añadirlo con vcpkg (`opencv4[ffmpeg]`) y probarlo.
+- Registro meteorológico propio de la estación (presión, temperatura y humedad) de la noche del 28/10, como fuente mejor que el histórico público; el criterio de refracción ya lo fijó Ángel el 17/11 (§9). Sin respuesta. La estación tiene sensores (0,3 hPa, 0,3 °C, 2 % HR, cada 10 min, según `experimento/docs/11_apuntado_altaz.md`:126); solo haría falta si se confirma lo de los encoders.
+- Confirmar que la refracción solo importa para comparar con los encoders (preguntado el 13/12).
+- Imágenes reales con el haz láser: no venían en el paquete; el ROA se comprometió a aportarlas (`experimento/docs/11_apuntado_altaz.md`:296-297); recordado el 13/12.
 - Si al final hay ZMQ, añadir zeromq/cppzmq a la configuración.
 
 ## 11. Organización
@@ -173,6 +172,7 @@ Targets CMake separados; Qt solo en `apps/gui`.
 - **08/12/2026**: plan de la Fase 3 aprobado; issues 18–28 creadas como #42–#52. Portabilidad a Linux/UNIX añadida como requisito del entorno (§7).
 - **09/12/2026**: el criterio de refracción (§9) se marca como requisito del ROA del 17/11; la pregunta abierta queda limitada al registro meteorológico propio de la estación.
 - **13/12/2026**: cerradas las preguntas sobre SuperNOVAS 1.8.0 (unidades de `xp`/`yp` en mas; `leap` sin efecto en `novas_set_time`) con el código fuente (§9).
+- **13/12/2026**: respuestas del ROA (estado en cada resultado, C++20, DegorasZwoASI con lectura bloqueante o callback, FFmpeg con vcpkg, Bin 1, calibración del 28/10 sin agrupar, C-SPAD no medible y su campo, registro de la montura y comentario sobre la refracción).
 
 **Correspondencia con la numeración anterior** (los contratos y el plan de issues escritos antes del 03/12 citan la antigua):
 
