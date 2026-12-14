@@ -165,7 +165,7 @@ entrada en `docs/experimentos/` (también lo descartado).
 ## 10. Lector del `.txt` de ASICap y metadatos por fotograma
 
 - **Labels:** `imagen-apuntado`
-- **Responsable:** Javi · **Revisores:** Adriana, Manulo
+- **Responsable:** Javi · **Revisores:** Mireya, Manulo
 - **Objetivo:** Implementar el lector del `.txt` por fotograma descrito en `fuente_fotogramas.md` (§3.1): cabecera con el modelo, `Clave = Valor` con unidades, claves obligatorias y opcionales, avisos.
 - **Requisito que cubre:** §3 y §4 del contexto; contrato de la issue 1.
 - **Depende de:** 1 (aprobada).
@@ -229,7 +229,7 @@ entrada en `docs/experimentos/` (también lo descartado).
 ## 15. Prototipo: detección del haz láser
 
 - **Labels:** `experimento`, `imagen-apuntado`
-- **Responsable:** Javi · **Revisores:** Mireya, Dani
+- **Responsable:** Javi · **Revisores:** Adriana, Dani
 - **Objetivo:** Probar en Python la detección de la traza verde: canal verde en la ASI585MC (mosaico RGGB) y forma o diferencia temporal en la ASI2600MM (mono). Evaluar el `greenExcess` de `dpot`.
 - **Requisito que cubre:** §5 (haz láser: no siempre se verá; si se detecta, se añade a la salida) y §6.
 - **Depende de:** 13 (traza sintética). Datos reales con haz: pendientes del ROA.
@@ -421,11 +421,11 @@ que solo se pueden hacer con el sistema montado.
 | Javi | Programador | 10, 15 | 20 | 3 | 1, 6, 11, 19, 23, 26 |
 | Ramón | Programador | 13, 14 | 20 | 3 | 1, 4, 7, 12, 22, 25 |
 | Dani | Diseñador | 2, 9 | 22 | 3 | 6, 15 |
-| Adriana | Tester | 7 | 24, 26, 27 | 4 | 3, 10, 12, 13, 18, 19, 21 |
-| Mireya | Tester | 7 | 24, 25, 27 | 4 | 4, 9, 11, 14, 15, 18, 20, 22 |
+| Adriana | Tester | 7 | 24, 26, 27 | 4 | 3, 12, 13, 15, 18, 19, 21 |
+| Mireya | Tester | 7 | 24, 25, 27 | 4 | 4, 9, 10, 11, 14, 18, 20, 22 |
 | Jose | Analista | — | 24 | 1 (+ DERS) | 2, 5 |
 | Santi | Analista | — | 25, 28 | 2 (+ actas) | (4), 24 |
 | Antonio | Líder | — | 28 | 1 (+ coordinación y memoria) | — |
 
 Las issues compartidas cuentan para cada persona. «Revisa» se calcula con los revisores de las issues 1–27; los paréntesis son revisiones opcionales, y la issue 28 la revisa todo el equipo. La carga de Juan es mayor a propósito: de sus
-contratos de la Fase 1, la 1, la 3 y la 4 ya están aprobadas y la 6 en borrador. Jose, Santi y Antonio tienen además el análisis, las actas y la coordinación.
+contratos de la Fase 1, la 1, la 3 y la 4 ya están aprobadas y la 6 en borrador. Jose, Santi y Antonio tienen además el análisis, las actas y la coordinación. Las issues 10 y 15 intercambiaron revisora (Mireya en la 10, Adriana en la 15) el 14/12/2026.
