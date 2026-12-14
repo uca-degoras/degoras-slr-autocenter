@@ -89,21 +89,19 @@ struct SeriesInfo
     std::optional<Nanos> frame_period;        // periodo entre fotogramas: calculado o configurado
     bool is_live = false;                     // true si es una cámara en directo
 };
-
-/// Un fotograma completo.
 struct Frame
 {
     std::uint64_t index = 0;                  // 0, 1, 2... contados desde el primer NNNN de la serie
     dpot::common::Frame image;                // 1 canal, uint16 en escala de 16 bits (8 bits x257)
     PixelFormat pixel_format = PixelFormat::Mono;     // fase Bayer del píxel (0,0) de image
-    int bits_per_sample = 8;                  // bits válidos que dio la cámara (8 con RAW8)
-    std::uint32_t white_level = 255;          // valor de saturación en unidades RAW del sensor
+    int bits_per_sample = 8;                  // bits de la cámara según Colour Format (RAW8 -> 8, RAW16 -> 16),
+                                              // limitados a la profundidad del PNG (bits <= image.bitDepth)
+    std::uint32_t white_level = 255;          // saturación en unidades RAW: 255 con RAW8, 65535 con RAW16.
+                                              // No se asume 2^bits - 1 en general (§2.2)
     AcquisitionSettings acquisition;          // ajustes de ESTE fotograma
     FrameTime time;                           // hora estimada de este fotograma
     std::shared_ptr<const SeriesInfo> series; // metadatos de la serie, compartidos
 
-    /// Vista cv::Mat (CV_16UC1) sobre image.px, sin copiar datos. Solo para lectura; válida mientras
-    /// viva este Frame. Devuelve una matriz vacía si no hay píxeles.
     cv::Mat view() const noexcept;
 };
 
