@@ -25,32 +25,32 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 
 - **Labels:** `diseño`, `docs`
 - **Responsable:** Juan · **Revisores:** Javi, Ramón
-- **Estado:** actualizado con el paquete `dpot` (Frame de `dpot`, `.txt` y ajustes por fotograma, hora desde `frame_times.csv`); en revisión (PR #3 del oficial; `docs/diseno/fuente_fotogramas.md`).
+- **Estado:** aprobada (PR #3 del oficial, `docs/diseno/fuente_fotogramas.md`).
 - **Objetivo:** Documentar el contrato de `frame_source` que permita sustituir los ficheros (PNG, vídeo) por DegorasASI sin tocar el core.
 - **Requisito que cubre:** §3 (formato de las capturas, hora estimada, metadatos del `.txt`), §5 (Entrada; la arquitectura debe permitir DegorasASI) y §8.2.
 - **Depende de:** —
 - **Criterios de terminado:**
-  - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
-  - [ ] Recoge qué entrega la fuente por fotograma (imagen en bruto, profundidad de bits y nivel de saturación, fase Bayer, marca de tiempo con su calidad, metadatos de serie) y cómo se señalan el fin, los fotogramas ilegibles y los fallos sin excepciones.
-  - [ ] Indica las implementaciones previstas (secuencia PNG, vídeo, futuro DegorasASI) y justifica la ausencia de dependencia de Qt.
-  - [ ] Define el ritmo de reproducción (Fast / Realtime) y la política de descarte.
-  - [ ] Alineado con la librería `dpot` (§4): qué tipo de imagen se usa (`dpot::common::Frame` o `cv::Mat`) y cómo se convierte sin copias innecesarias.
-  - [ ] Las dudas sobre el formato de vídeo, FFmpeg, el patrón Bayer y DegorasASI están listadas como preguntas al ROA.
+  - [x] Documento en `docs/diseno/` revisado y aprobado por el equipo.
+  - [x] Recoge qué entrega la fuente por fotograma (imagen en bruto, profundidad de bits y nivel de saturación, fase Bayer, marca de tiempo con su calidad, metadatos de serie) y cómo se señalan el fin, los fotogramas ilegibles y los fallos sin excepciones.
+  - [x] Indica las implementaciones previstas (secuencia PNG, vídeo, futuro DegorasASI) y justifica la ausencia de dependencia de Qt.
+  - [x] Define el ritmo de reproducción (Fast / Realtime) y la política de descarte.
+  - [x] Alineado con la librería `dpot` (§4): qué tipo de imagen se usa (`dpot::common::Frame` o `cv::Mat`) y cómo se convierte sin copias innecesarias.
+  - [x] Las dudas sobre el formato de vídeo, FFmpeg, el patrón Bayer y DegorasASI están listadas como preguntas al ROA.
 
 ## 2. Contrato de salida (resultado y JSON)
 
 - **Labels:** `diseño`, `docs`, `pregunta-ROA`
 - **Responsable:** Dani · **Revisores:** Jose (cumplimiento del §5 y del DERS, documento de requisitos del equipo de análisis), Juan
-- **Estado:** en revisión (PR #32 del oficial; `docs/diseno/contrato_salida.md`).
+- **Estado:** aprobada (PR #32 del oficial, `docs/diseno/contrato_salida.md`).
 - **Objetivo:** Documentar la estructura de resultado que produce el core y su serialización a JSON (nlohmann-json).
 - **Requisito que cubre:** §5 (Salida) y §8.7.
 - **Depende de:** 1 (índice, hora y calidad del fotograma; descartados) y 3 (conversión px → arcsec).
 - **Criterios de terminado:**
-  - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
-  - [ ] Cubre los campos mínimos de §5: desvío en píxeles y en arcsec, acimut en sus dos formas (dAz·cos El y dAz), posición del centroide y estado de detección, y cómo se amplía (FWHM, haz láser, saturación…).
-  - [ ] Define cómo se representa el estado, incluidos «perdido» con el último valor congelado e «inestable».
-  - [ ] Define qué se publica cuando no se conoce la elevación (dAz no calculable) o el fotograma es ilegible.
-  - [ ] Lista como pregunta al ROA cualquier detalle del formato JSON que deban consumir ellos.
+  - [x] Documento en `docs/diseno/` revisado y aprobado por el equipo.
+  - [x] Cubre los campos mínimos de §5: desvío en píxeles y en arcsec, acimut en sus dos formas (dAz·cos El y dAz), posición del centroide y estado de detección, y cómo se amplía (FWHM, haz láser, saturación…).
+  - [x] Define cómo se representa el estado, incluidos «perdido» con el último valor congelado e «inestable».
+  - [x] Define qué se publica cuando no se conoce la elevación (dAz no calculable) o el fotograma es ilegible.
+  - [x] Lista como pregunta al ROA cualquier detalle del formato JSON que deban consumir ellos.
 
 ## 3. Contrato de calibración por cámara
 
@@ -75,21 +75,21 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 
 - **Labels:** `diseño`, `docs`
 - **Responsable:** Juan · **Revisores:** Ramón, Mireya; opcional: Santi (requisito de robustez, §5)
-- **Estado:** en revisión (PR #13 del oficial; `docs/diseno/estados.md`).
+- **Estado:** aprobada (PR #13 del oficial, `docs/diseno/estados.md`).
 - **Objetivo:** Documentar los estados del seguimiento y las condiciones de transición entre ellos.
 - **Requisito que cubre:** §5 (pérdida de blanco sin excepciones ni cierres) y §6 (estabilidad y máquina de estados).
 - **Depende de:** 1 (fotogramas ilegibles y descartados) y 2 (qué se publica en cada estado).
 - **Criterios de terminado:**
-  - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
-  - [ ] Incluye diagrama de estados (Mermaid) con los estados de §6: buscando, siguiendo, inestable y perdido.
-  - [ ] Cada transición indica qué evento la dispara, con sus parámetros configurables, y qué se publica en el resultado.
-  - [ ] Define la prioridad entre «inestable» y la señal de montura activa (issue 5).
-  - [ ] Indica cómo se comprobará en un experimento que no hay cierres ni excepciones al perder el blanco.
+  - [x] Documento en `docs/diseno/` revisado y aprobado por el equipo.
+  - [x] Incluye diagrama de estados (Mermaid) con los estados de §6: buscando, siguiendo, inestable y perdido.
+  - [x] Cada transición indica qué evento la dispara, con sus parámetros configurables, y qué se publica en el resultado.
+  - [x] Define la prioridad entre «inestable» y la señal de montura activa (issue 5).
+  - [x] Indica cómo se comprobará en un experimento que no hay cierres ni excepciones al perder el blanco.
 
 ## 5. Contrato de las señales externas (señal de montura y `laser_firing`)
 
 - **Labels:** `diseño`, `docs`, `pregunta-ROA`
-- **Responsable:** Guille · **Revisores:** Adrián, Jose
+- **Responsable:** Juan, con Guille · **Revisores:** Adrián, Jose
 - **Objetivo:** Documentar la señal de montura («montura aplicando offsets / en tránsito») y la futura `laser_firing` como entradas del módulo de señales externas (`mount_signal`). La definición de la señal la propone el equipo (requisito, ROA 05/12); los cortes del enlace serán de microsegundos y el procesado sigue.
 - **Requisito que cubre:** §5 (señal de montura) y §8.6 (`mount_signal`, señales externas).
 - **Depende de:** 4.
@@ -165,7 +165,7 @@ entrada en `docs/experimentos/` (también lo descartado).
 ## 10. Lector del `.txt` de ASICap y metadatos por fotograma
 
 - **Labels:** `imagen-apuntado`
-- **Responsable:** Javi · **Revisores:** Adriana, Manulo
+- **Responsable:** Javi · **Revisores:** Mireya, Manulo
 - **Objetivo:** Implementar el lector del `.txt` por fotograma descrito en `fuente_fotogramas.md` (§3.1): cabecera con el modelo, `Clave = Valor` con unidades, claves obligatorias y opcionales, avisos.
 - **Requisito que cubre:** §3 y §4 del contexto; contrato de la issue 1.
 - **Depende de:** 1 (aprobada).
@@ -229,7 +229,7 @@ entrada en `docs/experimentos/` (también lo descartado).
 ## 15. Prototipo: detección del haz láser
 
 - **Labels:** `experimento`, `imagen-apuntado`
-- **Responsable:** Javi · **Revisores:** Mireya, Dani
+- **Responsable:** Javi · **Revisores:** Adriana, Dani
 - **Objetivo:** Probar en Python la detección de la traza verde: canal verde en la ASI585MC (mosaico RGGB) y forma o diferencia temporal en la ASI2600MM (mono). Evaluar el `greenExcess` de `dpot`.
 - **Requisito que cubre:** §5 (haz láser: no siempre se verá; si se detecta, se añade a la salida) y §6.
 - **Depende de:** 13 (traza sintética). Datos reales con haz: pendientes del ROA.
@@ -272,8 +272,7 @@ Fase 3, las testers revisan las issues de sus programadores (Adriana: Manulo y A
 Ramón). En las Fases 1 y 2 se mantienen los revisores ya asignados. Las issues 24 a 27 son las pruebas
 que solo se pueden hacer con el sistema montado.
 
-**Numeración en GitHub:** las issues 1–17 son plan N = #(N+13). Si las 18–28 se crean seguidas
-después de la #36, quedan como plan N = #(N+19); si no, se anota aquí su número real.
+**Numeración en GitHub:** las issues 18–28 se crearon el 08/12/2026 como #42 (issue 18) a #52 (issue 28): plan N = #(N+24). Las 1–17 son plan N = #(N+13).
 
 ## 18. Núcleo: pipeline por fotograma (`core`)
 
@@ -415,19 +414,18 @@ después de la #36, quedan como plan N = #(N+19); si no, se anota aquí su núme
 
 | Persona | Rol | Fases 1–2 | Fase 3 | Total | Revisa |
 |---|---|---|---|---|---|
-| Juan | Diseñador | 1, 3, 4, 6 | 18 (lidera), 23 | 6 | 2, 8, 9, 14, 20, 24, 25 |
+| Juan | Diseñador | 1, 3, 4, 5, 6 | 18 (lidera), 23 | 7 | 2, 8, 9, 14, 20, 24, 25 |
 | Guille | Diseñador | 5, 6, 8 | 22 (con Dani) | 4 | 16, 17, 27 |
 | Adrián | Programador | 12, 16 | 18, 21 | 4 | 5, 8, 13, 17, 23, 27 |
 | Manulo | Programador | 11, 17 | 19 | 3 | 3, 7, 10, 16, 21, 26 |
 | Javi | Programador | 10, 15 | 20 | 3 | 1, 6, 11, 19, 23, 26 |
 | Ramón | Programador | 13, 14 | 20 | 3 | 1, 4, 7, 12, 22, 25 |
 | Dani | Diseñador | 2, 9 | 22 | 3 | 6, 15 |
-| Adriana | Tester | 7 | 24, 26, 27 | 4 | 3, 10, 12, 13, 18, 19, 21 |
-| Mireya | Tester | 7 | 24, 25, 27 | 4 | 4, 9, 11, 14, 15, 18, 20, 22 |
+| Adriana | Tester | 7 | 24, 26, 27 | 4 | 3, 12, 13, 15, 18, 19, 21 |
+| Mireya | Tester | 7 | 24, 25, 27 | 4 | 4, 9, 10, 11, 14, 18, 20, 22 |
 | Jose | Analista | — | 24 | 1 (+ DERS) | 2, 5 |
 | Santi | Analista | — | 25, 28 | 2 (+ actas) | (4), 24 |
 | Antonio | Líder | — | 28 | 1 (+ coordinación y memoria) | — |
 
-Las issues compartidas cuentan para cada persona. «Revisa» se calcula con los revisores de las issues 1–27; los paréntesis son revisiones opcionales, y la issue 28 la revisa todo el equipo. La carga de Juan es mayor a propósito: sus
-contratos de la Fase 1 están entregados y en revisión. Jose, Santi y Antonio tienen además el
-análisis, las actas y la coordinación.
+Las issues compartidas cuentan para cada persona. «Revisa» se calcula con los revisores de las issues 1–27; los paréntesis son revisiones opcionales, y la issue 28 la revisa todo el equipo. La carga de Juan es mayor a propósito: de sus
+contratos de la Fase 1, la 1, la 3 y la 4 ya están aprobadas, la 6 en revisión y la 5 en redacción. Jose, Santi y Antonio tienen además el análisis, las actas y la coordinación. Las issues 10 y 15 intercambiaron revisora (Mireya en la 10, Adriana en la 15) el 14/12/2026. La issue 5 pasa a ser compartida el 14/12/2026: la lidera Juan, con Guille.

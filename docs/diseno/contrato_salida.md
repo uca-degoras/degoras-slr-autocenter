@@ -3,17 +3,17 @@
 
 
 
-**Estado:** borrador para revisión (07-12-2026)  
+**Estado:** aprobado (PR #32 del oficial, fusionada el 08/12/2026)  
 **Autor del diseño:** Daniel  
 **Revisores:** Juan y Jose  
 **Issue:** «Contrato de salida (resultado y JSON)» (issue 2 de `docs/plan-issues.md`; #15 en GitHub), milestone *Fase 1 - Contratos*.  
 
-**Requisitos que cubre:** `docs/contexto_proyecto.md` §5 (salida como estructura C++ serializable a JSON con `nlohmann-json`, campos mínimos, pérdida de blanco con último valor congelado), §8.7 (`result`) y requisitos del ROA del 05-12-2026.  
+**Requisitos que cubre:** `docs/contexto_proyecto.md` §5 (salida como estructura C++ serializable a JSON con `nlohmann-json`, campos mínimos, pérdida de blanco con último valor congelado), §8.7 (`result`) y requisitos del ROA del 05/12/2026.  
 
 **Depende de:**
-- `docs/diseno/fuente_fotogramas.md` (issue 1 de `docs/plan-issues.md`): índice, hora y calidad temporal del fotograma (`FrameTime`) y cámara (`camera_id`).
+- `docs/diseno/fuente_fotogramas.md` (issue 1 de `docs/plan-issues.md`; #14 en GitHub): índice, hora y calidad temporal del fotograma (`FrameTime`) y cámara (`camera_id`).
 
-- `docs/diseno/calibracion.md` (issue 3 de `docs/plan-issues.md`): estado de calibración (`BoundCalibration`), desvío completo (`calibration::Deviation`, `SkyOffset`, `DazReason`) y formato de la referencia usada y pedida (§4.3 y §11).
+- `docs/diseno/calibracion.md` (issue 3 de `docs/plan-issues.md`; #16 en GitHub): estado de calibración (`BoundCalibration`), desvío completo (`calibration::Deviation`, `SkyOffset`, `DazReason`) y formato de la referencia usada y pedida (§4.3 y §11).
 
 - `docs/diseno/estados.md` (issue 4 de `docs/plan-issues.md`; #17 en GitHub): estados del seguimiento (`TrackState`), sesión (`SessionState`), entrada (`InputStatus`), señal de montura (`MountSignalStatus`, `mount_link_lost`), criterio de salto (`JumpCheck`), contadores (`Counters`, incluido `dropped`) y transiciones (`Transition`).
 
@@ -208,7 +208,7 @@ struct FrameResult {
 
 - **Robustez y valores no finitos (**[Decidido]** en `calibracion.md` §13):** La serialización nunca lanza excepciones. Antes de escribir un número en coma flotante en el objeto JSON, se comprueba con `std::isfinite`: cualquier `NaN` o infinito se sustituye por `null` y se registra un aviso en `warnings`.
 
-- **Aviso «lejos del centro» (`calibracion.md` §8.4) [SUPUESTO]:** Se evalúa con los arcsec que ya trae `calibration::Deviation` (sin convertir; si `Deviation` no trae `sky`, no se evalúa y `far_from_center` queda en `false`). Si `|d| > far_from_center_threshold_arcsec` (valor inicial propuesto: `120.0` arcsec, equivalente a 2 arcmin), se marca `vector.far_from_center = true` y se añade un aviso en `warnings`.
+- **Aviso «lejos del centro» (`calibracion.md` §8.4) SUPUESTO:** Se evalúa con los arcsec que ya trae `calibration::Deviation` (sin convertir; si `Deviation` no trae `sky`, no se evalúa y `far_from_center` queda en `false`). Si `|d| > far_from_center_threshold_arcsec` (valor inicial propuesto: `120.0` arcsec, equivalente a 2 arcmin), se marca `vector.far_from_center = true` y se añade un aviso en `warnings`.
 
 ---
 
@@ -267,7 +267,7 @@ struct FrameResult {
     "name": "sensor_center",
     "requested_name": null,
     "status": "Confirmed",
-    "origin": "Json",
+    "origin": "Derived",
     "x_px": 3123.5,
     "y_px": 2087.5,
     "radius_px": null
@@ -319,7 +319,7 @@ Este ejemplo muestra un fotograma nominal (n.º 42) en modo seguimiento de saté
 
 - **Contadores y transiciones (`counters`, `transition`):** Se exponen los contadores internos de la máquina de estados (incluidos los fotogramas descartados en `counters.dropped`: `0`) y `transition` es `null` porque en el paso 42 el sistema ya estaba en `Tracking` y no cambió de estado.
 
-- **Calibración y referencia (`calibration_state`, `calibration_provisional`, `reference`):** La calibración está operativa (`"Ready"`), aunque marcada como provisional (`true`) a la espera de los parámetros definitivos del ROA. El desvío se mide respecto al centro completo del sensor (`"sensor_center"` en `(3123.5, 2087.5)`), dato confirmado (`"Confirmed"`) cargado desde JSON. Como no hay error de referencia ni es un diafragma circular, `requested_name` y `radius_px` viajan como `null`.
+- **Calibración y referencia (`calibration_state`, `calibration_provisional`, `reference`):** La calibración está operativa (`"Ready"`), aunque marcada como provisional (`true`) a la espera de los parámetros definitivos del ROA. El desvío se mide respecto al centro completo del sensor (`"sensor_center"` en `(3123.5, 2087.5)`), dato confirmado (`"Confirmed"` en la RASA) y derivado del tamaño del sensor, no guardado en el JSON (`"Derived"`; `calibracion.md` §4.1). Como no hay error de referencia ni es un diafragma circular, `requested_name` y `radius_px` viajan como `null`.
 
 - **Vector de desvío (`vector`):** El centroide se detectó en `(3111.1, 2095.6)`, lo que supone un desvío de `-12.4` px en horizontal y `+8.1` px en vertical (`objeto - referencia`). Aplicando la escala de `1.9325″/px` y el giro de `-0.76°` de `calibracion.md` (con `+Y` apuntando hacia `−El`), equivale a `-23.75″` en `dAz·cos El`, `-15.97″` en `dEl` y `-33.59″` en `dAz` de encoder (`daz_reason: "None"` y `arcsec_unreliable: false`). Al ser `"Fresh"` con `age_frames: 0`, el dato es recién medido en este mismo fotograma (`source_frame_index: 42`) y no está congelado ni lejos del centro (`far_from_center: false`).
 
