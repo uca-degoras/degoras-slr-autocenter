@@ -21,7 +21,7 @@ predicha en la imagen.
 
 El cálculo de Az/El con SuperNOVAS está en docs/diseno/astrometria.md (#58); los datos y la base D80, en la #29
 
-**Requisitos que cubre:** §4 (`dpot`) y §5 (modo estrellas, plate solving).
+**Requisitos que cubre:** §4 (`dpot`) y §5 (modo estrellas, plate solving) de `docs/contexto_proyecto.md`.
 
 ### Contexto previo
 
@@ -51,7 +51,7 @@ y menos precisos, como por ejemplo IAU 1982, por lo que se requiere un
 nuevo diseño de este. Y la refracción necesitará usar la
 presión/temperatura/humedad del día en el que se tomaron las imágenes o, en
 caso de no poder obtenerlas, usar la atmósfera estándar a nivel del
-mar.  
+mar.«(requisito del ROA del 17/11/2026; detalle en docs/diseno/astrometria.md)»
 Como solución se ha planteado usar **SuperNOVAS C/C++**, una librería
 astronómica de alta precisión para cálculos astronómicos rápidos, la
 cual implementa las resoluciones IAU 2000 e IAU 2006 y soporta el
