@@ -266,3 +266,24 @@ Para interpretar los colores superpuestos sobre la imagen de un vistazo:
 
 - **Izquierda:** Cámara activa (`ASI2600MM` o `ASI585MC`), número de fotograma (`Frame #N`) y marca temporal UTC junto con su calidad (`Measured`, `Estimated`, etc.).
 - **Derecha:** Lista de **avisos activos** (por ejemplo, si el filtro de saltos está desactivado, si la escala es provisional o si se ha perdido el enlace con la montura).
+
+
+## 7. Guía rápida de compilación y ejecución (MSYS2 UCRT64)
+
+1. **Abrir el entorno de terminal:**
+   Abre **MSYS2 UCRT64** (o el acceso directo `degoraspocprocvideo_ucrt64_env_launcher` en `S:\`), entra en la raíz del proyecto y asegura que las herramientas de `UCRT64` estén en el `PATH`:
+   ```bash
+   cd /s/workspace/degoras-slr-autocenter
+   export PATH="/s/msys64/ucrt64/bin:/s/msys64/usr/bin:$PATH"
+   ```
+
+2. **Configurar CMake y compilar únicamente la GUI:**
+   ```bash
+   cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=/s/vcpkg/scripts/buildsystems/vcpkg.cmake
+   cmake --build build --target degoras_gui
+   ```
+
+3. **Lanzar la interfaz gráfica:**
+   ```bash
+   ./build/apps/gui/degoras_gui.exe
+   ```

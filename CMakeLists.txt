@@ -11,3 +11,9 @@ enable_testing()
 
 # Librería del ROA, sin modificar. Define sus tests (UT_*, IT_*, FA_*) con add_test.
 add_subdirectory(libs/dpot)
+
+# Interfaz gráfica Qt Widgets (Qt aislado exclusivamente en apps/gui).
+option(BUILD_GUI "Compilar la aplicación de escritorio Qt Widgets (apps/gui)" ON)
+if(BUILD_GUI)
+    add_subdirectory(apps/gui)
+endif()
