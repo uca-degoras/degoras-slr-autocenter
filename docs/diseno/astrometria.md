@@ -205,9 +205,9 @@ La estructura `Fk5Star` del catálogo de `dpot` almacena las coordenadas en épo
 
 * **Posición en época `J2000.0`:** se toma directamente la posición base del catálogo (`ra`, `dec`), **nunca** la salida de `dpot::catalog::positionAt()`, para evitar aplicar el movimiento propio dos veces (es SuperNOVAS quien lo propaga hasta la fecha de observación).
 * **Conversión de unidades:**
-  $$\text{ra\_icrs\_deg} = \text{ra} \cdot \frac{180}{\pi}, \qquad \text{dec\_icrs\_deg} = \text{dec} \cdot \frac{180}{\pi}$$
-  $$\text{pm\_ra\_mas\_yr} = \text{pmRa} \cdot \cos(\text{dec}) \cdot \frac{180}{\pi} \cdot 3{,}6\times 10^6$$
-  $$\text{pm\_dec\_mas\_yr} = \text{pmDec} \cdot \frac{180}{\pi} \cdot 3{,}6\times 10^6$$
+  * `ra_icrs_deg` $= \text{ra} \cdot \dfrac{180}{\pi}$, $\quad$ `dec_icrs_deg` $= \text{dec} \cdot \dfrac{180}{\pi}$
+  * `pm_ra_mas_yr` $= \text{pmRa} \cdot \cos(\text{dec}) \cdot \dfrac{180}{\pi} \cdot 3{,}6\times 10^6$
+  * `pm_dec_mas_yr` $= \text{pmDec} \cdot \dfrac{180}{\pi} \cdot 3{,}6\times 10^6$
   *(Omitir el factor $\cos\delta$ en `pm_ra_mas_yr` amplifica el error de movimiento propio en ascensión recta por $1/\cos\delta$, unas $77\times$ en Polaris a $\delta \approx 89{,}26^\circ$).*
 * **[SUPUESTO] Paralaje y velocidad radial nulos (`parallax_mas = 0.0`, `radial_vel_km_s = 0.0`):** `Fk5Star` de `dpot` no incluye paralaje ni velocidad radial. Se fijan a `0.0` al ser su efecto despreciable frente al presupuesto de error del sistema (incluso para una estrella cercana como Altair a $5{,}13\text{ pc}$, la paralaje anual máxima es $\approx 0{,}19''$ y el término secular de perspectiva por velocidad radial en $26{,}8\text{ años}$ es $< 0{,}01''$).
 
