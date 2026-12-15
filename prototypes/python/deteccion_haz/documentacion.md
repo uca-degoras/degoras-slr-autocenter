@@ -8,6 +8,8 @@
 4. Parámetros
 5. Funciones (cabeceras)
 6. Cómo usar el detector
+7. Limitaciones conocidas
+8. Cómo generar el banco de pruebas
 
 ---
 
@@ -411,3 +413,76 @@ Los programas que usan el detector son:
 - En la RASA, una estrella brillante puede confundirse con el haz si es mayor que él.
 - En la 585MC, el orden de la punta y el inicio no se puede deducir solo de la imagen, porque el segmento tiene brillo uniforme.
 - La RASA se trabaja a media resolución, lo que reduce el detalle del cono (FWHM de unos 1,4 píxeles originales).
+
+
+## 8. Cómo generar el banco de pruebas
+
+Todos los comandos siguientes deben ejecutarse desde `s:\workspace\prototypes\python` (por ejemplo, en PowerShell tras situarte en ese directorio). Cada nivel de SNR guarda su banco en una carpeta distinta dentro de `deteccion_haz`:
+
+- **SNR 25:** `s:\workspace\prototypes\python\deteccion_haz\pruebas_srn25`
+- **SNR 45:** `s:\workspace\prototypes\python\deteccion_haz\pruebas_srn45`
+- **SNR 80:** `s:\workspace\prototypes\python\deteccion_haz\pruebas_srn80`
+
+### SNR 25
+
+```powershell
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --seed 1 --out-dir deteccion_haz\pruebas_srn25\585mc\sin_haz\s1
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 25 --seed 2 --out-dir deteccion_haz\pruebas_srn25\585mc\haz_base\s2
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 25 --beam-prob 0.6 --seed 7 --out-dir deteccion_haz\pruebas_srn25\585mc\intermitente\s7
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --laser-beam --beam-style line --laser-snr 25 --seed 8 --out-dir deteccion_haz\pruebas_srn25\585mc\linea\s8
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 25 --saturate --seed 9 --out-dir deteccion_haz\pruebas_srn25\585mc\estrella_saturada\s9
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 25 --no-field-stop --sky-bg 3 --seed 10 --out-dir deteccion_haz\pruebas_srn25\585mc\noche_oscura\s10
+python generar_sinteticas.py --camera 585MC --num-frames 3 --laser-beam --laser-snr 25 --seed 11 --out-dir deteccion_haz\pruebas_srn25\585mc\completa\s11
+python generar_sinteticas.py --camera RASA --num-frames 10 --width 800 --height 600 --seed 101 --out-dir deteccion_haz\pruebas_srn25\rasa\sin_haz\s101
+python generar_sinteticas.py --camera RASA --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 25 --seed 102 --out-dir deteccion_haz\pruebas_srn25\rasa\haz_base\s102
+python generar_sinteticas.py --camera RASA --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 25 --beam-prob 0.6 --seed 104 --out-dir deteccion_haz\pruebas_srn25\rasa\intermitente\s104
+python generar_sinteticas.py --camera RASA --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 25 --saturate --seed 109 --out-dir deteccion_haz\pruebas_srn25\rasa\estrella_saturada\s109
+python generar_sinteticas.py --camera RASA --num-frames 3 --laser-beam --laser-snr 25 --seed 111 --out-dir deteccion_haz\pruebas_srn25\rasa\completa\s111
+```
+
+### SNR 45
+
+```
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --seed 1 --out-dir deteccion_haz\pruebas_srn45\585mc\sin_haz\s1
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 45 --seed 2 --out-dir deteccion_haz\pruebas_srn45\585mc\haz_base\s2
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 45 --beam-prob 0.6 --seed 7 --out-dir deteccion_haz\pruebas_srn45\585mc\intermitente\s7
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --laser-beam --beam-style line --laser-snr 45 --seed 8 --out-dir deteccion_haz\pruebas_srn45\585mc\linea\s8
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 45 --saturate --seed 9 --out-dir deteccion_haz\pruebas_srn45\585mc\estrella_saturada\s9
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 45 --no-field-stop --sky-bg 3 --seed 10 --out-dir deteccion_haz\pruebas_srn45\585mc\noche_oscura\s10
+python generar_sinteticas.py --camera 585MC --num-frames 3 --laser-beam --laser-snr 45 --seed 11 --out-dir deteccion_haz\pruebas_srn45\585mc\completa\s11
+python generar_sinteticas.py --camera RASA --num-frames 10 --width 800 --height 600 --seed 101 --out-dir deteccion_haz\pruebas_srn45\rasa\sin_haz\s101
+python generar_sinteticas.py --camera RASA --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 45 --seed 102 --out-dir deteccion_haz\pruebas_srn45\rasa\haz_base\s102
+python generar_sinteticas.py --camera RASA --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 45 --beam-prob 0.6 --seed 104 --out-dir deteccion_haz\pruebas_srn45\rasa\intermitente\s104
+python generar_sinteticas.py --camera RASA --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 45 --saturate --seed 109 --out-dir deteccion_haz\pruebas_srn45\rasa\estrella_saturada\s109
+python generar_sinteticas.py --camera RASA --num-frames 3 --laser-beam --laser-snr 45 --seed 111 --out-dir deteccion_haz\pruebas_srn45\rasa\completa\s111
+```
+
+### SNR 80
+
+```
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --seed 1 --out-dir deteccion_haz\pruebas_srn80\585mc\sin_haz\s1
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 80 --seed 2 --out-dir deteccion_haz\pruebas_srn80\585mc\haz_base\s2
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 80 --beam-prob 0.6 --seed 7 --out-dir deteccion_haz\pruebas_srn80\585mc\intermitente\s7
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --laser-beam --beam-style line --laser-snr 80 --seed 8 --out-dir deteccion_haz\pruebas_srn80\585mc\linea\s8
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 80 --saturate --seed 9 --out-dir deteccion_haz\pruebas_srn80\585mc\estrella_saturada\s9
+python generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 80 --no-field-stop --sky-bg 3 --seed 10 --out-dir deteccion_haz\pruebas_srn80\585mc\noche_oscura\s10
+python generar_sinteticas.py --camera 585MC --num-frames 3 --laser-beam --laser-snr 80 --seed 11 --out-dir deteccion_haz\pruebas_srn80\585mc\completa\s11
+python generar_sinteticas.py --camera RASA --num-frames 10 --width 800 --height 600 --seed 101 --out-dir deteccion_haz\pruebas_srn80\rasa\sin_haz\s101
+python generar_sinteticas.py --camera RASA --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 80 --seed 102 --out-dir deteccion_haz\pruebas_srn80\rasa\haz_base\s102
+python generar_sinteticas.py --camera RASA --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 80 --beam-prob 0.6 --seed 104 --out-dir deteccion_haz\pruebas_srn80\rasa\intermitente\s104
+python generar_sinteticas.py --camera RASA --num-frames 10 --width 800 --height 600 --laser-beam --laser-snr 80 --saturate --seed 109 --out-dir deteccion_haz\pruebas_srn80\rasa\estrella_saturada\s109
+python generar_sinteticas.py --camera RASA --num-frames 3 --laser-beam --laser-snr 80 --seed 111 --out-dir deteccion_haz\pruebas_srn80\rasa\completa\s111
+```
+
+Para ejecutar los tests ya implementados en test.py, se debe seleccionar el snr sobre el que se va a llevar a cabo, ya que no se hacen los tests sobre las 3 carpetas de forma simultánea.
+
+Para ello hay un fragmento de código en test.py donde se indica la carpeta a testear:
+
+```
+CARPETAS_PRUEBAS = {
+    Path("pruebas_srn45/585mc"): TipoCamara.MC585,
+    Path("pruebas_srn45/rasa"): TipoCamara.RASA,
+}
+```
+
+Ahí deben especificarse las carpetas de 585mc y RASA sobre las que ejecutar la batería de pruebas.

@@ -1,6 +1,6 @@
 # Experimento: detección de la traza láser (issue 15)
 
-- **Fecha:** 2026-12-13 · **Autor:** Javeir Olvera Calderón · **Issue:** 15 (Plan #13)
+- **Fecha:** 2026-12-13 · **Autor:** Javier Olvera Calderón · **Issue:** 15 (Plan #13)
 - **Dependencia:** #26 (generador de imágenes sintéticas)
 - **Pregunta:** ¿Detecta el algoritmo la traza láser verde en series sintéticas de la ASI585MC (mosaico RGGB) y de la ASI2600MM (monocroma), con qué error de localización y de orientación, con qué tasa de falsos positivos y falsos negativos, y a qué coste por fotograma? ¿Mejora el mapa greenExcess de dpot al método propio?
 
