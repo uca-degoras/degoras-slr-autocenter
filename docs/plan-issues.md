@@ -232,11 +232,13 @@ entrada en `docs/experimentos/` (también lo descartado).
 - **Responsable:** Javi · **Revisores:** Adriana, Dani
 - **Objetivo:** Probar en Python la detección de la traza verde: canal verde en la ASI585MC (mosaico RGGB) y forma o diferencia temporal en la ASI2600MM (mono). Evaluar el `greenExcess` de `dpot`.
 - **Requisito que cubre:** §5 (haz láser: no siempre se verá; si se detecta, se añade a la salida) y §6.
-- **Depende de:** 13 (traza sintética). Datos reales con haz: pendientes del ROA.
+- **Depende de:** 13 (traza sintética). Datos reales con haz: pack del disco externo (contexto §3): receptor STARLETTE 2026-10-28_18_28_09Z (0–39 sin haz, 40–49 con haz) y LAGEOS2 2026-10-28_19_42_56Z (haz en toda la serie).
 - **Criterios de terminado:**
   - [ ] Detección y posición medidas frente a la verdad sintética; casos sin haz sin falsos positivos.
   - [ ] Coste por fotograma estimado y limitaciones documentadas.
   - [ ] Entradas en el registro de experimentos.
+
+**Nota.** Validación con datos reales: recomendada. En el receptor, el haz real es un resplandor por el borde del diafragma, no una traza como en las imágenes sintéticas (contexto §3).
 
 ## 16. Compilación reproducible y verificación de `dpot`
 
