@@ -58,19 +58,34 @@ class ResultadoFrame:
 # 0. Carga de datos
 # ==============================================================================
 
-def cargarSecuencia(carpeta: Path) -> tuple[list[Path], dict | None]:
-    # Busca todos los .PNG (y .png) dentro de `carpeta`, ordenados alfabéticamente por nombre.
-    # Mira si existe `carpeta / "ground_truth.json"`:
+def cargarSecuencia(dir: Path) -> tuple[list[Path], dict | None]:
+    # Busca todos los .PNG (y .png) dentro de `dir`, ordenados alfabéticamente por nombre.
+    # Mira si existe `dir / "ground_truth.json"`:
     #   - si existe, lo carga con json.load() y lo devuelve;
     #   - si no existe (ej. series reales del 28/10), devuelve None en el segundo elemento.
-    pass
+
+    fotos = sorted(
+        f for f in dir.rglob("*")
+        if f.is_file() and f.suffix.lower() == ".png"
+    )
+
+    rutaJson = dir / "ground_truth.json"
+    gt = None
+    if rutaJson.is_file():
+        with rutaJson.open("r", encoding = "utf-8") as f:
+            gt = json.load(f)
+
+    return fotos, gt
 
 
-def leerPngAPelo(ruta_png: Path) -> np.ndarray:
-    # Abre el PNG con PIL.Image y lo pasa a un array de numpy SIN tocar valores ni escalar.
-    # Ojo: si el PNG viene en RGB/RGBA accidentalmente o en escala de grises 8/16 bits,
-    # asegúrate de quedarte con la matriz 2D cruda (H, W) en uint8/uint16 tal cual salió del sensor.
-    pass
+def leerPngAPelo(ruta: Path) -> np.ndarray:
+    with Image.open(ruta) as im:
+        arr = np.array(im)
+
+    if arr.ndim == 3:
+        arr = arr[:, :, 0]
+
+    return arr
 
 
 # ==============================================================================
