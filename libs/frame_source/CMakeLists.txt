@@ -3,15 +3,11 @@ cmake_minimum_required(VERSION 3.31)
 project(frame_source VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-#set(CMAKE_CXX_STANDARD 20)          # Según el contrato. Confirmar con Juan (dpot usa C++17).
-#set(CMAKE_CXX_STANDARD_REQUIRED ON)
-#set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
 
 # OpenCV (vcpkg, triplete ucrt64). Para clang64 cambia "ucrt" por "clang".
-#list(APPEND CMAKE_PREFIX_PATH "S:/vcpkg/installed/x64-mingw-ucrt-dynamic-release")
 find_package(OpenCV 4 REQUIRED COMPONENTS core)
 
 # dpot: se construye desde aquí si el proyecto raíz no la ha añadido ya.

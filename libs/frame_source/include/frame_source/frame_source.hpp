@@ -102,7 +102,13 @@ struct Frame
     FrameTime time;                           // hora estimada de este fotograma
     std::shared_ptr<const SeriesInfo> series; // metadatos de la serie, compartidos
 
+    /// Vista cv::Mat (CV_16UC1) sobre image.px, sin copiar datos. Solo para lectura; válida
+    /// mientras viva este Frame. Devuelve una matriz vacía si no hay píxeles.
     cv::Mat view() const noexcept;
+
+    /// ATENCIÓN: la matriz NO es propietaria de los píxeles. Si el Frame se destruye
+    /// (o se libera su shared_ptr) mientras la matriz se usa, el acceso es inválido.
+    /// Para conservarla más allá del Frame, usar view().clone().
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
