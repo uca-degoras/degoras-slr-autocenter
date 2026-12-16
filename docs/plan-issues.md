@@ -149,7 +149,7 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 - **Depende de:** 2 (campos de la salida que muestra) y 4 (estados que se indican al operador).
 - **Criterios de terminado:**
   - [ ] Bocetos en `docs/diseno/` revisados y aprobados por el equipo.
-  - [ ] El overlay sigue la referencia del ROA (§4): estrella principal en rojo, otras en verde, trayectoria en amarillo, centro de imagen en magenta, diafragma en naranja, campo del C-SPAD en cian, ejes +Az/+El y escala en arcsec.
+  - [ ] El overlay sigue la referencia del ROA (§4): estrella principal en rojo, otras en verde, trayectoria en amarillo, centro de imagen en magenta, diafragma en naranja, campo del C-SPAD en cian (con su offset), ejes +Az/+El y escala en arcsec.
   - [ ] Indica cómo se muestran los estados (buscando, siguiendo, inestable, perdido) y el número de fotogramas descartados.
   - [ ] Lista los campos de la salida que necesita la interfaz (entrada para la issue 2).
   - [ ] Esqueleto Qt Widgets que muestra una imagen con un overlay de prueba, sin lógica de procesado (Qt solo en `apps/gui`).
@@ -238,7 +238,7 @@ entrada en `docs/experimentos/` (también lo descartado).
   - [ ] Coste por fotograma estimado y limitaciones documentadas.
   - [ ] Entradas en el registro de experimentos.
 
-**Nota.** Validación con datos reales: recomendada. En el receptor, el haz real es un resplandor por el borde del diafragma, no una traza como en las imágenes sintéticas (contexto §3).
+**Nota.** Validación con datos reales: recomendada. En el receptor, el haz real es un resplandor por el borde del diafragma, no una traza como en las imágenes sintéticas (contexto §3). Lo que hay que localizar es la punta del cono, que marca la posición del láser (contexto §5, ROA 16/12).
 
 ## 16. Compilación reproducible y verificación de `dpot`
 
@@ -262,7 +262,7 @@ entrada en `docs/experimentos/` (también lo descartado).
 - **Criterios de terminado:**
   - [x] Instalación documentada en el README y probada en ucrt64 y clang64.
   - [ ] Diseño breve en `docs/diseno/` revisado por el equipo: EOP del §9 interpolados por imagen, TAI−UTC, posición de `pointing::sfelSite()`, flujo `novas_make_frame` → `novas_sky_pos` → `novas_app_to_hor` y unidades de xp/yp comprobadas en `novas.h`.
-  - [ ] Refracción con presión (en la estación, no QNH), temperatura y humedad de la noche del 28/10, citando la fuente; de un histórico meteorológico o del registro de la estación (preguntado al ROA); mientras tanto, atmósfera estándar marcada como SUPUESTO.
+  - [ ] Refracción con atmósfera estándar, marcada como SUPUESTO: el ROA indica no preocuparse por la refracción y tomar las posiciones de la montura como ya refractadas (contexto §9, 16/12).
   - [ ] Az/El de estrellas FK5 de las series del 28/10 comparados con la aproximación de `pointing/horizon.h` y anotados en el registro de experimentos.
 
 ---
@@ -335,7 +335,7 @@ que solo se pueden hacer con el sistema montado.
 - **Depende de:** 9 y 18.
 - **Criterios de terminado:**
   - [ ] Qt solo en `apps/gui`; recibe `FrameOutput` sin bloquear el procesado («último gana»).
-  - [ ] Overlay completo: objetivo, otras estrellas, trayectoria, centro, diafragma, campo del C-SPAD, ejes +Az/+El, escala y texto con desvío.
+  - [ ] Overlay completo: objetivo, otras estrellas, trayectoria, centro, diafragma, campo del C-SPAD (con su offset), punta del haz, punto de apuntado (objeto + offset) y vector entre ambos, ejes +Az/+El, escala y texto con desvío.
   - [ ] Estados y avisos siempre visibles (`Lost` con el último vector, `jump_check = Disabled`, calibración `Missing`…).
   - [ ] La interfaz no se congela ni se cierra al perder el blanco.
 
