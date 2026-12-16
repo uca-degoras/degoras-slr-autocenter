@@ -378,16 +378,16 @@ No hay `include(CTest)`, no se fija `CMAKE_CXX_STANDARD`, y no existen `libs/*/C
 
     CMakeLists.txt                 raíz: estándar, find_package comunes, enable_testing(), add_subdirectory(...)
     libs/dpot/                     ROA, sin modificar
-    libs/frame_source/             degoras_frame_source_api, degoras_frame_source
-    libs/calibration/              degoras_calibration
-    libs/mount_signal/             degoras_mount_signal
-    libs/astrometry/               degoras_astrometry
-    libs/result/                   degoras_result
-    libs/core/                     degoras_core
+    libs/frame_source/             degoras_frame_source_api, degoras_frame_source; tests/ (UT_*, IT_* propios del módulo, data/ si hace falta)
+    libs/calibration/              degoras_calibration; tests/ (UT_*, IT_* propios del módulo, data/ si hace falta)
+    libs/mount_signal/             degoras_mount_signal; tests/ (UT_*, IT_* propios del módulo, data/ si hace falta)
+    libs/astrometry/               degoras_astrometry; tests/ (UT_*, IT_* propios del módulo, data/ si hace falta)
+    libs/result/                   degoras_result; tests/ (UT_*, IT_* propios del módulo, data/ si hace falta)
+    libs/core/                     degoras_core; tests/ (UT_*, IT_* propios del módulo, data/ si hace falta)
     apps/gui/                      degoras_gui   (único find_package(Qt6))
     apps/cli/                      degoras_cli
-    tests/                         CMakeLists.txt, <módulo>/UT_*.cpp, integration/IT_*.cpp, support/check.h
-    tests/data/                    recortes reales y series sintéticas (ya existe, con README)
+    tests/                         CMakeLists.txt, integration/IT_*.cpp (entre varios módulos), support/check.h (común)
+    tests/data/                    recortes reales y series sintéticas compartidos (ya existe, con README)
     prototypes/python/             experimentos; fuera de CMake
 
 Esquema de la raíz:
@@ -400,13 +400,19 @@ Esquema de la raíz:
     #                      set_target_properties(degoras_<módulo> PROPERTIES CXX_EXTENSIONS OFF)
 
     set(DPOT_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}" CACHE PATH "...")   # como ahora
+    option(DEGORAS_BUILD_TESTING "Construir los tests de nuestras librerías" ON)   # [Propuesta], como DPOT_BUILD_TESTING
     enable_testing()                          # como ahora: ANTES de cualquier add_subdirectory
 
+    if(DEGORAS_BUILD_TESTING)
+      add_subdirectory(tests/support)         # degoras_test_support (check.h); antes de las librerías, que lo enlazan en sus tests
+    endif()
     add_subdirectory(libs/dpot)
-    add_subdirectory(libs/frame_source)  ...  add_subdirectory(libs/core)
+    add_subdirectory(libs/frame_source)  ...  add_subdirectory(libs/core)   # cada una registra sus tests/ (UT_*, IT_*) si DEGORAS_BUILD_TESTING
     add_subdirectory(apps/cli)
     add_subdirectory(apps/gui)                # find_package(Qt6) dentro; ver abajo
-    add_subdirectory(tests)
+    if(DEGORAS_BUILD_TESTING)
+      add_subdirectory(tests)                 # solo los IT_* que cruzan varios módulos; al final
+    endif()
 
 - **Un `CMakeLists.txt` por módulo, con `PUBLIC`/`PRIVATE` explícitos.** `target_link_libraries(degoras_core PUBLIC degoras_result … PRIVATE …)`. Cada módulo publica sus cabeceras en `include/degoras/<módulo>/` (`target_include_directories(... PUBLIC include)`), de modo que `#include "degoras/core/…"` revela de qué módulo viene un tipo. Alias `degoras::<módulo>`.
 - **Qt solo en `apps/gui/CMakeLists.txt`.** `find_package(Qt6 COMPONENTS Widgets REQUIRED)` va dentro; si falta Qt, `apps/gui` se puede omitir con una opción (`DEGORAS_BUILD_GUI`, por defecto `ON`) y el resto compila. Así la CLI y los tests no exigen Qt.
@@ -416,19 +422,21 @@ Esquema de la raíz:
 
 ### 9.3 Dónde van los tests **[Propuesta, D15]**
 
-**Se elige `tests/` en la raíz, con una subcarpeta por módulo (`tests/<módulo>/UT_*.cpp`) y `tests/integration/` para los `IT_*`.** Razones:
+**Cada librería guarda en `libs/<módulo>/tests/` sus `UT_*` y los `IT_*` que solo prueban ese módulo (aunque usen `dpot` o datos reales), y sus datos pequeños propios en el `tests/data/` de la librería; se registran desde el `CMakeLists.txt` de la librería. En la raíz:** `tests/integration/` para los `IT_*` que cruzan varios módulos nuestros, `tests/data/` para los datos compartidos (recortes reales, series sintéticas del generador de la issue 13) y `tests/support/check.h` (expuesto como target `INTERFACE`, nombre propuesto `degoras_test_support`, que enlazan los tests de cada librería). Razones:
 
-1. **Ya existen `tests/` y `tests/data/`** (con sus README); no se crea una convención nueva.
-2. **Es la misma forma que `dpot`** (`libs/dpot/testing/<capa>/UT_*.cpp` e `IT_*.cpp`, un ejecutable por fichero), lo que facilita al ROA leerlos y aprovecha el mismo nombrado y las etiquetas `unit`/`integration`.
-3. **Un único sitio para `enable_testing()`, los datos de `tests/data/` y el soporte común** (`support/check.h`). Los tests de integración (`IT_*`, serie sintética → resultado esperado) cruzan varios módulos y no tienen «un» módulo al que pertenecer.
-4. **Las librerías quedan limpias** cuando el ROA las integre: sin código de test ni datos dentro de `libs/*`.
+1. **Es lo que ya hace el código existente** (`libs/frame_source/tests`, con sus datos, y `libs/astrometry/tests`, con `UT_*` e `IT_*`): ningún test cambia de carpeta.
+2. **Cada módulo se prueba junto a su código y es autosuficiente**: se puede copiar, compilar y probar suelto.
+3. **Es la forma de `dpot`**, cuyos tests viven en la librería (`libs/dpot/testing/`, un ejecutable por fichero), lo que facilita al ROA leerlos y aprovecha el mismo nombrado y las etiquetas `unit`/`integration`.
+4. **Los `IT_*` entre módulos y los datos compartidos, que no pertenecen a un módulo, siguen en un único sitio** (`tests/integration/`, `tests/data/`), con el soporte común (`tests/support/check.h`).
 
-**Coste.** Un módulo no es autosuficiente al copiarlo suelto; se acepta, porque el ROA integra el conjunto.
+**Coste.** Las librerías llevan su carpeta `tests/` cuando el ROA las integre. Se mitiga con una opción `DEGORAS_BUILD_TESTING` (por defecto `ON`, como `DPOT_BUILD_TESTING`) que permite omitirlos **[Propuesta]**.
+
+**Qué cambia en el código existente [Propuesta].** `frame_source` registra sus tests con `BUILD_TESTING` y usa el `check.h` de `dpot` (`libs/dpot/testing/support/check.h`); `astrometry` define su propio `CHECK` en `UT_PlateSolver.cpp`. Ambos pasan a `DEGORAS_BUILD_TESTING` y a `degoras_test_support` cuando exista `tests/support` (en su PR o en la issue 16); hasta entonces no se bloquea nada.
 
 **Convenciones [Propuesta, D15].**
 
 - Un ejecutable por fichero, registrado con `add_test`; nombres `UT_<Módulo>` e `IT_<Caso>`; etiquetas `unit` e `integration` (como los `set_tests_properties` de `libs/dpot/testing/CMakeLists.txt`). Un test sin sus datos sale con código 77 y `SKIP_RETURN_CODE 77`, como los `IT_*` de `dpot`, para que `ctest` los cuente como *Skipped* y no como fallo.
-- **Sin dependencias nuevas** (reglas del proyecto; el entorno es el de contexto §7): se propone un `support/check.h` mínimo (`CHECK`, `CHECK_NEAR`), con la forma del de `dpot` (`libs/dpot/testing/support/check.h`), en lugar de GoogleTest o Catch2, que **no están en la lista de contexto §7**. Se pregunta al equipo (§11, pregunta 4).
+- **Sin dependencias nuevas** (reglas del proyecto; el entorno es el de contexto §7): se propone un `tests/support/check.h` mínimo (`CHECK`, `CHECK_NEAR`), con la forma del de `dpot` (`libs/dpot/testing/support/check.h`), en lugar de GoogleTest o Catch2, que **no están en la lista de contexto §7**. Se pregunta al equipo (§11, pregunta 4).
 - **Datos sintéticos de solución conocida** (posición real conocida → error medible) para todo lo del producto, como piden las reglas del proyecto; el generador es la issue 13.
 
 ### 9.4 Cómo se activan los tests con CTest **[Propuesta, D16]**
@@ -436,7 +444,7 @@ Esquema de la raíz:
 - **`enable_testing()` solo en la raíz y antes de `add_subdirectory`.** Es lo que hace hoy el `enable_testing()` de `CMakeLists.txt`. No se usa `include(CTest)`: añadiría la opción `BUILD_TESTING` y los objetivos de *dashboard*, que aquí no se necesitan.
 - **Los tests de `dpot` se ven desde la raíz.** Se mantiene como está: `dpot` registra los suyos y la raíz los recoge. Pasan a ser parte de `ctest` de la raíz con las etiquetas `unit` e `integration`. Los `IT_*` de `dpot` y los nuestros se saltan si faltan `databases/` o `images/` (`DPOT_DATA_DIR`, en `CMakeLists.txt`).
 - **Uso:** `ctest --output-on-failure` (todos), `ctest -L unit` (rápidos, sin datos), `ctest -L integration` (con datos), `ctest -N` (lista sin ejecutar; es el primer diagnóstico si se ve «Total Tests: 0»).
-- **Un test nuevo no puede ser invisible.** Se propone que `tests/CMakeLists.txt` falle al configurar si, tras registrar los suyos, `ctest -N` no lista ninguno **[Propuesta]**: ayuda a detectar este mismo síntoma al añadir módulos.
+- **Un test nuevo no puede ser invisible.** Se propone que `tests/CMakeLists.txt` (el último en configurarse, con los de todas las librerías ya registrados) falle al configurar si `ctest -N` no lista ninguno **[Propuesta]**: ayuda a detectar este mismo síntoma al añadir módulos.
 
 ---
 
@@ -474,7 +482,7 @@ La señal de montura ya no se pregunta. Requisito (ROA, 05/12): la definición l
 
 ### Para el equipo
 
-3. **Dónde van los tests.** ¿`tests/` en la raíz (§9.3) o `libs/<módulo>/tests/`? (Issue 6; revisores Javi y Dani.) **Dani, de acuerdo; pendiente Javi.**
+3. **Dónde van los tests.** **Resuelta [Propuesta]:** tests por librería (`libs/<módulo>/tests/`) y en la raíz solo lo común (§9.3). Javi a favor (16/12); Dani había aceptado la versión anterior en la raíz, pendiente de que confirme.
 4. **Marco de pruebas.** ¿Un `check.h` propio como el de `dpot` o se pide GoogleTest/Catch2 al ROA para el entorno? No se añade nada sin preguntar.
 5. **Tipos de estado en `result`.** ¿Conforme con que `libs/result` declare los tipos de `estados.md` §11 en el espacio `tracking` (D7)? Dani (issue 2) fija ahí la forma exacta de los campos. **Respondida:** Dani (issue 2) de acuerdo; Juan (issue 4) confirma el 13/12/2026 que el contrato de estados no cambia: `estados.md` define los tipos en el espacio `tracking`, pero no fija en qué target se declaran. Se añade `tracking::LaserFiringStatus` junto a `MountSignalStatus` (tipo aprobado en `contrato_salida.md`; valores **[Propuesta]** hasta la issue 5).
 6. **Licencias del resto de dependencias.** Quién revisa las de OpenCV, Qt, nlohmann-json, spdlog y SuperNOVAS y dónde se anotan. Solo afectan a la distribución de binarios (no al desarrollo), así que es del equipo, no del ROA. Incluye el aviso de atribución del catálogo IAU-CSN en la GUI.
@@ -504,7 +512,7 @@ La señal de montura ya no se pregunta. Requisito (ROA, 05/12): la definición l
 | D12 | Nada lanza hacia fuera; el fallo es un estado en el resultado; barrera `try/catch` en la frontera de cada módulo y en el hilo de procesado; `astrometry` con `AstroStatus` y `mount_signal` con `MountSignalStatus` (§7). | *Excepciones*: prohibidas por la pérdida de blanco sin cierres (contexto §5). | Sin excepciones [Decidido, `fuente_fotogramas.md` D6]; aplicación a `astrometry`, `mount_signal` y la barrera [Propuesta] |
 | D13 | Un `TargetDetector` por modo y un `BeamDetector` secundario, sobre una sola máquina; el modo se elige al empezar la sesión (§5). | *Tres aplicaciones*: duplica el flujo común de la tabla de §5.1 (aunque la propuesta de Ángel, contexto §5, ya es una sola aplicación). | Una máquina, modos excluyentes y haz secundario [Decidido, `estados.md` D13]; la selección y la forma de las estrategias [Propuesta] |
 | D14 | Licencias: repositorio GPL-3.0-or-later; faster-astap en MPL-2.0 por fichero (§8). Además, sin mezclar código nuestro en ficheros de faster-astap, y IAU-CSN con atribución. | — | Repositorio y faster-astap: Requisito (ROA, 18/11; contexto §5 y §12). No mezclar código y la atribución IAU-CSN: [Propuesta]. Compatibilidad GPL/MPL y obligaciones al distribuir: SUPUESTO |
-| D15 | Tests en `tests/` de la raíz (`tests/<módulo>/UT_*.cpp`, `tests/integration/IT_*.cpp`), con `support/check.h` propio (§9.3). | *`libs/<módulo>/tests/`*: módulos autosuficientes pero datos y soporte repartidos. *GoogleTest/Catch2*: dependencia nueva. | [Propuesta] (preguntas 3 y 4; pregunta 3: Dani de acuerdo, pendiente Javi) |
+| D15 | Los `UT_*` y los `IT_*` de un módulo, con sus datos propios, en la librería (`libs/<módulo>/tests/`); en la raíz solo los `IT_*` entre varios módulos (`tests/integration/`), los datos compartidos (`tests/data/`) y `tests/support/check.h` (target `degoras_test_support`); `check.h` propio (§9.3). Opción `DEGORAS_BUILD_TESTING`. | *`tests/<módulo>/` en la raíz* (versión anterior): obligaba a mover los tests que ya existen en frame_source y astrometry y separaba cada test de su código. *GoogleTest/Catch2*: dependencia nueva. | [Propuesta] (pregunta 3 pendiente de Dani; pregunta 4) |
 | D16 | `enable_testing()` solo en la raíz y antes de `add_subdirectory`; sin `include(CTest)`; los tests de `dpot` se recogen desde la raíz (§9.4). | *`include(CTest)`*: añade objetivos que no se usan. | [Propuesta]; el estado actual lo cumple (`enable_testing()` de `CMakeLists.txt`) |
 | D17 | Nuestros targets en C++20 (`target_compile_features(... PUBLIC cxx_std_20)`, por target y sin `CMAKE_CXX_STANDARD` global); `libs/dpot` mantiene su C++17 en su propio target (§9.2). | *C++17 para todo*: ya descartado en el contrato de la fuente. *`CMAKE_CXX_STANDARD 20` global*: lo heredaría el entorno de `dpot` sin necesidad. | C++20 [Decidido, `fuente_fotogramas.md` D6; confirmado por el ROA el 13/12]; el reparto por target [Propuesta]; compatibilidad de las cabeceras de `dpot` en C++20 SUPUESTO (se comprueba en la issue 16) |
 | D18 | **Lectura anticipada** en un hilo interno de `PngSequenceSource`, con cola acotada (`read_ahead`, 0 = desactivada), sin cambiar la interfaz (§6.5). Se mide `read_ms` y `process_ms` por fotograma, en `Fast` y `Realtime`, con y sin ella, y se anota en `docs/experimentos/`. | *No hacer nada*: lectura y procesado se suman (~100 ms + procesado) y en `Realtime` baja la cadencia. *Hilo de lectura fuera de la fuente* (D9, A). | [Propuesta]; que un hilo de captura viva dentro de la fuente en vivo es [Decidido, `fuente_fotogramas.md` §6.3] |
