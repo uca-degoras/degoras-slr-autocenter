@@ -1,5 +1,3 @@
-cmake_minimum_required(VERSION 3.31)
-
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
 set(CMAKE_AUTOMOC ON)
@@ -14,10 +12,5 @@ add_executable(degoras_gui
     src/OverlayCanvasWidget.cpp
 )
 
-target_include_directories(degoras_gui PRIVATE src)
-
+target_compile_features(degoras_gui PRIVATE cxx_std_20)
 target_link_libraries(degoras_gui PRIVATE Qt6::Widgets)
-
-if(WIN32)
-    set_target_properties(degoras_gui PROPERTIES WIN32_EXECUTABLE ON)
-endif()

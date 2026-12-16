@@ -13,7 +13,13 @@ enable_testing()
 add_subdirectory(libs/dpot)
 
 # Interfaz gráfica Qt Widgets (Qt aislado exclusivamente en apps/gui).
-option(BUILD_GUI "Compilar la aplicación de escritorio Qt Widgets (apps/gui)" ON)
+option(BUILD_GUI "Compilar la interfaz gráfica Qt 6 (apps/gui)" OFF)
+
 if(BUILD_GUI)
-    add_subdirectory(apps/gui)
+    find_package(Qt6 QUIET COMPONENTS Widgets)
+    if(Qt6_FOUND)
+        add_subdirectory(apps/gui)
+    else()
+        message(STATUS "Qt6 Widgets no encontrado: se omite apps/gui (BUILD_GUI=ON)")
+    endif()
 endif()

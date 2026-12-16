@@ -6,6 +6,18 @@
 #include <QtMath>
 #include <random>
 
+
+
+
+
+/*
+NOTA (Esqueleto GUI - Issue #9 / #22):
+
+Todos los valores geométricos de prueba (imagen sintética con semilla 42, coordenadas de estrellas, trayectoria, centros, radios y barra de 50") son datos ficticios 
+(hardcoded) para validar el diseño visual. 
+
+En la integración con core (issue #22 de plan-issues.md) saldrán de result::FrameResult y del resumen de calibración de sesión.
+*/
 OverlayCanvasWidget::OverlayCanvasWidget(QWidget *parent)
     : QWidget(parent)
 {

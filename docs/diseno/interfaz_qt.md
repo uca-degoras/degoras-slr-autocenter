@@ -16,6 +16,8 @@
 
 - `docs/diseno/arquitectura.md` (issue 6 de `docs/plan-issues.md`; #19 en GitHub): Qt aislado exclusivamente en `apps/gui`, tipos de `tracking` declarados en `result` (D7), recepción de `FrameOutput` mediante ranura *latest-wins* sin bloquear el hilo de procesado, cola de órdenes hacia `core` (§6.2) y atribución del catálogo IAU-CSN (§8).
 
+- `docs/diseno/senales_externas.md` (issue 5 de `docs/plan-issues.md`; #69 en GitHub, aprobado): control manual de simulación de movimiento de montura (`ManualMount` / `ManualControl::set_active()`, §3.5 y §6) y estados de disparo láser.
+
 ---
 
 ## Cómo leer este documento
@@ -38,7 +40,8 @@ Cada decisión lleva una etiqueta según `docs/diseno/README.md`:
 
 2. **Una sola ventana con tres modos ([Decidido], `contexto_proyecto.md` §5; `estados.md` D13):** La interfaz comparte la misma estructura visual para los tres modos excluyentes (`Stars`, `Satellite`, `Beam`), adaptando únicamente los controles específicos del modo y las capas visibles del *overlay*.
 
-3. **Sin bloqueo ni pérdida de respuesta ([Decidido], `arquitectura.md` D10):** La GUI nunca lee de disco/cámara ni ejecuta procesado. Recibe `core::FrameOutput` (`shared_ptr<const Frame>` + `result::FrameResult`) en una ranura única *latest-wins* protegida por `std::mutex` y repinta en el hilo de Qt. Las acciones del operador (parar, cambiar de modo o fijar una referencia manual) se envían al bucle de procesado mediante una cola de órdenes protegida por `std::mutex` (`arquitectura.md` §6.2).
+3. **Sin bloqueo ni pérdida de respuesta ([Decidido], `arquitectura.md` D10):** La GUI nunca lee de disco/cámara ni ejecuta procesado. Recibe `core::FrameOutput` (`shared_ptr<const Frame>` + `result::FrameResult`) en una ranura única *latest-wins* protegida por `std::mutex` y repinta en el hilo de Qt. Las acciones del operador sobre la sesión o el procesado (parar, cambiar de modo o fijar una referencia manual) se envían al bucle de procesado mediante una cola de órdenes protegida por `std::mutex` (`arquitectura.md` §6.2).
+   - **Control de prueba «Montura en tránsito» ([Propuesta], `senales_externas.md` #69 §3.5 y §6):** A diferencia de las órdenes hacia `core`, este botón/casilla de demostración actúa directamente llamando a `ManualControl::set_active()` sobre el `ManualMount` creado por `make_manual_mount()`, **sin pasar por la cola de órdenes a `core`**.
 
 4. **Visibilidad constante de estados, congelación y avisos ([Propuesta]):** Cuando el objetivo se pierde (`Lost`) o la montura maniobra (`Unstable`), los valores numéricos **no desaparecen ni pasan a cero**: se mantienen visibles con una etiqueta e indicador visual claro de valor congelado (`Held`) y su edad (`age_frames` / `age_s`).
 
@@ -47,30 +50,28 @@ Cada decisión lleva una etiqueta según `docs/diseno/README.md`:
 ## 2. Bocetos de la interfaz (`wireframes`) para los tres modos **[Propuesta]**
 
 La ventana principal se divide en cuatro zonas fijas:
-- **Barra superior (Sesión y Modo):** Selector de fuente (carpeta PNG; vídeo AVI y cámara en vivo `DegorasZwoASI` previstos en `fuente_fotogramas.md` §6), selector de modo (`Estrellas` | `Satélite` | `Haz láser`), selector de punto de referencia (`sensor_center`, `field_stop`, `receiver_axis`, `frame_center`, `manual`) y controles `Iniciar` / `Detener` / `Reiniciar` / `Acerca de`.
+- **Barra superior (Sesión y Modo):** Selector de fuente (carpeta PNG; vídeo AVI y cámara en vivo `DegorasZwoASI` previstos en `fuente_fotogramas.md` §6), selector de modo (`Estrellas` | `Satélite` | `Haz láser`), selector de punto de referencia (`sensor_center`, `field_stop`, `receiver_axis`, `frame_center`, `manual`), casilla/botón de prueba `[ ] Montura en tránsito` (**[Propuesta]**, `#69`) y controles `Iniciar` / `Detener` / `Reiniciar` / `Acerca de`.
 
 - **Lienzo central (70 % del ancho):** Imagen en vivo/serie con zoom/ajuste a ventana y el *overlay* vectorial superpuesto (`QPainter`).
 
 - **Panel lateral derecho (30 % del ancho):**
+  1. **Estado del seguimiento y sesión** (indicador cromático grande, causas activas, señal de montura —`NotConfigured` por defecto, `Inactive`/`Active` o `Enlace perdido ⚠`— y contador `Descartados (Realtime)`).
+  2. **Vector de desvío** (píxeles `dx`, `dy`; centroide; cielo `dAz·cos El`, `dEl`; encoder `dAz`; frescura `Fresh`/`Held` y edad).
+  3. **Calibración y métricas** (estado de calibración, referencia activa, FWHM, pico ADU/saturación y estado del haz láser).
 
-1. **Estado del seguimiento y sesión** (indicador cromático grande, causas activas, señal de montura y contador de fotogramas descartados).
-
-2. **Vector de desvío** (píxeles `dx`, `dy`; centroide; cielo `dAz·cos El`, `dEl`; encoder `dAz`; frescura `Fresh`/`Held` y edad).
-
-3. **Calibración y métricas** (estado de calibración, referencia activa, FWHM, pico ADU/saturación y estado del haz láser).
-  
-- **Barra inferior (Diagnóstico y avisos):** Lista siempre visible de `warnings` activos (ej. `jump_check = Disabled`, `arcsec_unreliable`, `far_from_center`), estado del enlace de montura (`mount_link_lost`) e información de cámara/fotograma/hora UTC.
+- **Barra inferior (Diagnóstico y avisos):** Lista siempre visible de `warnings` activos (ej. `jump_check = Disabled`, `arcsec_unreliable`, `far_from_center`, `Enlace de montura perdido`), estado del enlace de montura (`mount_link_lost`) e información de cámara/fotograma/hora UTC.
 
 ### 2.1 Modo Satélite (`Mode::Satellite`) — Seguimiento nominal (`Tracking`)
 
     +---------------------------------------------------------------------------------------------------+
-    | [Fuente: Serie 28/10 v] [Modo: (•) Satélite ( ) Estrellas ( ) Haz] [Ref: sensor_center v] [▶] [■] |
+    | [Fuente: Serie 28/10 v] [Modo: (•) Satélite ( ) Estrellas ( ) Haz] [Ref: sensor_center v]         |
+    | [ ] Montura en tránsito [Propuesta #69]   [Marcar Ref. Manual]   [▶ Iniciar] [■ Detener] [↺]      |
     +-------------------------------------------------------------------+-------------------------------+
     |                                                                   | ESTADO DEL SEGUIMIENTO        |
     |                   +El (N)                                         | [   ● TRACKING (FRESH)    ] |
     |                    ^                                              | Sesión: Running | Input: Ok   |
-    |                    |   (Círculo naranja: diafragma)               | Montura: Inactive (Enlace OK) |
-    |                    |      . - ~ ~ - .                             | Descartados (dropped): 0      |
+    |                    |   (Círculo naranja: diafragma)               | Montura: NotConfigured        |
+    |                    |      . - ~ ~ - .                             | Descartados (Realtime): 0     |
     |                    |    /   +-------+ \  <-- Cian: C-SPAD         +-------------------------------+
     |                    |   |    |  +    |  |   (Magenta: centro img)  | VECTOR DE DESVÍO              |
     |                    |   |    | /     |  |                          | Frescura: FRESH (frame #42)   |
@@ -100,13 +101,14 @@ La ventana principal se divide en cuatro zonas fijas:
 ### 2.2 Modo Estrellas (`Mode::Stars`) — Búsqueda / Seguimiento con *Plate Solving*
 
     +---------------------------------------------------------------------------------------------------+
-    | [Fuente: Serie 28/10 v] [Modo: ( ) Satélite (•) Estrellas ( ) Haz] [Ref: sensor_center v] [▶] [■] |
+    | [Fuente: Serie 28/10 v] [Modo: ( ) Satélite (•) Estrellas ( ) Haz] [Ref: sensor_center v]         |
+    | [ ] Montura en tránsito [Propuesta #69]   [Marcar Ref. Manual]   [▶ Iniciar] [■ Detener] [↺]      |
     +-------------------------------------------------------------------+-------------------------------+
     |                                                                   | ESTADO DEL SEGUIMIENTO        |
     |        (o) Estrella campo (verde)                                 | [   ● TRACKING (FRESH)    ] |
     |                                                                   | Plate Solving: Resuelto (WCS) |
     |                    +El                                            | Montura: Inactive (Enlace OK) |
-    |                     ^        (o) Estrella campo (verde)           | Descartados (dropped): 2      |
+    |                     ^        (o) Estrella campo (verde)           | Descartados (Realtime): 2     |
     |                     |                                             +-------------------------------+
     |                     |      [+] <-- Estrella principal (ROJO)      | VECTOR DE DESVÍO              |
     |                     |       |      (identificada por WCS)         | Frescura: FRESH (frame #18)   |
@@ -133,13 +135,14 @@ La ventana principal se divide en cuatro zonas fijas:
 ### 2.3 Modo Haz Láser (`Mode::Beam`) — Detección intermitente del haz
 
     +---------------------------------------------------------------------------------------------------+
-    | [Fuente: Cámara Live v] [Modo: ( ) Satélite ( ) Estrellas (•) Haz] [Ref: receiver_axis v] [▶] [■] |
+    | [Fuente: Cámara Live v] [Modo: ( ) Satélite ( ) Estrellas (•) Haz] [Ref: receiver_axis v]         |
+    | [ ] Montura en tránsito [Propuesta #69]   [Marcar Ref. Manual]   [▶ Iniciar] [■ Detener] [↺]      |
     +-------------------------------------------------------------------+-------------------------------+
     |                                                                   | ESTADO DEL SEGUIMIENTO        |
     |                    +El                                            | [ ⏸ TRACKING (HELD - 4 fr) ] |
     |                     ^                                             | Haz en este frame: NO VISTO   |
-    |                     |      +-------+                              | Montura: Inactive (Enlace OK) |
-    |                     |      |  +    | <-- Centro receptor (magenta)| Descartados (dropped): 0      |
+    |                     |      +-------+                              | Montura: NotConfigured        |
+    |                     |      |  +    | <-- Centro receptor (magenta)| Descartados (Realtime): 0     |
     |                     |      |  (x) <-- Último haz congelado (ámbar)+-------------------------------+
     |                     |      +-------+     (origen: frame #105)     | VECTOR DE DESVÍO (CONGELADO)  |
     |                     |                                             | Frescura: HELD (hace 4 fr/1.1s)|
@@ -150,31 +153,31 @@ La ventana principal se divide en cuatro zonas fijas:
     |                                                                   | dAz (encoder): +0.11"         |
     +-------------------------------------------------------------------+-------------------------------+
     | Cámara: ASI585MC | Frame #109 | 2026-12-07T18:35:00.800Z (Measured) | Avisos: Haz intermitente      |
-    +-------------------------------------------------------------------+-------------------------------+
+    +---------------------------------------------------------------------------------------------------+
 
 **Particularidades en Modo Haz Láser:**
 - Según `estados.md` §7.5 (requisito ROA 05/12), el haz no siempre se ve y **no pasa a `Lost` por dejar de verse** (`lose_frames` sin límite). La interfaz destaca si el haz está presente en el fotograma actual (`laser_beam.beam_seen`) y mantiene congelado (`Held`) el último centroide válido cuando el pulso no aparece.
 
-- Muestra el estado de la futura señal informativa `laser_firing` (`NotConfigured`, `Inactive`, `Active`).
+- Muestra el estado de la señal informativa `laser_firing`: el tipo `LaserFiringStatus` está aprobado (**[Decidido]** en `contrato_salida.md`), mientras que los valores concretos `NotConfigured`, `Inactive` y `Active` permanecen en **`[Propuesta]`** hasta cerrar la issue 5 (`estados.md` §6.4 y `senales_externas.md`).
 
 ---
 
-## 3. Especificación del *Overlay* de referencia del ROA (`contexto_proyecto.md` §4) **[Decidido / Propuesta]**
+## 3. Especificación del *Overlay* de referencia del ROA (`contexto_proyecto.md` §4)
 
 Todos los elementos gráficos se dibujan en coordenadas de píxel del fotograma escaladas proporcionalmente al tamaño del widget en pantalla (manteniendo la relación de aspecto).
 
-| Elemento del overlay | Color exacto (`contexto_proyecto.md` §4) | Código RGB / Hex **[Propuesta]** | Geometría y comportamiento visual |
-| :--- | :--- | :--- | :--- |
-| **Estrella / objetivo principal** | **Rojo** | `#FF2A2A` (`Qt::red`) | Cruz + círculo centrado en `(vector.centroid_x_px, vector.centroid_y_px)`. Si `freshness == Held`, se dibuja con trazo discontinuo para indicar posición congelada. |
-| **Otras estrellas de campo** | **Verde** | `#00E676` (`Qt::green`) | Círculos pequeños en cada entrada `(x_px, y_px)` de `result.stars` (activo principalmente en modo `Stars`). |
-| **Trayectoria del objetivo** | **Amarillo** | `#FFD600` (`Qt::yellow`) | Polilínea que une las coordenadas `(centroid_x_px, centroid_y_px)` de los fotogramas válidos acumulados en la sesión (solo coordenadas en memoria, nunca copias de imagen; `arquitectura.md` §6.2). |
-| **Centro de imagen / referencia** | **Magenta** | `#FF00FF` (`Qt::magenta`) | Cruz fina en el centro geométrico del fotograma y marca de la referencia activa `(reference.x_px, reference.y_px)`. |
-| **Diafragma de campo (`field_stop`)** | **Naranja** | `#FF9100` | Circunferencia centrada en `(reference.x_px, reference.y_px)` con radio `reference.radius_px` (visible cuando `radius_px` tiene valor). |
-| **Campo del C-SPAD** | **Cian** | `#00E5FF` (`Qt::cyan`) | Región/círculo del campo efectivo del detector C-SPAD centrada en el eje del receptor. |
-| **Ejes `+Az` y `+El`** | **Blanco / Cian claro** con etiquetas | `#FFFFFF` | Dos flechas ortogonales en una esquina del lienzo rotadas según el ángulo `roll_deg` de la cámara (`-0.76°` en RASA-8, `+1.0°` en SFEL-RX600; `+El` hacia arriba, `+Az` hacia la derecha). |
-| **Escala en arcosegundos** | **Blanco** con fondo semitransparente | `#FFFFFF` sobre `rgba(0,0,0,160)` | Barra gráfica graduada en la esquina inferior izquierda cuya longitud en píxeles corresponde a un valor redondo en arcsec (ej. `50"` en RASA, `10"` en SFEL), calculada a partir de la escala de calibración. Oculta con aviso si no hay escala utilizable. |
-| **Texto resumen en imagen** | **Blanco / Amarillo** | `#FFFFFF` / `#FFD600` | Bloque compacto en esquina superior izquierda con centroide `(x, y)` en px y desvío `(dx, dy)` en px y `(dAz·cos El, dEl, dAz)` en arcsec (`contexto_proyecto.md` §4). |
-| **Candidato descartado («sin usar»)** | **Gris / Ámbar tenue** **[Propuesta]** | `#9E9E9E` (discontinuo) | Si en `Unstable` o con `MountSignal::Active` existe una detección candidata no incorporada al `vector` (`estados.md` §7.2), se pinta como cruz discontinua gris para diagnóstico sin confundirla con el objetivo confirmado. |
+| Elemento del overlay | Etiqueta | Color exacto (`contexto_proyecto.md` §4) | Código RGB / Hex **[Propuesta]** | Geometría y comportamiento visual |
+| :--- | :--- | :--- | :--- | :--- |
+| **Estrella / objetivo principal** | **Requisito (ROA)** (`contexto_proyecto.md` §4) | **Rojo** | `#FF2A2A` (`Qt::red`) | **[Propuesta]** Cruz + círculo centrado en `(vector.centroid_x_px, vector.centroid_y_px)`. Si `freshness == Held`, se dibuja con trazo discontinuo para indicar posición congelada. |
+| **Otras estrellas de campo** | **Requisito (ROA)** (`contexto_proyecto.md` §4) | **Verde** | `#00E676` (`Qt::green`) | **[Propuesta]** Círculos pequeños en cada entrada `(x_px, y_px)` de `result.stars` (activo principalmente en modo `Stars`). |
+| **Trayectoria del objetivo** | **Requisito (ROA)** (`contexto_proyecto.md` §4) | **Amarillo** | `#FFD600` (`Qt::yellow`) | **[Propuesta]** Polilínea que une las coordenadas `(centroid_x_px, centroid_y_px)` de los fotogramas válidos acumulados en la sesión (solo coordenadas en memoria, nunca copias de imagen; `arquitectura.md` §6.2). |
+| **Centro de imagen / referencia** | **Requisito (ROA)** (`contexto_proyecto.md` §4) | **Magenta** | `#FF00FF` (`Qt::magenta`) | **[Propuesta]** Cruz fina en el centro geométrico del fotograma y marca de la referencia activa `(reference.x_px, reference.y_px)`. |
+| **Diafragma de campo (`field_stop`)** | **Requisito (ROA)** (`contexto_proyecto.md` §4) | **Naranja** | `#FF9100` | **[Propuesta]** Circunferencia centrada en el diafragma con su radio en píxeles (ver §5.1 cuando la referencia activa no es `field_stop`). |
+| **Campo del C-SPAD** | **Requisito (ROA)** (`contexto_proyecto.md` §4) + **SUPUESTO** (tamaño) | **Cian** | `#00E5FF` (`Qt::cyan`) | **[Propuesta]** Región/círculo del campo efectivo del detector C-SPAD centrada en el eje del receptor. **SUPUESTO**: dimensión sin confirmar (`50″` de diámetro según log ILRS frente a `73″ × 73″` según el ROA, consultado el 14/12; `contexto_proyecto.md` §2). |
+| **Ejes `+Az` y `+El`** | **Requisito (ROA)** (`contexto_proyecto.md` §4) | **Blanco / Cian claro** con etiquetas | `#FFFFFF` | **[Propuesta]** Dos flechas ortogonales en una esquina del lienzo rotadas según el ángulo `roll_deg` de la sesión (`-0.76°` en RASA-8, `+1.0°` en SFEL-RX600; `+El` hacia arriba, `+Az` hacia la derecha; ver §5.1). |
+| **Escala en arcosegundos** | **Requisito (ROA)** (`contexto_proyecto.md` §4) | **Blanco** con fondo semitransparente | `#FFFFFF` sobre `rgba(0,0,0,160)` | **[Propuesta]** Barra gráfica graduada en la esquina inferior izquierda cuya longitud en píxeles corresponde a un valor redondo en arcsec (ej. `50"` en RASA, `10"` en SFEL), calculada a partir de la escala en `″/px` (ver §5.1). Oculta con aviso si no hay escala utilizable. |
+| **Texto resumen en imagen** | **Requisito (ROA)** (`contexto_proyecto.md` §4) | **Blanco / Amarillo** | `#FFFFFF` / `#FFD600` | **[Propuesta]** Bloque compacto en esquina superior izquierda con centroide `(x, y)` en px y desvío `(dx, dy)` en px y `(dAz·cos El, dEl, dAz)` en arcsec. |
+| **Candidato descartado («sin usar»)** | **[Propuesta]** | **Gris / Ámbar tenue** | `#9E9E9E` (discontinuo) | Si en `Unstable` o con `MountSignal::Active` existe una detección candidata no incorporada al `vector` (`estados.md` §7.2), se pinta como cruz discontinua gris para diagnóstico sin confundirla con el objetivo confirmado. |
 
 ---
 
@@ -192,10 +195,14 @@ El panel superior derecho muestra un distintivo de estado de alto contraste acom
 | **`Unstable`** | Ámbar / Naranja (`#EF6C00`) | `INESTABLE` + causas (`MountSignal`, `Jump`, `Blur`, `GlobalChange`, `Settling`) | Mantiene congelado el último vector (`Held`) con su edad; no actualiza con el fotograma inestable. |
 | **`Lost`** | Rojo (`#C62828`) | `PERDIDO` + causa (`TargetNotFound`, `NoImage`, `SeriesInconsistent`, `UnstableTimeout`) | **Nunca borra los números ni cierra la ventana** (`contexto_proyecto.md` §5): muestra el último vector congelado (`Held`) con su edad (`age_frames` y `age_s`). |
 
-### 4.2 Contador de fotogramas descartados y estado de sesión
+### 4.2 Contador de fotogramas descartados, señal de montura y casos límite
 
-- **Fotogramas descartados (`counters.dropped`):** Se muestra siempre visible en el bloque de estado bajo la etiqueta **`Descartados (Realtime): N`** (`estados.md` §5.2 y `contrato_salida.md` §2). En modo `Fast` permanece en `0`; en modo `Realtime` sube cuando `PacedSource` salta fotogramas para mantener la cadencia, resaltándose en ámbar si aumenta de forma sostenida.
+- **Fotogramas descartados (`counters.dropped`):** Se muestra siempre visible en el bloque de estado bajo la etiqueta única **`Descartados (Realtime): N`** (`estados.md` §5.2 y `contrato_salida.md` §2). En modo `Fast` permanece en `0`; en modo `Realtime` sube cuando `PacedSource` salta fotogramas para mantener la cadencia, resaltándose en ámbar si aumenta de forma sostenida.
 - **Estado de sesión (`session_state`):** Etiqueta dedicada (`Running`, `Finished`, `Failed`). Al llegar a `Finished` o `Failed` conserva en pantalla el último fotograma y el último `FrameResult` sin cerrar la aplicación.
+- **Señal de montura y pérdida de enlace (`mount_signal` y `mount_link_lost`, `estados.md` §6 y §6.2):**
+  - **`NotConfigured`:** Valor por defecto mostrado mientras no haya señal configurada (`Montura: NotConfigured`).
+  - **`Inactive` / `Active`:** Cuando hay señal configurada y enlace operativo, muestra `Montura: Inactive (Enlace OK)` o `Montura: Active (En tránsito)` en ámbar (forzando estado `Unstable`).
+  - **`mount_link_lost == true`:** Si se pierde la comunicación con la montura más allá del *timeout*, el panel derecho destaca **`Montura: Enlace perdido ⚠`** en rojo/ámbar y la barra inferior muestra de forma permanente el aviso **`Enlace de montura perdido`**.
 - **Casos degradados de calibración o elevación (`contrato_salida.md` §4):**
   - Si `dAz_arcsec` es `null`, la etiqueta `dAz (encoder)` muestra `N/D` junto al motivo legible de `daz_reason` (`Sin elevación`, `Cerca del cénit`, `Sin calibración`).
   - Si `arcsec_unreliable == true` (`MismatchAccepted`), los valores en arcsec llevan el icono `⚠` y color ámbar.
@@ -204,19 +211,29 @@ El panel superior derecho muestra un distintivo de estado de alto contraste acom
 
 ---
 
-## 5. Campos de `result::FrameResult` (#15) que consume la interfaz
+## 5. Campos de `result::FrameResult` (#15) y datos geométricos de sesión
 
-La GUI **no lee directamente** ficheros JSON ni estructuras internas de `core` o `calibration`: consume únicamente `core::FrameOutput` (`frame` + `result::FrameResult` definido en `docs/diseno/contrato_salida.md` §2):
+La GUI **no lee directamente** ficheros JSON ni estructuras internas de `core` o `calibration`: consume `core::FrameOutput` (`frame` + `result::FrameResult` definido en `docs/diseno/contrato_salida.md` §2):
 
 | Bloque en `FrameResult` | Campos utilizados por `apps/gui` | Para qué los usa la interfaz |
 | :--- | :--- | :--- |
-| **Identificación y tiempo** | `camera_id`, `mode`, `frame_index`, `timestamp_utc`, `time_quality` | Cabecera/barra inferior y selección de parámetros visuales por cámara (escala y giro de ejes). |
-| **Estados y señales** | `session_state`, `input_status`, `track_state`, `unstable_causes`, `lost_cause`, `mount_signal`, `mount_link_lost`, `laser_firing` | Distintivo principal de estado, indicadores de enlace de montura y estado del disparo láser. |
-| **Contadores** | `counters.confirm_count`, `counters.miss_count`, `counters.dropped` | Progreso de confirmación/pérdida y contador obligatorio de **fotogramas descartados**. |
-| **Calibración y referencia** | `calibration_state`, `calibration_provisional`, `reference.name`, `reference.requested_name`, `reference.status`, `reference.origin`, `reference.x_px`, `reference.y_px`, `reference.radius_px` | Dibujo de la referencia (magenta), círculo del diafragma `field_stop` (naranja), etiquetas de origen/fiabilidad (`Assumed`, `Json`) y avisos si `ReferenceUnusable` o `Missing`. |
+| **Identificación y tiempo** | `camera_id`, `mode`, `frame_index`, `timestamp_utc`, `time_quality` | Cabecera/barra inferior (identificación de cámara activa; los parámetros geométricos de calibración no se deducen en la GUI a partir de `camera_id`, ver §5.1). |
+| **Estados y señales** | `session_state`, `input_status`, `track_state`, `unstable_causes`, `lost_cause`, `mount_signal`, `mount_link_lost`, `laser_firing` | Distintivo principal de estado, señal de montura (`NotConfigured` por defecto, `Inactive`/`Active`, o alerta si `mount_link_lost == true`) y estado del disparo láser. |
+| **Contadores** | `counters.confirm_count`, `counters.miss_count`, `counters.dropped` | Progreso de confirmación/pérdida y contador obligatorio **`Descartados (Realtime)`**. |
+| **Calibración y referencia** | `calibration_state`, `calibration_provisional`, `reference.name`, `reference.requested_name`, `reference.status`, `reference.origin`, `reference.x_px`, `reference.y_px`, `reference.radius_px` | Dibujo de la referencia activa (magenta), círculo del diafragma `field_stop` cuando es la referencia activa, etiquetas de origen/fiabilidad (`Assumed`, `Json`) y avisos si `ReferenceUnusable` o `Missing`. |
 | **Vector de desvío** (`vector`) | `dx_px`, `dy_px`, `centroid_x_px`, `centroid_y_px`, `dAzCosEl_arcsec`, `dEl_arcsec`, `dAz_arcsec`, `daz_reason`, `arcsec_unreliable`, `freshness`, `source_frame_index`, `age_frames`, `age_s`, `stale`, `far_from_center` | Etiquetas numéricas de desvío, retícula roja del objetivo, historial de trayectoria amarilla e indicador de dato congelado (`Held`). |
 | **Detecciones y métricas** | `target_metrics` (`fwhm_px`, `fwhm_arcsec`, `peak_adu`, `saturated`), `laser_beam` (`beam_seen`, `centroid_x_px`, `centroid_y_px`), `stars` (`x_px`, `y_px`) | Panel de métricas (alerta si `saturated == true`), marca del haz láser y estrellas de campo en verde (`stars`). |
-| **Diagnóstico** | `jump_check`, `warnings` | Barra inferior de avisos permanentes (ej. `jump_check == Disabled`). |
+| **Diagnóstico** | `jump_check`, `warnings` | Barra inferior de avisos permanentes (ej. `jump_check == Disabled`, `Enlace de montura perdido`). |
+
+### 5.1 Datos que el *overlay* necesita y `FrameResult` no incluye **[Propuesta]**
+
+`FrameResult` se emite en cada fotograma y **no incluye** cuatro parámetros geométricos necesarios para dibujar el *overlay* completo:
+1. El tamaño del campo efectivo del **C-SPAD** (círculo cian; actualmente **SUPUESTO**: `50″` de diámetro según el log ILRS frente a `73″ × 73″` según el ROA, preguntado el 14/12; `contexto_proyecto.md` §2).
+2. La **escala en `″/px`** para dimensionar la barra de escala en arcosegundos.
+3. El ángulo de rotación **`roll_deg`** de la cámara para orientar los ejes `+Az` / `+El`.
+4. La geometría del diafragma **`field_stop`** (centro y radio en píxeles) cuando la referencia activa seleccionada es otra (p. ej. `sensor_center` o `manual`), ya que `FrameResult::reference.radius_px` solo llega cuando `field_stop` es la referencia activa.
+
+**Origen propuesto (`[Propuesta]`):** La GUI **no debe** fijar valores «por cámara» a partir de `camera_id`, porque duplicaría la calibración que `calibracion.md` centraliza en el fichero JSON de calibración. Se propone que `core` entregue a `apps/gui` un **resumen de calibración de sesión** (`SessionCalibrationSummary`, enviado una sola vez al iniciar o reconfigurar la sesión junto con el estado de calibración) que contenga la escala en `″/px`, `roll_deg`, la geometría de `field_stop` y el tamaño configurado del campo C-SPAD (como alternativa limpia a añadir esos campos estáticos en cada `FrameResult`, lo que obligaría a modificar `contrato_salida.md`).
 
 *(Nota de licencias, `arquitectura.md` §8: el diálogo «Acerca de» de `apps/gui` incluirá la atribución al WG Star Names de la IAU por el catálogo IAU-CSN y los textos de licencia GPL-3.0-or-later y MPL-2.0).*
 
@@ -234,6 +251,7 @@ Esta sección resume qué significa cada bloque visual en pantalla para un opera
 | **Modo** | Objetivo principal del seguimiento: **Satélite**, **Estrellas** o **Haz láser**. | Cambia qué algoritmo lidera el seguimiento y qué capas se resaltan en el *overlay* (p. ej., estrellas de campo en verde en modo *Estrellas*, o tolerancia infinita a ausencias en modo *Haz láser*). |
 | **Referencia** | El punto «cero» respecto al cual se mide el desvío (`sensor_center`, `field_stop`, `receiver_axis`, `frame_center`, `manual`). | Desplaza la cruz **magenta** en el lienzo y recalcula `(dx, dy)` y `(dAz, dEl)` respecto a ese punto. Si el punto elegido no está disponible en la calibración, pasa automáticamente a `frame_center` con aviso. |
 | **Marcar Ref. Manual** | Activa la selección por ratón sobre la imagen. | El siguiente clic sobre el lienzo fija las coordenadas de la referencia `manual` para la sesión actual (no modifica los ficheros JSON de calibración). |
+| **Montura en tránsito** (**[Propuesta]**, `#69`) | Casilla/botón de simulación para pruebas (`senales_externas.md` §3.5 y §6). | Llama directamente a `ManualControl::set_active()` sobre el `ManualMount` creado por `make_manual_mount()` (**sin pasar por la cola de órdenes hacia `core`**) para simular que la montura está maniobrando. |
 | **▶ Iniciar / ■ Detener / ↺ Reiniciar** | Control de reproducción y sesión. | **Iniciar** arranca el procesado; **Detener** pausa la sesión manteniendo el último fotograma en pantalla; **Reiniciar** vuelve al inicio de la serie, limpia la trayectoria amarilla y pone los contadores a cero. |
 | **Acerca de** | Diálogo informativo y legal. | Muestra versión, créditos del catálogo estelar **IAU-CSN** y textos de las licencias **GPL-3.0-or-later** y **MPL-2.0**. |
 
@@ -244,12 +262,13 @@ Para interpretar los colores superpuestos sobre la imagen de un vistazo:
 - **Por dónde ha pasado:** sigue la línea **amarilla** (trayectoria acumulada en la sesión).
 - **Hacia dónde hay que llevarlo (el «cero»):** busca la cruz **magenta** (punto de referencia activo).
 - **Límites ópticos del telescopio receptor:** el círculo **naranja** marca el borde del diafragma (`field_stop`) y el **cian** el campo efectivo del detector **C-SPAD**.
-- **Orientación y tamaño real en el cielo:** las flechas **`+Az` / `+El`** (rotadas según el ángulo de cámara) indican hacia dónde se mueven los ejes de la montura, y la barra inferior izquierda (**`50"`** o **`10"`**) sirve de regla visual en arcosegundos.
+- **Orientación y tamaño real en el cielo:** las flechas **`+Az` / `+El`** (rotadas según `roll_deg`) indican hacia dónde se mueven los ejes de la montura, y la barra inferior izquierda (**`50"`** o **`10"`**) sirve de regla visual en arcosegundos.
 
 ### 6.3 Panel lateral derecho (Estado, desvío y calibración)
 
 1. **Bloque superior — Estado del seguimiento:**
    - **Distintivo de color:** **Azul** (`BUSCANDO`) mientras confirma el blanco; **Verde** (`SIGUIENDO`) cuando está enganchado; **Naranja** (`INESTABLE`) si la montura se mueve o la imagen sale borrosa; **Rojo** (`PERDIDO`) si el objetivo desaparece tras `N` fotogramas.
+   - **Señal de montura:** Muestra `NotConfigured` por defecto; `Inactive (Enlace OK)` o `Active (En tránsito)` cuando hay señal configurada; o **`Enlace perdido ⚠`** si `mount_link_lost == true`.
    - **Descartados (Realtime):** cuántos fotogramas se ha saltado la fuente porque el procesado iba más lento que la cadencia real (`0` en modo *Fast*).
 
 2. **Bloque central — Vector de desvío:**
@@ -267,23 +286,15 @@ Para interpretar los colores superpuestos sobre la imagen de un vistazo:
 - **Izquierda:** Cámara activa (`ASI2600MM` o `ASI585MC`), número de fotograma (`Frame #N`) y marca temporal UTC junto con su calidad (`Measured`, `Estimated`, etc.).
 - **Derecha:** Lista de **avisos activos** (por ejemplo, si el filtro de saltos está desactivado, si la escala es provisional o si se ha perdido el enlace con la montura).
 
+---
 
-## 7. Guía rápida de compilación y ejecución (MSYS2 UCRT64)
+## 7. Compilación de la interfaz gráfica
 
-1. **Abrir el entorno de terminal:**
-   Abre **MSYS2 UCRT64** (o el acceso directo `degoraspocprocvideo_ucrt64_env_launcher` en `S:\`), entra en la raíz del proyecto y asegura que las herramientas de `UCRT64` estén en el `PATH`:
-   ```bash
-   cd /s/workspace/degoras-slr-autocenter
-   export PATH="/s/msys64/ucrt64/bin:/s/msys64/usr/bin:$PATH"
-   ```
+Los requisitos generales del entorno, dependencias y configuración de CMake del proyecto se documentan en el `README` de compilación del repositorio.
 
-2. **Configurar CMake y compilar únicamente la GUI:**
-   ```bash
-   cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=/s/vcpkg/scripts/buildsystems/vcpkg.cmake
-   cmake --build build --target degoras_gui
-   ```
+Para compilar únicamente el *target* de la interfaz gráfica (`degoras_gui`), es necesario disponer de **Qt 6 Widgets** (estándar **C++20**) y activar la opción `BUILD_GUI`:
 
-3. **Lanzar la interfaz gráfica:**
-   ```bash
-   ./build/apps/gui/degoras_gui.exe
-   ```
+```bash
+cmake -B build -DBUILD_GUI=ON
+cmake --build build --target degoras_gui
+```
