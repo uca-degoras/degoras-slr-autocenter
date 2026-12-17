@@ -63,7 +63,7 @@ int main()
     EXPECT(bayer_format_at(PixelFormat::Mono, 1, 1) == PixelFormat::Mono);
 
     // ---- Paso 5: parser (ruta relativa a S:\workspace\libs\frame_source) ----
-    const AsicapParseResult avi = parse_asicap_txt("C:/Users/javio/Documents/DATOS_PINF/CopiaParcialDisco/Celestron/CapObj/BEACONC/2026-10-28Z/2026-10-28-1820_2-CapObj.AVI.txt");
+    const AsicapParseResult avi = parse_asicap_txt("RUTA-EJEMPLO.AVI.txt");
     std::printf("error: '%s'\n", avi.error.c_str());
     for (const auto& w : avi.warnings)
         std::printf("aviso: %s\n", w.c_str());
