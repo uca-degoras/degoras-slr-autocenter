@@ -90,6 +90,36 @@ void testRejectsNonFiniteEopAndUninitializedFrame() {
     CHECK(solver.prepareFrame(utc, eop1, eop0) == AstroStatus::BadInput);
 }
 
+void testRejectsEopExtrapolation() {
+    using namespace degoras::astrometry;
+
+    HorizontalSolver solver(dpot::pointing::sfelSite());
+    const auto eop0 = makeEopOct28(); // 2026-10-28 00:00:00 UTC -> MJD 61341.0
+    const auto eop1 = makeEopOct29(); // 2026-10-29 00:00:00 UTC -> MJD 61342.0
+
+    // Anterior a eop0.mjd_utc (alpha < 0)
+    dpot::common::UtcTime utc_before{};
+    utc_before.year = 2026;
+    utc_before.month = 10;
+    utc_before.day = 27;
+    utc_before.hour = 23;
+    utc_before.minute = 59;
+    utc_before.second = 59.0;
+    CHECK(solver.prepareFrame(utc_before, eop0, eop1) == AstroStatus::BadInput);
+    CHECK(!solver.isReady());
+
+    // Posterior a eop1.mjd_utc (alpha > 1)
+    dpot::common::UtcTime utc_after{};
+    utc_after.year = 2026;
+    utc_after.month = 10;
+    utc_after.day = 29;
+    utc_after.hour = 0;
+    utc_after.minute = 0;
+    utc_after.second = 1.0;
+    CHECK(solver.prepareFrame(utc_after, eop0, eop1) == AstroStatus::BadInput);
+    CHECK(!solver.isReady());
+}
+
 void testPolarisProperMotionConversionCosDec() {
     using namespace degoras::astrometry;
 
@@ -192,6 +222,7 @@ void testInvalidStarInputs() {
 
 int main() {
     testRejectsNonFiniteEopAndUninitializedFrame();
+    testRejectsEopExtrapolation();
     testPolarisProperMotionConversionCosDec();
     testRefractionStandardVsLocalWeather();
     testInvalidStarInputs();
