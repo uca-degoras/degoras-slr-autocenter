@@ -1,4 +1,7 @@
 """
+PRUEBA (prototipo en Python, no es código del producto) - issue 15.
+Registro: docs/experimentos/2026-12-13_deteccion_de_haz.md
+
 deteccion_haz_greenExcess_dpot.py
 
 Variante de deteccion_haz.py. La única diferencia está en el paso 1 de la 585MC:

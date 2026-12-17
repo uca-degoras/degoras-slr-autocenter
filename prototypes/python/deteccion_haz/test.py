@@ -1,4 +1,7 @@
 """
+PRUEBA (prototipo en Python, no es código del producto) - issue 15.
+Registro: docs/experimentos/2026-12-13_deteccion_de_haz.md
+
 test.py
 
 Recorre las series de prueba de la 585MC y de la RASA y comprueba si el detector
@@ -56,8 +59,8 @@ from deteccion_haz import (
 
 # Cada carpeta de pruebas se evalúa con el tipo de cámara que le corresponde
 CARPETAS_PRUEBAS = {
-    Path("pruebas_srn45/585mc"): TipoCamara.MC585,
-    Path("pruebas_srn45/rasa"): TipoCamara.RASA,
+    Path("pruebas_srn80/585mc"): TipoCamara.MC585,
+    Path("pruebas_srn80/rasa"): TipoCamara.RASA,
 }
 
 # Distancia máxima, en píxeles de la imagen original, para considerar correcta una posición

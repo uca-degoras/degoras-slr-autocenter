@@ -1,4 +1,7 @@
 """
+PRUEBA (prototipo en Python, no es código del producto) - issue 15.
+Registro: docs/experimentos/2026-12-13_deteccion_de_haz.md
+
 visualizador.py
 
 Ventana interactiva para ver cómo cambia la detección del haz al mover los parámetros.

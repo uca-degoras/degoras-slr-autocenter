@@ -1,4 +1,7 @@
 """
+PRUEBA (prototipo en Python, no es código del producto) - issue 15.
+Registro: docs/experimentos/2026-12-13_deteccion_de_haz.md
+
 deteccion_haz.py
 
 Detección del haz láser en imágenes sintéticas de dos cámaras:
