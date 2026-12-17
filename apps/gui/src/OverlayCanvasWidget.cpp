@@ -6,17 +6,14 @@
 #include <QtMath>
 #include <random>
 
-
-
-
-
 /*
 NOTA (Esqueleto GUI - Issue #9 / #22):
 
-Todos los valores geométricos de prueba (imagen sintética con semilla 42, coordenadas de estrellas, trayectoria, centros, radios y barra de 50") son datos ficticios 
-(hardcoded) para validar el diseño visual. 
+Todos los valores geométricos de prueba (imagen sintética con semilla 42, coordenadas de estrellas,
+trayectoria, centros, radios, punta del haz y barra de 50") son datos ficticios (hardcoded) para
+validar el diseño visual.
 
-En la integración con core (issue #22 de plan-issues.md) saldrán de result::FrameResult y del resumen de calibración de sesión.
+En la integración con core saldrán de result::FrameResult y del resumen de calibración de sesión.
 */
 OverlayCanvasWidget::OverlayCanvasWidget(QWidget *parent)
     : QWidget(parent)
@@ -66,7 +63,6 @@ void OverlayCanvasWidget::buildSyntheticSkyImage()
         }
     }
 
-    // Pintar manchas gaussianas simulando estrellas, objetivo y haz láser
     QPainter p(&m_frameImage);
     p.setRenderHint(QPainter::Antialiasing, true);
 
@@ -87,8 +83,8 @@ void OverlayCanvasWidget::buildSyntheticSkyImage()
     // Objetivo principal (satélite/estrella guía)
     drawStarBlob(m_targetCentroid, 10.0, QColor(255, 255, 255));
 
-    // Destello secundario del haz láser
-    drawStarBlob(m_beamCentroid, 9.0, QColor(120, 255, 160));
+    // Destello secundario del haz láser (referencia visual cerca de la punta del cono)
+    drawStarBlob(m_beamTip, 9.0, QColor(120, 255, 160));
 }
 
 void OverlayCanvasWidget::setDemoMode(DemoMode mode)
@@ -107,6 +103,20 @@ void OverlayCanvasWidget::setManualClickEnabled(bool enabled)
 {
     m_manualClickEnabled = enabled;
     setCursor(enabled ? Qt::CrossCursor : Qt::ArrowCursor);
+}
+
+void OverlayCanvasWidget::setCspadOffsetArcsec(double dAzArcsec, double dElArcsec)
+{
+    m_cspadOffsetAzArcsec = dAzArcsec;
+    m_cspadOffsetElArcsec = dElArcsec;
+    update();
+}
+
+void OverlayCanvasWidget::setBeamAimOffsetArcsec(double dAzArcsec, double dElArcsec)
+{
+    m_beamAimOffsetAzArcsec = dAzArcsec;
+    m_beamAimOffsetElArcsec = dElArcsec;
+    update();
 }
 
 void OverlayCanvasWidget::setManualReferenceFromWidgetPos(const QPointF &widgetPos)
@@ -163,6 +173,41 @@ QPointF OverlayCanvasWidget::widgetToImage(const QPointF &widPt, const QRectF &t
                    (widPt.y() - targetRect.top()) * sy);
 }
 
+QPointF OverlayCanvasWidget::arcsecOffsetToImagePx(double dazArcsec, double delArcsec) const
+{
+    const double rad = qDegreesToRadians(m_rollDeg);
+    const double azPx = dazArcsec / m_scaleArcsecPerPx;
+    const double elPx = delArcsec / m_scaleArcsecPerPx;
+    // +Az -> (cos, -sin), +El -> (-sin, -cos)
+    const double dx = azPx * qCos(rad) - elPx * qSin(rad);
+    const double dy = -azPx * qSin(rad) - elPx * qCos(rad);
+    return QPointF(dx, dy);
+}
+
+void OverlayCanvasWidget::drawArrow(QPainter &p, const QPointF &from, const QPointF &to, const QColor &color) const
+{
+    const QLineF line(from, to);
+    if (line.length() < 1.0) {
+        return;
+    }
+
+    p.save();
+    p.setPen(QPen(color, 1.8));
+    p.setBrush(color);
+    p.drawLine(line);
+
+    const double angle = std::atan2(-line.dy(), line.dx());
+    const double arrowSize = 8.0;
+    const QPointF p1 = to - QPointF(std::cos(angle + M_PI / 6.0) * arrowSize,
+                                    -std::sin(angle + M_PI / 6.0) * arrowSize);
+    const QPointF p2 = to - QPointF(std::cos(angle - M_PI / 6.0) * arrowSize,
+                                    -std::sin(angle - M_PI / 6.0) * arrowSize);
+    QPolygonF head;
+    head << to << p1 << p2;
+    p.drawPolygon(head);
+    p.restore();
+}
+
 void OverlayCanvasWidget::paintEvent(QPaintEvent * /*event*/)
 {
     QPainter p(this);
@@ -185,11 +230,18 @@ void OverlayCanvasWidget::paintEvent(QPaintEvent * /*event*/)
     p.setBrush(Qt::NoBrush);
     p.drawEllipse(fsCenterW, fsRadiusW, fsRadiusW);
 
-    // 2. Campo efectivo del C-SPAD (Cian #00E5FF)
-    const QPointF cspadCenterW = imageToWidget(m_sensorCenter, targetRect);
-    const double cspadRadiusW = m_cspadRadiusPx * pxScale;
+    // 2. Campo efectivo del C-SPAD: recuadro 73" x 73" con offset Az/El configurable (Cian #00E5FF)
+    const QPointF cspadCenterImg = m_sensorCenter + arcsecOffsetToImagePx(m_cspadOffsetAzArcsec, m_cspadOffsetElArcsec);
+    const QPointF cspadCenterW = imageToWidget(cspadCenterImg, targetRect);
+    const double cspadSideW = (m_cspadSizeArcsec / m_scaleArcsecPerPx) * pxScale;
+
+    p.save();
+    p.translate(cspadCenterW);
+    p.rotate(-m_rollDeg);
     p.setPen(QPen(QColor("#00E5FF"), 1.5, Qt::DashLine));
-    p.drawEllipse(cspadCenterW, cspadRadiusW, cspadRadiusW);
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(QRectF(-cspadSideW * 0.5, -cspadSideW * 0.5, cspadSideW, cspadSideW));
+    p.restore();
 
     // 3. Otras estrellas de campo (Verde #00E676)
     if (m_mode == DemoMode::Stars || m_mode == DemoMode::Satellite) {
@@ -225,32 +277,49 @@ void OverlayCanvasWidget::paintEvent(QPaintEvent * /*event*/)
     p.drawLine(QPointF(refW.x(), refW.y() - 14.0), QPointF(refW.x(), refW.y() + 14.0));
     p.drawEllipse(refW, 4.0, 4.0);
 
-    // 6. Objetivo principal o haz láser activo (Rojo #FF2A2A)
-    const QPointF activeTargetImg = (m_mode == DemoMode::Beam) ? m_beamCentroid : m_targetCentroid;
+    // 6. Objetivo principal o overlay de haz láser (punta + punto de apuntado + flecha)
+    const QPointF activeTargetImg = (m_mode == DemoMode::Beam) ? m_beamTip : m_targetCentroid;
     const QPointF targetW = imageToWidget(activeTargetImg, targetRect);
 
-    QPen targetPen(QColor("#FF2A2A"), 2.0);
     if (m_mode == DemoMode::Beam) {
-        // En modo haz láser de prueba se muestra estilo congelado (Held) discontinuo
-        targetPen.setStyle(Qt::DashLine);
-    }
-    p.setPen(targetPen);
-    p.drawEllipse(targetW, 11.0, 11.0);
-    p.drawLine(QPointF(targetW.x() - 16.0, targetW.y()), QPointF(targetW.x() - 6.0, targetW.y()));
-    p.drawLine(QPointF(targetW.x() + 6.0, targetW.y()), QPointF(targetW.x() + 16.0, targetW.y()));
-    p.drawLine(QPointF(targetW.x(), targetW.y() - 16.0), QPointF(targetW.x(), targetW.y() - 6.0));
-    p.drawLine(QPointF(targetW.x(), targetW.y() + 6.0), QPointF(targetW.x(), targetW.y() + 16.0));
+        // Punta del cono del haz láser (Rojo discontinuo = Held en este esqueleto)
+        QPen tipPen(QColor("#FF2A2A"), 2.0, Qt::DashLine);
+        p.setPen(tipPen);
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(targetW, 10.0, 10.0);
+        p.drawLine(QPointF(targetW.x() - 15.0, targetW.y()), QPointF(targetW.x() - 5.0, targetW.y()));
+        p.drawLine(QPointF(targetW.x() + 5.0, targetW.y()), QPointF(targetW.x() + 15.0, targetW.y()));
+        p.drawLine(QPointF(targetW.x(), targetW.y() - 15.0), QPointF(targetW.x(), targetW.y() - 5.0));
+        p.drawLine(QPointF(targetW.x(), targetW.y() + 5.0), QPointF(targetW.x(), targetW.y() + 15.0));
 
-    // Vector visual entre referencia activa (magenta) y objetivo (rojo)
-    p.setPen(QPen(QColor(255, 255, 255, 130), 1.0, Qt::DotLine));
-    p.drawLine(refW, targetW);
+        // Punto de apuntado = posición del objeto + offset configurable en Az/El (por defecto 0, 0)
+        const QPointF aimPointImg = m_targetCentroid + arcsecOffsetToImagePx(m_beamAimOffsetAzArcsec, m_beamAimOffsetElArcsec);
+        const QPointF aimW = imageToWidget(aimPointImg, targetRect);
+        p.setPen(QPen(QColor("#FFD600"), 1.8));
+        p.drawEllipse(aimW, 6.0, 6.0);
+        p.drawLine(QPointF(aimW.x() - 9.0, aimW.y()), QPointF(aimW.x() + 9.0, aimW.y()));
+        p.drawLine(QPointF(aimW.x(), aimW.y() - 9.0), QPointF(aimW.x(), aimW.y() + 9.0));
+
+        // Flecha de corrección desde la punta del haz hasta el punto de apuntado
+        drawArrow(p, targetW, aimW, QColor("#FFD600"));
+    } else {
+        p.setPen(QPen(QColor("#FF2A2A"), 2.0));
+        p.drawEllipse(targetW, 11.0, 11.0);
+        p.drawLine(QPointF(targetW.x() - 16.0, targetW.y()), QPointF(targetW.x() - 6.0, targetW.y()));
+        p.drawLine(QPointF(targetW.x() + 6.0, targetW.y()), QPointF(targetW.x() + 16.0, targetW.y()));
+        p.drawLine(QPointF(targetW.x(), targetW.y() - 16.0), QPointF(targetW.x(), targetW.y() - 6.0));
+        p.drawLine(QPointF(targetW.x(), targetW.y() + 6.0), QPointF(targetW.x(), targetW.y() + 16.0));
+
+        // Vector visual entre referencia activa (magenta) y objetivo (rojo)
+        p.setPen(QPen(QColor(255, 255, 255, 130), 1.0, Qt::DotLine));
+        p.drawLine(refW, targetW);
+    }
 
     // 7. Ejes +Az / +El rotados según roll_deg (esquina superior derecha del lienzo)
     const QPointF originAxes(targetRect.right() - 75.0, targetRect.top() + 75.0);
     const double axisLen = 42.0;
     const double rad = qDegreesToRadians(m_rollDeg);
 
-    // +Az hacia la derecha, +El hacia arriba (Y invertida en pantalla)
     const QPointF azEnd(originAxes.x() + axisLen * qCos(rad),
                         originAxes.y() - axisLen * qSin(rad));
     const QPointF elEnd(originAxes.x() - axisLen * qSin(rad),
@@ -279,19 +348,24 @@ void OverlayCanvasWidget::paintEvent(QPaintEvent * /*event*/)
     p.drawText(QPointF(scaleStart.x(), scaleStart.y() - 7.0), QStringLiteral("50\""));
 
     // 9. Texto resumen en esquina superior izquierda (requisito ROA §4)
-    const double dx = activeTargetImg.x() - activeRefImg.x();
-    const double dy = activeTargetImg.y() - activeRefImg.y();
+    const QPointF refForHudImg = (m_mode == DemoMode::Beam)
+        ? (m_targetCentroid + arcsecOffsetToImagePx(m_beamAimOffsetAzArcsec, m_beamAimOffsetElArcsec))
+        : activeRefImg;
+    const double dx = activeTargetImg.x() - refForHudImg.x();
+    const double dy = activeTargetImg.y() - refForHudImg.y();
     const double dazCosEl = dx * m_scaleArcsecPerPx;
     const double del = -dy * m_scaleArcsecPerPx;
 
-    const QRectF hudRect(targetRect.left() + 14.0, targetRect.top() + 14.0, 330.0, 62.0);
+    const QRectF hudRect(targetRect.left() + 14.0, targetRect.top() + 14.0, 360.0, 62.0);
     p.fillRect(hudRect, QColor(0, 0, 0, 165));
     p.setPen(QColor("#FFD600"));
     p.setFont(QFont(QStringLiteral("Consolas"), 9));
+    const QString labelPos = (m_mode == DemoMode::Beam) ? QStringLiteral("Punta haz") : QStringLiteral("Centroide");
     p.drawText(hudRect.adjusted(8, 6, -8, -6),
-               QString("Centroide: (%1, %2) px\n"
-                       "Desvío px: dx=%3  dy=%4\n"
-                       "Cielo: dAz·cosEl=%5\"  dEl=%6\"")
+               QString("%1: (%2, %3) px\n"
+                       "Desvío px: dx=%4  dy=%5\n"
+                       "Cielo: dAz·cosEl=%6\"  dEl=%7\"")
+                   .arg(labelPos)
                    .arg(activeTargetImg.x(), 0, 'f', 1)
                    .arg(activeTargetImg.y(), 0, 'f', 1)
                    .arg(dx, 0, 'f', 2)

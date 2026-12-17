@@ -101,7 +101,7 @@ void MainWindow::setupUi()
     m_lblBadgeEstado->setAlignment(Qt::AlignCenter);
     layEstado->addWidget(m_lblBadgeEstado);
     layEstado->addWidget(new QLabel(QStringLiteral("Sesión: Running  |  Input: Ok"), grpEstado));
-    layEstado->addWidget(new QLabel(QStringLiteral("Montura: Inactive (Enlace OK)"), grpEstado));
+    layEstado->addWidget(new QLabel(QStringLiteral("Montura: NotConfigured"), grpEstado));
     layEstado->addWidget(new QLabel(QStringLiteral("Descartados (Realtime): 0"), grpEstado));
     sideLayout->addWidget(grpEstado);
 
