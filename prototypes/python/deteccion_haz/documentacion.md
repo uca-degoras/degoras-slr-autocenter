@@ -32,7 +32,7 @@ El detector se valida contra series sintéticas generadas con `generar_sintetica
 - Telescopio apuntador de campo amplio (RASA-8).
 - Sensor monocromo: cada píxel guarda un nivel de gris, sin filtro de color.
 - El haz aparece como un cono en perspectiva: nace ancho y tenue en un borde de la imagen y se estrecha hacia una punta brillante.
-- La lente solo visualiza un cículo centrado en la imagen, fuera de este no hay señal.
+- La lente solo visualiza un círculo centrado en la imagen, fuera de este no hay señal.
 - Cabecera ASICap: `Debayer Type = NONE`.
 
 Qué se ve: un fondo negro con el haz y las estrellas por encima del cielo. Al restar el nivel del cielo, solo quedan el haz y las estrellas.
@@ -42,7 +42,7 @@ Qué se ve: un fondo negro con el haz y las estrellas por encima del cielo. Al r
 - Sensor en color con filtro Bayer RGGB: cada píxel solo ve rojo, verde o azul. ASICap guarda el mosaico en escala de grises (`Raw Format = ON`, `Debayer Type = RGGB`).
 - Patrón del mosaico dentro de cada bloque 2×2: rojo en (fila par, columna par), verde en (fila par, columna impar) y (fila impar, columna par), azul en (fila impar, columna impar).
 - El cielo tiene tono: en las pruebas el rojo está al 1,06, el verde al 1,00 y el azul al 1,48 de su nivel base. Por eso el verde del cielo es menor que la media de rojo y azul.
-- La lente solo visualiza un cículo centrado en la imagen, fuera de este no hay señal.
+- La lente solo visualiza un círculo centrado en la imagen, fuera de este no hay señal.
 - Las estrellas son blancas: aportan prácticamente lo mismo a R, G y B.
 
 Qué se ve: en el mosaico en gris, un patrón de cuadrados de cuatro píxeles. Al interpretarlo en color, el cielo tiene tinte azulado y el haz destaca en verde.
