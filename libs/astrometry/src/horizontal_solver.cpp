@@ -109,6 +109,11 @@ AstroStatus HorizontalSolver::prepareFrame(
     }
 
     const double alpha = (mjd_utc - eop_day0.mjd_utc) / dt_eop;
+    constexpr double kTol = 1e-9;
+    if (!std::isfinite(alpha) || alpha < -kTol || alpha > 1.0 + kTol) {
+        return AstroStatus::BadInput;
+    }
+
     const double xp_arcsec = eop_day0.xp_arcsec + alpha * (eop_day1.xp_arcsec - eop_day0.xp_arcsec);
     const double yp_arcsec = eop_day0.yp_arcsec + alpha * (eop_day1.yp_arcsec - eop_day0.yp_arcsec);
     const double dut1_sec = eop_day0.ut1_utc_sec + alpha * (eop_day1.ut1_utc_sec - eop_day0.ut1_utc_sec);
@@ -151,8 +156,8 @@ AstroStatus HorizontalSolver::prepareFrame(
     std::memset(frame, 0, sizeof(novas_frame));
 
     if (novas_make_frame(NOVAS_REDUCED_ACCURACY, &obs, &time_spec, xp_mas, yp_mas, frame) != 0) {
-    return AstroStatus::InternalError;
-}
+        return AstroStatus::InternalError;
+    }
 
     frame_ready_ = true;
     return AstroStatus::Ok;
@@ -218,7 +223,7 @@ HorizontalOutcome HorizontalSolver::catalogToHorizontal(const CatalogStar& star)
         return HorizontalOutcome{AstroStatus::NoSolution, {}, "Fallo en novas_sky_pos"};
     }
 
-const RefractionModel ref_model =
+    const RefractionModel ref_model =
         weather_.available ? novas_optical_refraction : novas_standard_refraction;
 
     double az_deg = 0.0;

@@ -90,10 +90,15 @@ int main() {
     const fs::path catalogs_dir(DPOT_CATALOGS_DIR);
     const fs::path images_dir(DPOT_IMAGES_DIR);
 
-    if (!fs::exists(catalogs_dir) || !fs::exists(images_dir)) {
-        std::printf("SKIPPED: faltan catalogs (%s) o images (%s)\n",
-                    catalogs_dir.string().c_str(), images_dir.string().c_str());
+    if (catalogs_dir.empty() || !fs::exists(catalogs_dir)) {
+    std::printf("SKIPPED: falta catalogo FK5 en DPOT_CATALOGS_DIR (%s)\n",
+                catalogs_dir.string().c_str());
         return 77;
+    }
+
+    const bool use_fallback_time = images_dir.empty() || !fs::exists(images_dir);
+    if (use_fallback_time) {
+        std::printf("INFO: sin DPOT_IMAGES_DIR; usando hora UTC de respaldo (2026-10-28T19:15:00Z)\n");
     }
 
     std::vector<dpot::catalog::Fk5Star> fk5_stars;
