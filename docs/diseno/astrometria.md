@@ -265,3 +265,11 @@ En `enum novas_refraction_model` (`novas.h`, líneas `1013–1040`), la API de S
    * Aunque en `novas_app_to_hor` la humedad tiene un efecto inferior a $1''$ en el óptico, se registran las tres variables (`QFE`, temperatura y humedad) para caracterizar completamente el momento de la observación.
 2. **Pregunta abierta (origen del registro meteorológico):** queda abierta la consulta al ROA sobre si existe un **registro meteorológico propio de la estación** para la noche del `28/10/2026` o si debe tomarse del histórico meteorológico público del ROA (<https://www2.roa.es/cgi-bin/meteosf.cgi>).
 3. **[SUPUESTO] Respaldo con atmósfera estándar (`NOVAS_STANDARD_ATMOSPHERE`):** mientras no se disponga de registros meteorológicos locales de la sesión del `28/10/2026` ni estén integrados en el módulo, se empleará `NOVAS_STANDARD_ATMOSPHERE` como respaldo (registrando el aviso correspondiente en `warnings`, sin bloquear el procesado).
+
+## Revisión del 15/12
+
+Cambios respecto al diseño aprobado en #58 al integrar SuperNOVAS 1.8.0:
+
+1. **[Decidido] `REDUCED_ACCURACY` (en lugar de `FULL_ACCURACY`):** el modo `FULL` requiere ficheros externos de efemérides JPL (DE440). `REDUCED_ACCURACY` utiliza las teorías analíticas internas de SuperNOVAS sin dependencias adicionales de datos y ofrece precisión suficiente para el seguimiento al nivel del arcosegundo.
+2. **[Decidido] `RefractionModel` como puntero a función:** en la API de SuperNOVAS 1.8.0 el modelo de refracción se pasa como puntero a función (por ejemplo `novas_optical_refraction` o el modelo con meteorología local), en lugar de un enumerado.
+3. **[Decidido] `leap = -1`:** al no fijarse manualmente los segundos intercalares en cada llamada, SuperNOVAS utiliza su tabla interna actualizada de `TAI - UTC`.
