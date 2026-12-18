@@ -89,7 +89,7 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 ## 5. Contrato de las señales externas (señal de montura y `laser_firing`)
 
 - **Labels:** `diseño`, `docs`, `pregunta-ROA`
-- **Responsable:** Guille · **Revisores:** Adrián, Jose
+- **Responsable:** Juan, con Guille · **Revisores:** Adrián, Jose
 - **Objetivo:** Documentar la señal de montura («montura aplicando offsets / en tránsito») y la futura `laser_firing` como entradas del módulo de señales externas (`mount_signal`). La definición de la señal la propone el equipo (requisito, ROA 05/12); los cortes del enlace serán de microsegundos y el procesado sigue.
 - **Requisito que cubre:** §5 (señal de montura) y §8.6 (`mount_signal`, señales externas).
 - **Depende de:** 4.
@@ -149,7 +149,7 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 - **Depende de:** 2 (campos de la salida que muestra) y 4 (estados que se indican al operador).
 - **Criterios de terminado:**
   - [ ] Bocetos en `docs/diseno/` revisados y aprobados por el equipo.
-  - [ ] El overlay sigue la referencia del ROA (§4): estrella principal en rojo, otras en verde, trayectoria en amarillo, centro de imagen en magenta, diafragma en naranja, campo del C-SPAD en cian, ejes +Az/+El y escala en arcsec.
+  - [ ] El overlay sigue la referencia del ROA (§4): estrella principal en rojo, otras en verde, trayectoria en amarillo, centro de imagen en magenta, diafragma en naranja, campo del C-SPAD en cian (con su offset), ejes +Az/+El y escala en arcsec.
   - [ ] Indica cómo se muestran los estados (buscando, siguiendo, inestable, perdido) y el número de fotogramas descartados.
   - [ ] Lista los campos de la salida que necesita la interfaz (entrada para la issue 2).
   - [ ] Esqueleto Qt Widgets que muestra una imagen con un overlay de prueba, sin lógica de procesado (Qt solo en `apps/gui`).
@@ -165,7 +165,7 @@ entrada en `docs/experimentos/` (también lo descartado).
 ## 10. Lector del `.txt` de ASICap y metadatos por fotograma
 
 - **Labels:** `imagen-apuntado`
-- **Responsable:** Javi · **Revisores:** Adriana, Manulo
+- **Responsable:** Javi · **Revisores:** Mireya, Manulo
 - **Objetivo:** Implementar el lector del `.txt` por fotograma descrito en `fuente_fotogramas.md` (§3.1): cabecera con el modelo, `Clave = Valor` con unidades, claves obligatorias y opcionales, avisos.
 - **Requisito que cubre:** §3 y §4 del contexto; contrato de la issue 1.
 - **Depende de:** 1 (aprobada).
@@ -229,14 +229,16 @@ entrada en `docs/experimentos/` (también lo descartado).
 ## 15. Prototipo: detección del haz láser
 
 - **Labels:** `experimento`, `imagen-apuntado`
-- **Responsable:** Javi · **Revisores:** Mireya, Dani
+- **Responsable:** Javi · **Revisores:** Adriana, Dani
 - **Objetivo:** Probar en Python la detección de la traza verde: canal verde en la ASI585MC (mosaico RGGB) y forma o diferencia temporal en la ASI2600MM (mono). Evaluar el `greenExcess` de `dpot`.
 - **Requisito que cubre:** §5 (haz láser: no siempre se verá; si se detecta, se añade a la salida) y §6.
-- **Depende de:** 13 (traza sintética). Datos reales con haz: pendientes del ROA.
+- **Depende de:** 13 (traza sintética). Datos reales con haz: pack del disco externo (contexto §3): receptor STARLETTE 2026-10-28_18_28_09Z (0–39 sin haz, 40–49 con haz) y LAGEOS2 2026-10-28_19_42_56Z (haz en toda la serie).
 - **Criterios de terminado:**
   - [ ] Detección y posición medidas frente a la verdad sintética; casos sin haz sin falsos positivos.
   - [ ] Coste por fotograma estimado y limitaciones documentadas.
   - [ ] Entradas en el registro de experimentos.
+
+**Nota.** Validación con datos reales: recomendada. En el receptor, el haz real es un resplandor por el borde del diafragma, no una traza como en las imágenes sintéticas (contexto §3). Lo que hay que localizar es la punta del cono, que marca la posición del láser (contexto §5, ROA 16/12).
 
 ## 16. Compilación reproducible y verificación de `dpot`
 
@@ -260,7 +262,7 @@ entrada en `docs/experimentos/` (también lo descartado).
 - **Criterios de terminado:**
   - [x] Instalación documentada en el README y probada en ucrt64 y clang64.
   - [ ] Diseño breve en `docs/diseno/` revisado por el equipo: EOP del §9 interpolados por imagen, TAI−UTC, posición de `pointing::sfelSite()`, flujo `novas_make_frame` → `novas_sky_pos` → `novas_app_to_hor` y unidades de xp/yp comprobadas en `novas.h`.
-  - [ ] Refracción con presión (en la estación, no QNH), temperatura y humedad de la noche del 28/10, citando la fuente; de un histórico meteorológico o del registro de la estación (preguntado al ROA); mientras tanto, atmósfera estándar marcada como SUPUESTO.
+  - [ ] Refracción con atmósfera estándar, marcada como SUPUESTO: el ROA indica no preocuparse por la refracción y tomar las posiciones de la montura como ya refractadas (contexto §9, 16/12).
   - [ ] Az/El de estrellas FK5 de las series del 28/10 comparados con la aproximación de `pointing/horizon.h` y anotados en el registro de experimentos.
 
 ---
@@ -333,7 +335,7 @@ que solo se pueden hacer con el sistema montado.
 - **Depende de:** 9 y 18.
 - **Criterios de terminado:**
   - [ ] Qt solo en `apps/gui`; recibe `FrameOutput` sin bloquear el procesado («último gana»).
-  - [ ] Overlay completo: objetivo, otras estrellas, trayectoria, centro, diafragma, campo del C-SPAD, ejes +Az/+El, escala y texto con desvío.
+  - [ ] Overlay completo: objetivo, otras estrellas, trayectoria, centro, diafragma, campo del C-SPAD (con su offset), punta del haz, punto de apuntado (objeto + offset) y vector entre ambos, ejes +Az/+El, escala y texto con desvío.
   - [ ] Estados y avisos siempre visibles (`Lost` con el último vector, `jump_check = Disabled`, calibración `Missing`…).
   - [ ] La interfaz no se congela ni se cierra al perder el blanco.
 
@@ -414,18 +416,18 @@ que solo se pueden hacer con el sistema montado.
 
 | Persona | Rol | Fases 1–2 | Fase 3 | Total | Revisa |
 |---|---|---|---|---|---|
-| Juan | Diseñador | 1, 3, 4, 6 | 18 (lidera), 23 | 6 | 2, 8, 9, 14, 20, 24, 25 |
+| Juan | Diseñador | 1, 3, 4, 5, 6 | 18 (lidera), 23 | 7 | 2, 8, 9, 14, 20, 24, 25 |
 | Guille | Diseñador | 5, 6, 8 | 22 (con Dani) | 4 | 16, 17, 27 |
 | Adrián | Programador | 12, 16 | 18, 21 | 4 | 5, 8, 13, 17, 23, 27 |
 | Manulo | Programador | 11, 17 | 19 | 3 | 3, 7, 10, 16, 21, 26 |
 | Javi | Programador | 10, 15 | 20 | 3 | 1, 6, 11, 19, 23, 26 |
 | Ramón | Programador | 13, 14 | 20 | 3 | 1, 4, 7, 12, 22, 25 |
 | Dani | Diseñador | 2, 9 | 22 | 3 | 6, 15 |
-| Adriana | Tester | 7 | 24, 26, 27 | 4 | 3, 10, 12, 13, 18, 19, 21 |
-| Mireya | Tester | 7 | 24, 25, 27 | 4 | 4, 9, 11, 14, 15, 18, 20, 22 |
+| Adriana | Tester | 7 | 24, 26, 27 | 4 | 3, 12, 13, 15, 18, 19, 21 |
+| Mireya | Tester | 7 | 24, 25, 27 | 4 | 4, 9, 10, 11, 14, 18, 20, 22 |
 | Jose | Analista | — | 24 | 1 (+ DERS) | 2, 5 |
 | Santi | Analista | — | 25, 28 | 2 (+ actas) | (4), 24 |
 | Antonio | Líder | — | 28 | 1 (+ coordinación y memoria) | — |
 
 Las issues compartidas cuentan para cada persona. «Revisa» se calcula con los revisores de las issues 1–27; los paréntesis son revisiones opcionales, y la issue 28 la revisa todo el equipo. La carga de Juan es mayor a propósito: de sus
-contratos de la Fase 1, la 1, la 3 y la 4 ya están aprobadas y la 6 en borrador. Jose, Santi y Antonio tienen además el análisis, las actas y la coordinación.
+contratos de la Fase 1, la 1, la 3 y la 4 ya están aprobadas, la 6 en revisión y la 5 en redacción. Jose, Santi y Antonio tienen además el análisis, las actas y la coordinación. Las issues 10 y 15 intercambiaron revisora (Mireya en la 10, Adriana en la 15) el 14/12/2026. La issue 5 pasa a ser compartida el 14/12/2026: la lidera Juan, con Guille.

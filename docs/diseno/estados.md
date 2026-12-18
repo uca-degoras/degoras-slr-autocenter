@@ -7,6 +7,9 @@
 **Revisión del 2026-12-03 (tras la primera revisión de Juan).** Pasan a **[Decidido]**: la función pura, el holdoff, `stale_after_frames` y las causas de `Unstable` y `Lost` (salvo `SeriesInconsistent` como causa de `Lost`, que sigue como **[Propuesta]**); M de K opcional y desactivado por defecto, seguir detectando con la señal activa y derivar el tiempo del índice solo con hora `Unknown`; `ReferenceUnusable` con píxeles respecto a `frame_center` (indicando la referencia pedida y el error); el tratamiento de `Corrupt` y `Timeout` de las filas 6 a 8 de §8; el criterio de que un `Timeout` suma 1 al reloj de inestabilidad (el valor sigue siendo SUPUESTO); y los umbrales en píxeles opcionales, con el criterio de salto desactivado **con aviso visible** cuando no hay escala ni umbral en píxeles (§4.5). Siguen como **[Propuesta]** la forma exacta de los campos de §2 (la fija la issue 2), la interfaz de §11 (la revisan Ramón y Mireya) y el candidato «sin usar» en el overlay (issue 9).
 **Revisión del 2026-12-05 (revisión de Mireya: QA y pruebas).** (1) Los contadores y la transición de `StepResult` pasan de un comentario a los tipos `Counters` y `Transition` (§11), que son lo que comprueba el test 2 de §13. (2) La candidata trae el desvío completo ya calculado por `calibration` (`calibration::Deviation`, que agrupa el desvío en píxeles, la referencia y el `SkyOffset`; `calibracion.md` §11), porque la máquina nunca convierte (§1); la elevación llega dentro de ese desvío. Cuando cambia la referencia o la calibración, el llamante recalcula el desvío del vector retenido y se lo pasa con `rebind` (§9.2). (3) Se aclara que, al desactivarse la señal, los contadores de `Searching` y `Lost` se reinician a 0 (§6.1).
 **Revisión del 2026-12-05 (respuestas del ROA, Jesús Relinque y Ángel Vera).** Se aplican las respuestas a las preguntas de §15: el vector retenido no caduca por defecto y su edad máxima es configurable (§7.1); un corte del enlace de la señal de montura, que será de microsegundos, no interrumpe el procesado: se conserva el último valor y solo se marca si dura más de `mount_link_timeout` (§6.2), con lo que desaparece la causa `MountLinkLost`; el haz no tiene un tiempo normal sin verse y se publica si se ve o no (§7.5); y se recoge la sugerencia del ROA de una futura entrada `laser_firing` (§6.4). Lo que viene de las respuestas se cita como «requisito (ROA, 05/12)»; los nombres y valores nuevos son **[Propuesta]**. La pregunta sobre el estado en cada fotograma sigue abierta, reformulada (§15).
+**Revisión del 2026-12-13 (respuesta del ROA).** Jesús Relinque (ROA), tras consultar con Ángel Vera, responde la pregunta 1 de §15: el bucle del ROA recibe el estado del seguimiento de forma continua, haya o no cambios. Se cita como «requisito (ROA, 13/12)». Nuestro resultado por fotograma, siempre con su estado, deja de ser **[Propuesta]** (§14).
+
+**Revisión del 2026-12-14.** Errata de redacción en §6.3: decía que al desactivarse la señal se entra en `Settling` en general; se alinea con la fila 19 de §8, que es la que manda. Sin cambios de comportamiento.
 
 ## Cómo leer este documento
 
@@ -283,7 +286,7 @@ La detección se sigue calculando si el presupuesto de ~100 ms lo permite **[Dec
 
 ### 6.3 Al desactivarse
 
-Al pasar de activa a inactiva, la máquina entra en `Settling` durante `post_signal_holdoff_frames` fotogramas entregados y después cuenta `settle_frames` estables (§4.3). El formato de la señal, y si se desactiva al terminar de asentarse o antes, son de la issue 5: la definición la propone el equipo (requisito (ROA, 05/12)).
+Al pasar de activa a inactiva (fila 19 de §8): en `Unstable`, la máquina entra en `Settling` durante `post_signal_holdoff_frames` fotogramas entregados y después cuenta `settle_frames` estables (§4.3); en `Searching` y `Lost`, los contadores se reinician a 0; en `Tracking` no aplica, porque con la señal activa no se está en `Tracking`. El formato de la señal y cuándo se desactiva son de la issue 5 (`senales_externas.md`, en revisión, que propone desactivarla al terminar de mover): la definición la propone el equipo (requisito (ROA, 05/12)).
 
 ### 6.4 Entrada futura `laser_firing`
 
@@ -605,7 +608,7 @@ Pensado para la memoria de I+D. Juan tomó las decisiones el 2026-12-03. Las res
 | — | Forma exacta de los campos de §2 (la fija la issue 2), interfaz C++ de §11 (revisión de Ramón y Mireya) y candidato «sin usar» en el overlay (issue 9) | — | [Propuesta] |
 | — | Entrada futura opcional `laser_firing`, análoga a la señal de montura y solo informativa (§6.4) | *Usarla para cambiar el estado*: el haz no tiene un tiempo normal sin verse (ROA, 05/12) | Sugerencia del ROA (05/12); nombre, valor por defecto y carácter informativo: [Propuesta] |
 | — | Haz sin límite de tiempo: se publica si se ve o no; en modo haz no se declara `Lost` por no verlo (§7.5) | *`N` fijo para el haz*: el ROA no fija un tiempo normal sin ver el haz | Requisito (ROA, 05/12); aplicación a `lose_frames`: [Propuesta] |
-| — | Un resultado por fotograma, siempre con su estado (§15, pregunta 1) | *Publicar solo los cambios de estado*: pendiente de la respuesta del ROA | [Propuesta] |
+| — | Un resultado por fotograma, siempre con su estado (§15, pregunta 1) | *Publicar solo los cambios de estado* | Requisito (ROA, 13/12/2026) |
 
 ---
 
@@ -613,7 +616,13 @@ Pensado para la memoria de I+D. Juan tomó las decisiones el 2026-12-03. Las res
 
 ### Para el ROA (Discord)
 
-1. **Estado en cada fotograma** (reformulada: el ROA no entendió la anterior el 05/12). Nuestro resultado lleva siempre el estado del seguimiento (`Searching`, `Tracking`, `Unstable` o `Lost`). ¿Su bucle necesita recibir ese estado con **cada** resultado, o le basta con que se le avise **cuando cambia**? Mientras tanto, **[Propuesta]**: se publica un resultado por fotograma, con su estado.
+Ninguna abierta.
+
+### Respondidas por el ROA (13/12/2026, Jesús Relinque)
+
+No son preguntas abiertas; se dejan aquí para trazabilidad.
+
+1. **Estado en cada fotograma** (reformulada: el ROA no entendió la anterior el 05/12). Nuestro resultado lleva siempre el estado del seguimiento (`Searching`, `Tracking`, `Unstable` o `Lost`). ¿Su bucle necesita recibir ese estado con **cada** resultado, o le basta con que se le avise **cuando cambia**? **Respondida (ROA, 13/12/2026): el bucle recibe el estado de forma continua, haya o no cambios.** Aplicado: se publica un resultado por fotograma, con su estado (§14).
 
 ### Respondidas por el ROA (05/12/2026, Jesús Relinque y Ángel Vera)
 
