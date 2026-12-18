@@ -7,7 +7,7 @@ La CLI procesa series de imágenes o vídeos sin interfaz gráfica y vuelca los 
 Por cada ejecución de la CLI se generan (o actualizan según el modo de salida elegido):
 
 - `ejecucion.json`: metadatos globales de la ejecución, configuración, cámara, modo y resumen de tiempos/coste.
-- `resultados.jsonl`: un objeto JSON por fotograma procesado (JSON Lines: un JSON válido por línea), alineado íntegramente con la serialización de `result::FrameResult` del contrato de salida (`#15`).
+- `resultados.jsonl`: un objeto JSON por fotograma procesado (JSON Lines: un JSON válido por línea), alineado íntegramente con la serialización de `result::FrameResult` del contrato de salida (`#15`, actualizado con `#75`).
 - `resultados.csv`: tabla plana por fotograma orientada a análisis rápido, comparación entre técnicas y gráficas/tablas de la memoria de I+D.
 
 ## 2. Esquema de `ejecucion.json`
@@ -21,7 +21,7 @@ Contiene la información de contexto de la tanda:
 - `input`: ruta o fuente de entrada y número de fotogramas procesados.
 - `calibration`: referencia/parámetros de calibración (`calibration_state`, `calibration_provisional` y punto de referencia usado: `sensor_center`, `field_stop`, `receiver_axis`, `frame_center` o `manual`).
 - `build`: toolchain (`ucrt64` / `clang64`), tipo de compilación (`Debug` / `Release`) y versión/commit si aplica.
-- `timing_summary`: tiempos medios/totales (p. ej. ms por fotograma, excluyendo carga inicial si se mide cómputo puro).
+- `timing_summary`: tiempos medios/totales (p. ej. `read_ms` y `process_ms` medios por fotograma, excluyendo carga inicial si se mide cómputo puro).
 
 ## 3. Esquema de `resultados.jsonl`
 
@@ -57,10 +57,11 @@ Cada línea representa el resultado de un fotograma, serializando directamente `
   - `freshness` (`"Fresh"` | `"Held"`), `source_frame_index`, `age_frames`, `age_s`, `stale`, `far_from_center`.
 - **Métricas y detecciones ampliables:**
   - `target_metrics`: `{ "fwhm_px", "fwhm_arcsec", "peak_adu", "saturated" }` (o `null`).
-  - `laser_beam`: `{ "beam_seen", "centroid_x_px", "centroid_y_px" }`.
+  - `laser_beam` (actualizado con `#75`): `{ "beam_seen", "tip_x_px", "tip_y_px", "aim_x_px", "aim_y_px", "aim_offset_arcsec", "correction", "correction_reason" }`.
   - `stars`: lista de `{ "x_px", "y_px", "fwhm_px" }` (en modo `Stars`).
-- **Campos específicos de volcado CLI:**
-  - `process_time_ms`: `<float>` (tiempo de procesado del fotograma en milisegundos).
+- **Campos específicos de volcado CLI (`arquitectura.md` §6.5, D18):**
+  - `read_ms`: `<float>` (tiempo dentro de `read()` para obtener el fotograma, en milisegundos, para medir la lectura anticipada).
+  - `process_ms`: `<float>` (tiempo de `Pipeline::step` para procesar el fotograma, en milisegundos).
   - `error`: `<string | null>` (opcional; detalle del fallo cuando `input_status == "NoImage"`, `session_state == "Failed"` o se produzca un error de lectura/procesado; `null` en caso nominal).
 
 ## 4. Columnas y reglas de `resultados.csv`
@@ -75,15 +76,15 @@ Reglas comunes del CSV para evitar ambigüedades:
 - **Unidades y signos:**
   - Coordenadas en píxeles (`px`): base 0, `x` creciente a la derecha, `y` creciente hacia abajo.
   - Desvíos: siempre `objeto - referencia`.
-  - Ángulos en segundos de arco (`arcsec` / `″`): `dAzCosEl_arcsec`, `dEl_arcsec` y `dAz_arcsec` (cuando haya elevación y calibración válida).
-  - Tiempos: milisegundos (`ms`).
+  - Ángulos en segundos de arco (`arcsec` / `″`): `dAzCosEl_arcsec`, `dEl_arcsec` y `dAz_arcsec` (cuando haya elevación y calibración válida), así como `aim_offset_arcsec` en modo `Beam`.
+  - Tiempos: milisegundos (`ms`) para `read_ms` y `process_ms`.
 
-Columnas base alineadas con `#15`:
+Columnas base alineadas con `#15`, `#75` y `arquitectura.md` §6.5 (D18):
 
-`run_id,frame_index,timestamp_utc,time_quality,input_status,track_state,freshness,centroid_x_px,centroid_y_px,dx_px,dy_px,dAzCosEl_arcsec,dEl_arcsec,dAz_arcsec,daz_reason,process_time_ms,saturated,beam_seen,error`
+`run_id,frame_index,timestamp_utc,time_quality,input_status,track_state,freshness,centroid_x_px,centroid_y_px,dx_px,dy_px,dAzCosEl_arcsec,dEl_arcsec,dAz_arcsec,daz_reason,read_ms,process_ms,saturated,beam_seen,tip_x_px,tip_y_px,aim_x_px,aim_y_px,aim_offset_arcsec,correction,correction_reason,error`
 
 ## 5. Relación con la plantilla de experimentos (`PLANTILLA.md`)
 
 - Los parámetros fijos de la prueba van a **Parámetros** y **Datos usados**; la CLI los deja trazados en `ejecucion.json`.
-- Los tiempos de procesado van a **Coste por fotograma** y **Métrica**.
+- Los tiempos de lectura y procesado (`read_ms`, `process_ms`) van a **Coste por fotograma** y **Métrica**.
 - Los resúmenes o comparativas entre técnicas se apoyan en `resultados.csv` y se documentan en **Resultado**, **Comparación con lo esperado** y **Decisión** dentro de `AAAA-MM-DD_tema.md`.
