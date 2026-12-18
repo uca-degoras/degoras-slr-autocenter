@@ -18,6 +18,9 @@
 - `docs/diseno/estados.md` (issue 4 de `docs/plan-issues.md`; #17 en GitHub): estados del seguimiento (`TrackState`), sesión (`SessionState`), entrada (`InputStatus`), señal de montura (`MountSignalStatus`, `mount_link_lost`), criterio de salto (`JumpCheck`), contadores (`Counters`, incluido `dropped`) y transiciones (`Transition`).
 
 
+**Revisión del 2026-12-16 (requisitos del ROA, 16/12/2026).** El ROA indica que la punta del cono del haz marca la posición del láser y que la corrección la lleva al punto de apuntado, que es la posición del objeto más un offset configurable en Az/El (por defecto 0, 0 = sobre el objeto) (`docs/contexto_proyecto.md` §5). `LaserBeamOutput` pasa de un centroide a la punta del cono, y añade el punto de apuntado, el offset usado y la corrección (§2, §3 y §4). Propone Juan; revisa Daniel. Los nombres y la forma son **[Propuesta]**, pendientes de revisión; lo que dice el ROA es **Requisito (ROA, 16/12/2026)**. No cambia nada más del contrato.
+
+
 
 
 ## Cómo leer este documento
@@ -86,11 +89,30 @@ Reutiliza directamente los tipos definidos en `frame_source`, `calibration` y `t
 
 namespace result {
 
+// Offset de apuntado del haz, en unidades del cielo (como el desvío de la salida). Parámetro de la sesión, no de la calibración
+struct AimOffsetOutput {
+    double daz_cos_el = 0.0;                // arcsec
+    double del = 0.0;                       // arcsec
+};
+
+// Motivo de ausencia de la corrección del haz (mismo estilo que calibration::DazReason)
+enum class CorrectionReason {
+    None,                                   // corrección calculada
+    NoBeam,                                 // el haz no se ve en este fotograma
+    NoTarget,                               // no hay objeto detectado (ni posición del objeto de la que partir)
+    NoCalibration                           // sin calibración utilizable y offset de apuntado distinto de (0, 0): no se puede pasar el offset a píxeles. Con offset (0, 0) no aplica (el punto de apuntado es el objeto)
+};
+
 // Detección del haz láser (secundaria en modo Satellite/Stars o principal en modo Beam; estados.md §7.5)
 struct LaserBeamOutput {
     bool beam_seen = false;                 // true si el haz se ve en este fotograma o false en caso contrario (estados.md §7.5)
-    std::optional<double> centroid_x_px;    // Coordenadas (X,Y) en píxeles de dónde está el láser (vacío si beam_seen == false)
-    std::optional<double> centroid_y_px;
+    std::optional<double> tip_x_px;         // Punta del cono, en píxeles del fotograma: marca la posición del láser (ROA, 16/12); no es un centroide. Vacío si beam_seen == false
+    std::optional<double> tip_y_px;
+    std::optional<double> aim_x_px;         // Punto de apuntado = posición del objeto + offset de apuntado, en píxeles del fotograma (vacío si no hay objeto o calibración para calcularlo)
+    std::optional<double> aim_y_px;
+    AimOffsetOutput aim_offset_arcsec;      // Copia del offset configurado (por defecto 0, 0), para que el resultado sea autocontenido
+    std::optional<calibration::Deviation> correction;   // De la punta al punto de apuntado, en px y en arcsec (dAz·cos El, dEl y dAz de encoder si hay elevación); vacío si correction_reason != None
+    CorrectionReason correction_reason = CorrectionReason::NoBeam;   // Por qué no hay corrección: NoBeam (por defecto, coherente con beam_seen = false), NoTarget o NoCalibration (mismo estilo que daz_reason); None si hay corrección
 };
 
 // Detección puntual de una estrella de campo (para pintar en pantalla o en modo Stars)
@@ -193,6 +215,13 @@ struct FrameResult {
 } // namespace result
 ```
 
+**Notas sobre `laser_beam` [Propuesta]** (Requisito (ROA, 16/12/2026): la punta del cono marca la posición del láser y la corrección la lleva al punto de apuntado):
+
+- **Signo de `correction`.** Sigue la convención del contrato (objeto − referencia): la punta hace de «objeto» y el punto de apuntado de «referencia». Es el mismo tipo `calibration::Deviation` que el desvío principal; su `reference_used` es siempre el punto de apuntado. Se calcula con `calibration::deviation_between(punta, punto de apuntado)` (`calibracion.md` §11), y el punto de apuntado, con `calibration::sky_to_px(offset)` sumado a la posición del objeto.
+- **Offset de apuntado.** Es un parámetro de la **sesión** (por defecto 0, 0 = sobre el objeto; a veces se dispara algo a la izquierda y abajo), no de la calibración de la cámara. `aim_offset_arcsec` repite el valor usado.
+- **Sin corrección.** `correction_reason` dice por qué: sin haz (`NoBeam`), sin objeto detectado ni vector retenido (`NoTarget`) o sin calibración utilizable (`NoCalibration`). `NoCalibration` **solo aplica cuando el offset de apuntado es distinto de (0, 0)**. Con offset (0, 0) y sin calibración utilizable, el punto de apuntado es la posición del objeto y `correction` se publica solo en píxeles (`sky` ausente, `daz_reason: "CalibrationWithheld"`), con `correction_reason` en `None`.
+- **Posición del objeto en modo `Beam`.** Se usa la detección del objeto en el mismo fotograma si existe; si no, el último vector retenido (`Held`). Si no hay ninguna de las dos, `correction_reason = NoTarget` (`estados.md` §7.5).
+
 ---
 
 
@@ -207,6 +236,8 @@ struct FrameResult {
 - **Campos opcionales (`std::optional`):** Cuando no tienen valor (`std::nullopt`), se serializan explícitamente como `null` para mantener un esquema fijo y predecible tanto para la GUI como para el ROA.
 
 - **Robustez y valores no finitos (**[Decidido]** en `calibracion.md` §13):** La serialización nunca lanza excepciones. Antes de escribir un número en coma flotante en el objeto JSON, se comprueba con `std::isfinite`: cualquier `NaN` o infinito se sustituye por `null` y se registra un aviso en `warnings`.
+
+- **Corrección del haz [Propuesta]:** `laser_beam.correction`, cuando existe, se serializa con las mismas claves de desvío que `vector` (`dx_px`, `dy_px`, `dAzCosEl_arcsec`, `dEl_arcsec`, `dAz_arcsec`, `daz_reason`); `reference_used` no se serializa, porque es siempre el punto de apuntado.
 
 - **Aviso «lejos del centro» (`calibracion.md` §8.4) SUPUESTO:** Se evalúa con los arcsec que ya trae `calibration::Deviation` (sin convertir; si `Deviation` no trae `sky`, no se evalúa y `far_from_center` queda en `false`). Si `|d| > far_from_center_threshold_arcsec` (valor inicial propuesto: `120.0` arcsec, equivalente a 2 arcmin), se marca `vector.far_from_center = true` y se añade un aviso en `warnings`.
 
@@ -224,9 +255,10 @@ struct FrameResult {
 | **Elevación desconocida** (`dAz` no calculable) | `"Ok"` | `"Tracking"` | Presente | `dAzCosEl_arcsec` y `dEl_arcsec` presentes; `dAz_arcsec: null` y `daz_reason: "ElevationUnavailable"`. |
 | **Cerca del cénit** (`cos(El) ≈ 0`) | `"Ok"` | `"Tracking"` | Presente | `dAzCosEl_arcsec` y `dEl_arcsec` presentes; `dAz_arcsec: null` y `daz_reason: "NearZenith"`. |
 | **Calibración `Missing`, `Mismatch` o `ReferenceUnusable`** | `"Ok"` | `"Tracking"` | Presente | Desvío en píxeles (`dx_px`, `dy_px`) relleno; ángulos en arcsec a `null` y `daz_reason: "CalibrationWithheld"`. En `ReferenceUnusable` mide respecto a `frame_center` e indica `requested_name`. |
+| **Modo `Beam`, offset (0, 0), sin calibración** | `"Ok"` | Cualquiera de `"Tracking"`, `"Unstable"` o `"Lost"` | Según el estado | `laser_beam.correction` se publica solo en píxeles (`dx_px`, `dy_px`); ángulos en arcsec a `null` y `daz_reason: "CalibrationWithheld"`; `correction_reason: "None"`. El punto de apuntado es la posición del objeto. Con offset distinto de (0, 0), `correction: null` y `correction_reason: "NoCalibration"`. |
 | **Calibración `MismatchAccepted`** | `"Ok"` | `"Tracking"` | Presente | Publica los ángulos en arcsec pero marca `arcsec_unreliable: true` y registra aviso en `warnings`. |
 | **Pérdida temporal o maniobra de montura** | `"Ok"` | `"Unstable"` o `"Lost"` | Presente (`"Held"`) | Mantiene siempre congelado el último vector válido incrementando `age_frames` y `age_s` desde `source_frame_index`. Por defecto `stale: false` (no caduca salvo que se configure `stale_after_s`/`stale_after_frames`, **Requisito (ROA, 05/12)**). |
-| **Fotograma ilegible / corrupto** | `"NoImage"` | `"Searching"`, `"Tracking"` (1 a N−1 fallos), `"Unstable"` o `"Lost"` | `"Held"` (si ya hubo objetivo confirmado) o `null` (solo en `"Searching"` sin detección previa) | Nunca mezcla ni alterna criterios: en `"Searching"` sin vector previo viaja `null`; una vez confirmado un objetivo (`"Tracking"`, `"Unstable"` o `"Lost"`), conserva siempre el último vector como `"Held"`. Tras N fallos pasa a `"Lost"` (`lost_cause: "NoImage"`). `target_metrics: null`, `laser_beam.beam_seen: false`, `stars: []` y aviso en `warnings`. |
+| **Fotograma ilegible / corrupto** | `"NoImage"` | `"Searching"`, `"Tracking"` (1 a N−1 fallos), `"Unstable"` o `"Lost"` | `"Held"` (si ya hubo objetivo confirmado) o `null` (solo en `"Searching"` sin detección previa) | Nunca mezcla ni alterna criterios: en `"Searching"` sin vector previo viaja `null`; una vez confirmado un objetivo (`"Tracking"`, `"Unstable"` o `"Lost"`), conserva siempre el último vector como `"Held"`. Tras N fallos pasa a `"Lost"` (`lost_cause: "NoImage"`). `target_metrics: null`, `laser_beam.beam_seen: false`, `laser_beam.correction: null` (`correction_reason: "NoBeam"`), `stars: []` y aviso en `warnings`. |
 
 
 
@@ -297,8 +329,13 @@ struct FrameResult {
   },
   "laser_beam": {
     "beam_seen": false,
-    "centroid_x_px": null,
-    "centroid_y_px": null
+    "tip_x_px": null,
+    "tip_y_px": null,
+    "aim_x_px": null,
+    "aim_y_px": null,
+    "aim_offset_arcsec": { "daz_cos_el": 0.0, "del": 0.0 },
+    "correction": null,
+    "correction_reason": "NoBeam"
   },
   "stars": [],
   "jump_check": "ArcsecScale",
@@ -323,7 +360,7 @@ Este ejemplo muestra un fotograma nominal (n.º 42) en modo seguimiento de saté
 
 - **Vector de desvío (`vector`):** El centroide se detectó en `(3111.1, 2095.6)`, lo que supone un desvío de `-12.4` px en horizontal y `+8.1` px en vertical (`objeto - referencia`). Aplicando la escala de `1.9325″/px` y el giro de `-0.76°` de `calibracion.md` (con `+Y` apuntando hacia `−El`), equivale a `-23.75″` en `dAz·cos El`, `-15.97″` en `dEl` y `-33.59″` en `dAz` de encoder (`daz_reason: "None"` y `arcsec_unreliable: false`). Al ser `"Fresh"` con `age_frames: 0`, el dato es recién medido en este mismo fotograma (`source_frame_index: 42`) y no está congelado ni lejos del centro (`far_from_center: false`).
 
-- **Métricas ampliables (`target_metrics`, `laser_beam`, `stars`):** El objetivo presenta una anchura (FWHM) de `2.2` px (`4.25″`) y un brillo pico de `41120.0` ADU (`160 × 257`, en escala reescalada de 16 bits de `dpot`) sin saturar (`saturated: false`). No se ha detectado haz láser (`beam_seen: false`, coordenadas a `null`) y la lista `stars` está vacía por encontrarse en modo `Satellite`.
+- **Métricas ampliables (`target_metrics`, `laser_beam`, `stars`):** El objetivo presenta una anchura (FWHM) de `2.2` px (`4.25″`) y un brillo pico de `41120.0` ADU (`160 × 257`, en escala reescalada de 16 bits de `dpot`) sin saturar (`saturated: false`). No se ha detectado haz láser (`beam_seen: false`, punta y punto de apuntado a `null`, `correction: null` con `correction_reason: "NoBeam"` y `aim_offset_arcsec` en `(0, 0)`) y la lista `stars` está vacía por encontrarse en modo `Satellite`.
 
 - **Diagnóstico y avisos (`jump_check`, `warnings`):** El filtro de saltos bruscos operó usando la escala en arcosegundos (`"ArcsecScale"`) y no hay avisos activos para el operador (`[]`).
 
@@ -339,3 +376,7 @@ Este ejemplo muestra un fotograma nominal (n.º 42) en modo seguimiento de saté
 2. **Representación de valores ausentes:** ¿Prefieren que los campos no disponibles (como `dAz_arcsec` sin elevación o `vector` en búsqueda) viajen explícitamente como `null` (esquema fijo) o que se omita la clave del objeto JSON?
 
 3. **Umbral de aproximación plana (`far_from_center`):** ¿A partir de cuántos arcosegundos o arcminutos consideran que el desvío pierde precisión lineal y debe activarse el aviso para el operador?
+
+### Internas (las resolvemos nosotros)
+
+1. **Posición del objeto para el punto de apuntado en modo `Beam`.** **Resuelta [Propuesta]**, con lo que propone Manulo en la #75: se usa la detección del objeto en el mismo fotograma si existe; si no, el último vector retenido (`Held`; `estados.md` §7.5). Si no hay ninguna de las dos, `correction_reason = NoTarget`.
