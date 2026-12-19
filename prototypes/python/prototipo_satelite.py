@@ -92,22 +92,30 @@ def leerPngAPelo(ruta: Path) -> np.ndarray:
 # Etapa 1 — Saturación EN BRUTO (antes de bayerSum, binning o cualquier filtro)
 # ==============================================================================
 
-def contar_saturados_global(img_cruda: np.ndarray, nivel_max: int = 255) -> int:
-    # Cuenta cuántos píxeles de `img_cruda` valen >= `nivel_max` (ej. 255 en RAW8).
-    # Devuelve un entero. Esto luego lo comparas tal cual con `saturated_pixels` de ground_truth.json.
-    pass
-
+def contar_saturados_global(img_cruda: np.ndarray, umbral: int = 255) -> int:
+    return int(np.count(img_cruda >= umbral))
 
 def objeto_esta_saturado(
     img_cruda: np.ndarray,
     bbox_raw: tuple[int, int, int, int],
-    nivel_max: int = 255,
+    umbral: int = 255,
 ) -> bool:
-    # Recorta el rectángulo `bbox_raw = (x0, y0, x1, y1)` sobre `img_cruda`
-    # (recuerda hacer clamp a [0, W] y [0, H] para no salirte de los bordes).
-    # Si al menos 1 píxel del recorte es >= `nivel_max`, devuelve True; si no, False.
-    # Importante: en 585MC esto mira la imagen Bayer original ANTES de sumar 2x2.
-    pass
+   
+    h, w = img_cruda.shape[:2]  ##Me quedo con el alto y largo de la fto orig.
+    x0, y0, x1, y1 = bbox_raw   ##Saco los limites de la submatriz a ver
+
+    ##Me encargo de comprobar que los limites estan entre [0...w],[0...h]
+    x0 = max(0, min(int(x0), w))
+    x1 = max(0, min(int(x1), w))
+    y0 = max(0, min(int(y0), h))
+    y1 = max(0, min(int(y1), h))
+
+
+    recorte = img_cruda[y0:y1, x0:x1] #Copia imagen
+    if recorte.size == 0:  #No hay imagen
+        return False
+
+    return bool((recorte >= umbral).any())#Cuenta para toda la submatriz los pixeles que superen el umbral
 
 
 # ==============================================================================
@@ -115,21 +123,17 @@ def objeto_esta_saturado(
 # ==============================================================================
 
 def bayer_sum_2x2(img_cruda: np.ndarray) -> np.ndarray:
-    # Solo para 585MC (mosaico Bayer RGGB).
-    # Coge cada bloque de 2x2 píxeles de `img_cruda` (recortando fila/col si fuera impar)
-    # y suma los 4 valores en un solo píxel gris:
-    #   gris[y, x] = img[2y, 2x] + img[2y, 2x+1] + img[2y+1, 2x] + img[2y+1, 2x+1]
-    # Devuelve matriz float32 de tamaño (H//2, W//2).
-    pass
+    h, w = img_cruda.shape[:2]
+    h2, w2 = h // 2, w // 2 #div entera
+
+    img = img_cruda[:h2 * 2, :w2 * 2].astype(np.float32)
+
+    return (img[0::2, 0::2] + img[0::2, 1::2]+ img[1::2, 0::2]+ img[1::2, 1::2]
+    )
 
 
 def gris_a_raw(x_grey: float, y_grey: float) -> tuple[float, float]:
-    # Convierte un centroide calculado en la imagen `bayer_sum_2x2` (mitad de resolución)
-    # a coordenadas de la imagen original cruda:
-    #   x_raw = 2.0 * x_grey + 0.5
-    #   y_raw = 2.0 * y_grey + 0.5
-    # (igual que `dpot::detection::greyToRaw`).
-    pass
+    return 2.0 * x_grey + 0.5, 2.0 * y_grey + 0.5
 
 
 def binning_nxn(img: np.ndarray, factor: int) -> np.ndarray:
@@ -420,12 +424,10 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
 
-    # 1. Cargar lista de PNGs y ground_truth.json (si existe)
     rutas_png, gt = cargarSecuencia(args.dir)
     if not rutas_png:
         raise FileNotFoundError(f"No hay PNGs en {args.dir}")
 
-    # Determinar cámara y escala
     camara = args.camera or (gt["camera"] if gt else "RASA")
     escala = args.escala or (gt["scale_arcsec_px"] if gt else (1.9325 if camara == "RASA" else 0.0758))
     rcog = args.rcog or (5.0 if camara == "RASA" else 20.0)
