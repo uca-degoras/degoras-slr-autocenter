@@ -271,10 +271,10 @@ entrada en `docs/experimentos/` (también lo descartado).
 
 - **Labels:** `integracion`
 - **Responsable:** Juan · **Revisores:** Manulo, Mireya
-- **GitHub:** se asigna al crear la issue.
+- **GitHub:** #80
 - **Objetivo:** Implementar `calibracion.md`: carga y validación del JSON sin excepciones (§10), `bind` (§12), `to_sky` y `to_deviation` (§2.2 y §11), `sky_to_px` y `deviation_between` (§4.4) y `calibration_bound` (§9).
 - **Requisito que cubre:** §2 (tabla de telescopios y cámaras) y §8.3 (`calibration`); contrato de la issue 3.
-- **Depende de:** 3 (aprobada) y 1 (`SeriesInfo`, implementado en la PR #56).
+- **Depende de:** 3 (aprobada) y 1 (`SeriesInfo`, implementado en la PR #56 del oficial).
 - **Relacionadas:** 18 (`core` usa `to_deviation`).
 - **Criterios de terminado:**
   - [ ] Sin Qt y sin excepciones hacia fuera.
@@ -286,7 +286,7 @@ entrada en `docs/experimentos/` (también lo descartado).
 
 - **Labels:** `integracion`
 - **Responsable:** Juan · **Revisores:** Dani (autor del contrato 2), Adriana
-- **GitHub:** se asigna al crear la issue.
+- **GitHub:** #81
 - **Objetivo:** Implementar los tipos de `contrato_salida.md` §2 y los de `estados.md` §11 en el espacio `tracking` (`arquitectura.md` D7), y la serialización JSON con nlohmann-json según §3: `null` explícito, enums como texto, NaN/inf → `null` con aviso y `correction` con las claves de vector.
 - **Requisito que cubre:** §5 (salida serializable a JSON) y §8.7 (`result`); contratos de las issues 2, 3 y 4.
 - **Depende de:** 2 (aprobada), 3 y 4.
@@ -301,7 +301,7 @@ entrada en `docs/experimentos/` (también lo descartado).
 
 - **Labels:** `integracion`
 - **Responsable:** Juan · **Revisores:** Guille (coautor del contrato 5), Adrián
-- **GitHub:** se asigna al crear la issue.
+- **GitHub:** #82
 - **Objetivo:** Implementar la interfaz `MountSignal` y la implementación simulada o manual según `senales_externas.md`, con `mount_link_timeout` y reloj inyectable (`arquitectura.md` §7).
 - **Requisito que cubre:** §5 (señal de montura «en tránsito») y §8.6 (`mount_signal`, señales externas); contrato de la issue 5.
 - **Depende de:** 5 (aprobada) y 30 (tipos `tracking`).
@@ -320,7 +320,7 @@ Fase 3, las testers revisan las issues de sus programadores (Adriana: Manulo y A
 Ramón). En las Fases 1 y 2 se mantienen los revisores ya asignados. Las issues 24 a 27 son las pruebas
 que solo se pueden hacer con el sistema montado.
 
-**Numeración en GitHub:** las issues 18–28 se crearon el 08/12/2026 como #42 (issue 18) a #52 (issue 28): plan N = #(N+24). Las 1–17 son plan N = #(N+13).
+**Numeración en GitHub:** las issues 18–28 se crearon el 08/12/2026 como #42 (issue 18) a #52 (issue 28): plan N = #(N+24). Las 1–17 son plan N = #(N+13). Las 29–31 se crearon el 20/12/2026 como #80, #81 y #82.
 
 ## 18. Núcleo: pipeline por fotograma (`core`)
 
