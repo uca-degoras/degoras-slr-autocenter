@@ -72,16 +72,16 @@ Reglas comunes del CSV para evitar ambigüedades:
 - **Separador de columnas:** coma `,` y fin de línea estándar (`\n` o según configuración del escritor).
 - **Separador decimal:** punto `.` obligatorio (nunca coma decimal, para evitar conflictos con configuraciones regionales en español de Excel/pandas).
 - **Formato de fecha y hora (`timestamp_utc`):** ISO 8601 UTC (`YYYY-MM-DDTHH:MM:SS.sssZ`), o vacío `""` si `time_quality == "Unknown"`.
-- **Valores ausentes o no aplicables (`null`):** campo vacío `""` (nunca texto libre ambiguo como `"N/A"` en columnas numéricas).
+- **Valores ausentes o no aplicables (`null`):** campo vacío `""` (nunca texto libre ambiguo como `"N/A"` en columnas numéricas). En particular, las columnas `correction_*` quedan vacías cuando `correction` es `null`.
 - **Unidades y signos:**
   - Coordenadas en píxeles (`px`): base 0, `x` creciente a la derecha, `y` creciente hacia abajo.
   - Desvíos: siempre `objeto - referencia`.
-  - Ángulos en segundos de arco (`arcsec` / `″`): `dAzCosEl_arcsec`, `dEl_arcsec` y `dAz_arcsec` (cuando haya elevación y calibración válida), así como `aim_offset_arcsec` en modo `Beam`.
+  - Ángulos en segundos de arco (`arcsec` / `″`): `dAzCosEl_arcsec`, `dEl_arcsec` y `dAz_arcsec` (cuando haya elevación y calibración válida), así como los campos aplanados del modo `Beam` (`aim_offset_daz_cos_el`, `aim_offset_del`, `correction_dAzCosEl_arcsec`, `correction_dEl_arcsec`, `correction_dAz_arcsec`).
   - Tiempos: milisegundos (`ms`) para `read_ms` y `process_ms`.
 
-Columnas base alineadas con `#15`, `#75` y `arquitectura.md` §6.5 (D18):
+Columnas base alineadas con `#15`, `#75` y `arquitectura.md` §6.5 (D18) (con `aim_offset_arcsec` y `correction` aplanados en columnas escalares):
 
-`run_id,frame_index,timestamp_utc,time_quality,input_status,track_state,freshness,centroid_x_px,centroid_y_px,dx_px,dy_px,dAzCosEl_arcsec,dEl_arcsec,dAz_arcsec,daz_reason,read_ms,process_ms,saturated,beam_seen,tip_x_px,tip_y_px,aim_x_px,aim_y_px,aim_offset_arcsec,correction,correction_reason,error`
+`run_id,frame_index,timestamp_utc,time_quality,input_status,track_state,freshness,centroid_x_px,centroid_y_px,dx_px,dy_px,dAzCosEl_arcsec,dEl_arcsec,dAz_arcsec,daz_reason,read_ms,process_ms,saturated,beam_seen,tip_x_px,tip_y_px,aim_x_px,aim_y_px,aim_offset_daz_cos_el,aim_offset_del,correction_dx_px,correction_dy_px,correction_dAzCosEl_arcsec,correction_dEl_arcsec,correction_dAz_arcsec,correction_reason,error`
 
 ## 5. Relación con la plantilla de experimentos (`PLANTILLA.md`)
 
