@@ -340,18 +340,19 @@ Es un **requisito (contexto §5):** pérdida de blanco sin excepciones ni cierre
 
 ## 9. Estructura de carpetas y CMake
 
-### 9.1 Estado actual (comprobado en `main`)
+### 9.1 Estado actual (comprobado en `main` del 18/12/2026)
 
-`CMakeLists.txt` (raíz), solo cuatro instrucciones:
+`CMakeLists.txt` (raíz), solo cinco instrucciones:
 
 | Instrucción | Qué hace |
 |---|---|
 | `cmake_minimum_required(VERSION 3.31)` y `project(degoras_slr_autocenter LANGUAGES CXX)` | Versión de CMake y proyecto |
 | `set(DPOT_DATA_DIR … CACHE PATH …)` | Carpeta con `databases/`, `images/` e `index/` que leen los tests `IT_*` de `dpot`; si faltan, salen *Skipped* |
-| **`enable_testing()`** | Con el comentario «sin él, ctest ejecutado desde el árbol de compilación raíz no ve los tests de dpot» |
+| **`include(CTest)`** | Con el comentario «Llama a enable_testing() y define BUILD_TESTING, que usan las librerías para crear sus tests» (PR #56) |
 | `add_subdirectory(libs/dpot)` | Integra la librería del ROA |
+| `add_subdirectory(libs/frame_source)` | Integra nuestra librería, que ya tiene su `CMakeLists.txt` propio |
 
-No hay `include(CTest)`, no se fija `CMAKE_CXX_STANDARD`, y no existen `libs/*/CMakeLists.txt` propios ni `apps/*/CMakeLists.txt`: solo la raíz y `libs/dpot`.
+No se fija `CMAKE_CXX_STANDARD`. Existe `libs/frame_source/CMakeLists.txt` propio (PR #56), que registra sus tests dentro de `if(BUILD_TESTING)` con el `check.h` de `dpot` (`libs/dpot/testing/support`). No hay `CMakeLists.txt` de las demás librerías ni de `apps/*`.
 
 `libs/dpot/CMakeLists.txt` (el del ROA, sin modificar):
 
@@ -364,19 +365,19 @@ No hay `include(CTest)`, no se fija `CMAKE_CXX_STANDARD`, y no existen `libs/*/C
 | `if(DPOT_BUILD_TESTING) add_subdirectory(testing)` | Incluye sus tests |
 | `libs/dpot/testing/CMakeLists.txt`: `add_test(NAME ${_test_name} …)` y `add_test(NAME UT_LayerRules …)` | Un test por cada `UT_*`/`IT_*`, y el de reglas de capas |
 
-**Lo que se observa.** `dpot` registra sus tests con `add_test` **aunque no sea el proyecto principal**: no hay ninguna comprobación de `PROJECT_IS_TOP_LEVEL` ni de `CMAKE_SOURCE_DIR`. Que `ctest` los vea desde la raíz depende de que la raíz llame a `enable_testing()` **antes** de `add_subdirectory(libs/dpot)`, y lo hace (el `enable_testing()` de la raíz va antes del `add_subdirectory(libs/dpot)`). Por tanto, **con este `CMakeLists.txt` y una configuración reciente, `ctest` desde el directorio de compilación de la raíz debería listar los tests de `dpot`.**
+**Lo que se observa.** `dpot` registra sus tests con `add_test` **aunque no sea el proyecto principal**: no hay ninguna comprobación de `PROJECT_IS_TOP_LEVEL` ni de `CMAKE_SOURCE_DIR`. Que `ctest` los vea desde la raíz depende de que la raíz llame a `enable_testing()` (hoy, a través de `include(CTest)`) **antes** de `add_subdirectory(libs/dpot)`, y lo hace (el `include(CTest)` de la raíz va antes del `add_subdirectory(libs/dpot)`). Por tanto, **con este `CMakeLists.txt` y una configuración reciente, `ctest` desde el directorio de compilación de la raíz debería listar los tests de `dpot`.**
 
 **«Total Tests: 0» (un compañero lo ve).** No se ha podido reproducir, así que lo que sigue es **SUPUESTO**, en orden de probabilidad:
 
 1. Se ejecuta `ctest` en un directorio de compilación que no es el de la raíz, o el proyecto se abrió desde `libs/dpot/CMakeLists.txt` (con sus propios *presets*, `libs/dpot/CMakePresets.json`) y no desde la raíz.
-2. El directorio de compilación se configuró con `-DDPOT_BUILD_TESTING=OFF` (`option(DPOT_BUILD_TESTING …)`), o es anterior al `enable_testing()` de la raíz y no se reconfiguró.
+2. El directorio de compilación se configuró con `-DDPOT_BUILD_TESTING=OFF` (`option(DPOT_BUILD_TESTING …)`), o es anterior al `include(CTest)` de la raíz y no se reconfiguró.
 3. Los ejecutables de test no se han compilado (`ctest` diría *Not Run*, no 0).
 
 **Prueba de diagnóstico (para quien lo vea):** `ctest -N` desde la raíz del árbol de compilación y `cmake -LA . | grep DPOT_BUILD_TESTING`. Si `-N` da 0 con `DPOT_BUILD_TESTING=ON`, hay un error real y se anota como issue de la 16.
 
 ### 9.2 Propuesta de estructura **[Propuesta, D1, D15, D16]**
 
-    CMakeLists.txt                 raíz: estándar, find_package comunes, enable_testing(), add_subdirectory(...)
+    CMakeLists.txt                 raíz: estándar, find_package comunes, include(CTest), add_subdirectory(...)
     libs/dpot/                     ROA, sin modificar
     libs/frame_source/             degoras_frame_source_api, degoras_frame_source; tests/ (UT_*, IT_* propios del módulo, data/ si hace falta)
     libs/calibration/              degoras_calibration; tests/ (UT_*, IT_* propios del módulo, data/ si hace falta)
@@ -400,17 +401,16 @@ Esquema de la raíz:
     #                      set_target_properties(degoras_<módulo> PROPERTIES CXX_EXTENSIONS OFF)
 
     set(DPOT_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}" CACHE PATH "...")   # como ahora
-    option(DEGORAS_BUILD_TESTING "Construir los tests de nuestras librerías" ON)   # [Propuesta], como DPOT_BUILD_TESTING
-    enable_testing()                          # como ahora: ANTES de cualquier add_subdirectory
+    include(CTest)                            # como ahora: define BUILD_TESTING (ON por defecto) y llama a enable_testing(); antes de cualquier add_subdirectory
 
-    if(DEGORAS_BUILD_TESTING)
+    if(BUILD_TESTING)
       add_subdirectory(tests/support)         # degoras_test_support (check.h); antes de las librerías, que lo enlazan en sus tests
     endif()
     add_subdirectory(libs/dpot)
-    add_subdirectory(libs/frame_source)  ...  add_subdirectory(libs/core)   # cada una registra sus tests/ (UT_*, IT_*) si DEGORAS_BUILD_TESTING
+    add_subdirectory(libs/frame_source)  ...  add_subdirectory(libs/core)   # cada una registra sus tests/ (UT_*, IT_*) si BUILD_TESTING
     add_subdirectory(apps/cli)
     add_subdirectory(apps/gui)                # find_package(Qt6) dentro; ver abajo
-    if(DEGORAS_BUILD_TESTING)
+    if(BUILD_TESTING)
       add_subdirectory(tests)                 # solo los IT_* que cruzan varios módulos; al final
     endif()
 
@@ -429,9 +429,9 @@ Esquema de la raíz:
 3. **Es la forma de `dpot`**, cuyos tests viven en la librería (`libs/dpot/testing/`, un ejecutable por fichero), lo que facilita al ROA leerlos y aprovecha el mismo nombrado y las etiquetas `unit`/`integration`.
 4. **Los `IT_*` entre módulos y los datos compartidos, que no pertenecen a un módulo, siguen en un único sitio** (`tests/integration/`, `tests/data/`), con el soporte común (`tests/support/check.h`).
 
-**Coste.** Las librerías llevan su carpeta `tests/` cuando el ROA las integre. Se mitiga con una opción `DEGORAS_BUILD_TESTING` (por defecto `ON`, como `DPOT_BUILD_TESTING`) que permite omitirlos **[Propuesta]**.
+**Coste.** Las librerías llevan su carpeta `tests/` cuando el ROA las integre. Se mitiga con la opción `BUILD_TESTING` (estándar de CTest, `ON` por defecto), que permite omitirlos **[Propuesta]**.
 
-**Qué cambia en el código existente [Propuesta].** `frame_source` registra sus tests con `BUILD_TESTING` y usa el `check.h` de `dpot` (`libs/dpot/testing/support/check.h`); `astrometry` define su propio `CHECK` en `UT_PlateSolver.cpp`. Ambos pasan a `DEGORAS_BUILD_TESTING` y a `degoras_test_support` cuando exista `tests/support` (en su PR o en la issue 16); hasta entonces no se bloquea nada.
+**Qué cambia en el código existente [Propuesta].** `frame_source` ya usa `BUILD_TESTING` y solo cambiaría el `check.h` de `dpot` (`libs/dpot/testing/support/check.h`) por `degoras_test_support`; `astrometry` (PR #72) registra sus tests sin condición y los metería en `if(BUILD_TESTING)`, y define su propio `CHECK` en `UT_PlateSolver.cpp`. Ambos pasan a `degoras_test_support` cuando exista `tests/support` (en su PR o en la issue 16); ninguno bloquea nada.
 
 **Convenciones [Propuesta, D15].**
 
@@ -441,7 +441,7 @@ Esquema de la raíz:
 
 ### 9.4 Cómo se activan los tests con CTest **[Propuesta, D16]**
 
-- **`enable_testing()` solo en la raíz y antes de `add_subdirectory`.** Es lo que hace hoy el `enable_testing()` de `CMakeLists.txt`. No se usa `include(CTest)`: añadiría la opción `BUILD_TESTING` y los objetivos de *dashboard*, que aquí no se necesitan.
+- **`include(CTest)` en la raíz, antes de `add_subdirectory`; define `BUILD_TESTING` y llama a `enable_testing()`.** Es lo que hace hoy `CMakeLists.txt`, adoptado en la PR #56. Los objetivos de *dashboard* que añade no molestan. Si alguna librería llama además a `enable_testing()` en su ámbito (`frame_source` lo hace), es inofensivo.
 - **Los tests de `dpot` se ven desde la raíz.** Se mantiene como está: `dpot` registra los suyos y la raíz los recoge. Pasan a ser parte de `ctest` de la raíz con las etiquetas `unit` e `integration`. Los `IT_*` de `dpot` y los nuestros se saltan si faltan `databases/` o `images/` (`DPOT_DATA_DIR`, en `CMakeLists.txt`).
 - **Uso:** `ctest --output-on-failure` (todos), `ctest -L unit` (rápidos, sin datos), `ctest -L integration` (con datos), `ctest -N` (lista sin ejecutar; es el primer diagnóstico si se ve «Total Tests: 0»).
 - **Un test nuevo no puede ser invisible.** Se propone que `tests/CMakeLists.txt` (el último en configurarse, con los de todas las librerías ya registrados) falle al configurar si `ctest -N` no lista ninguno **[Propuesta]**: ayuda a detectar este mismo síntoma al añadir módulos.
@@ -512,7 +512,7 @@ La señal de montura ya no se pregunta. Requisito (ROA, 05/12): la definición l
 | D12 | Nada lanza hacia fuera; el fallo es un estado en el resultado; barrera `try/catch` en la frontera de cada módulo y en el hilo de procesado; `astrometry` con `AstroStatus` y `mount_signal` con `MountSignalStatus` (§7). | *Excepciones*: prohibidas por la pérdida de blanco sin cierres (contexto §5). | Sin excepciones [Decidido, `fuente_fotogramas.md` D6]; aplicación a `astrometry`, `mount_signal` y la barrera [Propuesta] |
 | D13 | Un `TargetDetector` por modo y un `BeamDetector` secundario, sobre una sola máquina; el modo se elige al empezar la sesión (§5). | *Tres aplicaciones*: duplica el flujo común de la tabla de §5.1 (aunque la propuesta de Ángel, contexto §5, ya es una sola aplicación). | Una máquina, modos excluyentes y haz secundario [Decidido, `estados.md` D13]; la selección y la forma de las estrategias [Propuesta] |
 | D14 | Licencias: repositorio GPL-3.0-or-later; faster-astap en MPL-2.0 por fichero (§8). Además, sin mezclar código nuestro en ficheros de faster-astap, y IAU-CSN con atribución. | — | Repositorio y faster-astap: Requisito (ROA, 18/11; contexto §5 y §12). No mezclar código y la atribución IAU-CSN: [Propuesta]. Compatibilidad GPL/MPL y obligaciones al distribuir: SUPUESTO |
-| D15 | Los `UT_*` y los `IT_*` de un módulo, con sus datos propios, en la librería (`libs/<módulo>/tests/`); en la raíz solo los `IT_*` entre varios módulos (`tests/integration/`), los datos compartidos (`tests/data/`) y `tests/support/check.h` (target `degoras_test_support`); `check.h` propio (§9.3). Opción `DEGORAS_BUILD_TESTING`. | *`tests/<módulo>/` en la raíz* (versión anterior): obligaba a mover los tests que ya existen en frame_source y astrometry y separaba cada test de su código. *GoogleTest/Catch2*: dependencia nueva. | [Propuesta] (pregunta 3: Javi y Dani de acuerdo; pregunta 4 abierta) |
-| D16 | `enable_testing()` solo en la raíz y antes de `add_subdirectory`; sin `include(CTest)`; los tests de `dpot` se recogen desde la raíz (§9.4). | *`include(CTest)`*: añade objetivos que no se usan. | [Propuesta]; el estado actual lo cumple (`enable_testing()` de `CMakeLists.txt`) |
+| D15 | Los `UT_*` y los `IT_*` de un módulo, con sus datos propios, en la librería (`libs/<módulo>/tests/`); en la raíz solo los `IT_*` entre varios módulos (`tests/integration/`), los datos compartidos (`tests/data/`) y `tests/support/check.h` (target `degoras_test_support`); `check.h` propio (§9.3). Opción `BUILD_TESTING` (de CTest). | *`tests/<módulo>/` en la raíz* (versión anterior): obligaba a mover los tests que ya existen en frame_source y astrometry y separaba cada test de su código. *GoogleTest/Catch2*: dependencia nueva. | [Propuesta] (pregunta 3: Javi y Dani de acuerdo; pregunta 4 abierta) |
+| D16 | `include(CTest)` en la raíz y antes de `add_subdirectory` (adoptado en la PR #56); `BUILD_TESTING` controla nuestros tests; los de `dpot` se recogen desde la raíz (§9.4). | *`enable_testing()` sin CTest más una opción propia `DEGORAS_BUILD_TESTING`* (versión anterior): una opción más sin ventaja y obligaba a cambiar `frame_source`. | [Propuesta]; el estado actual lo cumple (PR #56) |
 | D17 | Nuestros targets en C++20 (`target_compile_features(... PUBLIC cxx_std_20)`, por target y sin `CMAKE_CXX_STANDARD` global); `libs/dpot` mantiene su C++17 en su propio target (§9.2). | *C++17 para todo*: ya descartado en el contrato de la fuente. *`CMAKE_CXX_STANDARD 20` global*: lo heredaría el entorno de `dpot` sin necesidad. | C++20 [Decidido, `fuente_fotogramas.md` D6; confirmado por el ROA el 13/12]; el reparto por target [Propuesta]; compatibilidad de las cabeceras de `dpot` en C++20 SUPUESTO (se comprueba en la issue 16) |
 | D18 | **Lectura anticipada, mejora futura y no implementada:** el `PngSequenceSource` actual (PR #56) lee de forma síncrona, que equivale a `read_ahead` = 0. Si la medida lo justifica, se abordará en una issue nueva en un hilo interno de `PngSequenceSource`, con cola acotada (`read_ahead`, 0 = desactivada), sin cambiar la interfaz (§6.5). Se mide `read_ms` y `process_ms` por fotograma, en `Fast` y `Realtime`, con y sin ella, y se anota en `docs/experimentos/`. | *No hacer nada*: lectura y procesado se suman (~100 ms + procesado) y en `Realtime` baja la cadencia. *Hilo de lectura fuera de la fuente* (D9, A). | [Propuesta]; que un hilo de captura viva dentro de la fuente en vivo es [Decidido, `fuente_fotogramas.md` §6.3] |
