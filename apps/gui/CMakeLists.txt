@@ -1,4 +1,8 @@
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 QUIET COMPONENTS Widgets)
+if(NOT Qt6_FOUND)
+    message(WARNING "Qt6 Widgets no encontrado: se omite apps/gui (usa -DDEGORAS_BUILD_GUI=OFF para silenciar este aviso)")
+    return()
+endif()
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
