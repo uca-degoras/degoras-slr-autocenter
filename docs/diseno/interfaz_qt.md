@@ -283,9 +283,11 @@ Para interpretar los colores superpuestos sobre la imagen de un vistazo:
 
 Los requisitos generales del entorno, dependencias y configuración de CMake del proyecto se documentan en el `README` de compilación del repositorio.
 
-Para compilar únicamente el *target* de la interfaz gráfica (`degoras_gui`), es necesario disponer de **Qt 6 Widgets** (estándar **C++20**) y activar la opción `BUILD_GUI`:
+Para compilar únicamente el *target* de la interfaz gráfica (`degoras_gui`), es necesario disponer de **Qt 6 Widgets** (estándar **C++20**). La opción `DEGORAS_BUILD_GUI` está activada por defecto (`ON`):
 
 ```bash
-cmake -B build -DBUILD_GUI=ON
+cmake -B build
 cmake --build build --target degoras_gui
 ```
+
+Si se compila el resto del proyecto sin la interfaz gráfica (por ejemplo, en un entorno sin Qt 6), se puede desactivar con `-DDEGORAS_BUILD_GUI=OFF`.
