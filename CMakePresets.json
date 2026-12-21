@@ -17,13 +17,24 @@
       "name": "dp-root",
       "hidden": true,
       "generator": "Ninja",
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
-      "cmakeExecutable": "$env{DP_TOOLCHAIN_ROOT}/bin/cmake.exe",
-      "binaryDir": "$env{DP_BUILDTREES}/${sourceDirName}/$env{DP_TOOLCHAIN_ID}-$env{DP_LINKAGE}-$env{DP_CONFIG}",
-      "installDir": "$env{DP_DEPLOYS}/${sourceDirName}/$env{DP_TOOLCHAIN_ID}-$env{DP_LINKAGE}-$env{DP_CONFIG}",
+      "condition": {
+        "type": "allOf",
+        "conditions": [
+          { "type": "equals",    "lhs": "${hostSystemName}",              "rhs": "Windows" },
+          { "type": "notEquals", "lhs": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}", "rhs": "" },
+          { "type": "notEquals", "lhs": "$env{DEVSYSTEM_TOOLCHAIN_ID}",   "rhs": "" },
+          { "type": "notEquals", "lhs": "$env{VCPKG_ROOT}",               "rhs": "" },
+          { "type": "notEquals", "lhs": "$env{VCPKG_DEFAULT_TRIPLET}",    "rhs": "" },
+          { "type": "notEquals", "lhs": "$env{DEVSYSTEM_BUILDTREES}",     "rhs": "" },
+          { "type": "notEquals", "lhs": "$env{DEVSYSTEM_DEPLOYS}",        "rhs": "" }
+        ]
+      },
+      "cmakeExecutable": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}/bin/cmake.exe",
+      "binaryDir": "$env{DEVSYSTEM_BUILDTREES}/${sourceDirName}/$env{DEVSYSTEM_TOOLCHAIN_ID}-$env{DP_LINKAGE}-$env{DP_CONFIG}",
+      "installDir": "$env{DEVSYSTEM_DEPLOYS}/${sourceDirName}/$env{DEVSYSTEM_TOOLCHAIN_ID}-$env{DP_LINKAGE}-$env{DP_CONFIG}",
       "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "$env{DP_VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
-        "CMAKE_MAKE_PROGRAM": "$env{DP_TOOLCHAIN_ROOT}/bin/ninja.exe",
+        "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+        "CMAKE_MAKE_PROGRAM": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}/bin/ninja.exe",
         "CMAKE_FIND_PACKAGE_PREFER_CONFIG": "ON",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "CMAKE_COLOR_DIAGNOSTICS": "ON",
@@ -31,22 +42,16 @@
         "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
         "CMAKE_SHARED_LINKER_FLAGS": "-fuse-ld=lld",
         "CMAKE_MODULE_LINKER_FLAGS": "-fuse-ld=lld",
-        "VCPKG_TARGET_TRIPLET": "$env{DP_TRIPLET}",
-        "VCPKG_HOST_TRIPLET": "$env{DP_TRIPLET}",
+        "VCPKG_TARGET_TRIPLET": "$env{VCPKG_DEFAULT_TRIPLET}",
+        "VCPKG_HOST_TRIPLET": "$env{VCPKG_DEFAULT_TRIPLET}",
         "VCPKG_MANIFEST_MODE": "OFF",
         "VCPKG_APPLOCAL_DEPS": "OFF",
-        "CMAKE_PREFIX_PATH": "$env{DP_VCPKG_ROOT}/installed/$env{DP_TRIPLET}",
-        "DPOT_DATA_DIR": "S:/workspace/degoras-slr-autocenter"
+        "CMAKE_PREFIX_PATH": "$env{VCPKG_ROOT}/installed/$env{DP_TRIPLET}"
       },
       "environment": {
-        "DP_MSYS_ROOT": "S:/msys64",
-        "DP_VCPKG_ROOT": "S:/vcpkg",
-        "DP_BUILDTREES": "S:/bt",
-        "DP_DEPLOYS": "S:/deploys",
-
         "DP_LINKAGE": "dynamic",
         "DP_CONFIG": "debug",
-        "PATH": "$env{DP_VCPKG_ROOT}/installed/$env{DP_TRIPLET}/bin;$env{DP_TOOLCHAIN_ROOT}/bin;$penv{PATH}"
+        "PATH": "$env{VCPKG_ROOT}/installed/$env{DP_TRIPLET}/bin;$env{DP_TOOLCHAIN_ROOT}/bin;$penv{PATH}"
       }
     },
     {
@@ -54,28 +59,42 @@
       "hidden": true,
       "inherits": "dp-root",
       "cacheVariables": {
-        "CMAKE_C_COMPILER": "$env{DP_TOOLCHAIN_ROOT}/bin/gcc.exe",
-        "CMAKE_CXX_COMPILER": "$env{DP_TOOLCHAIN_ROOT}/bin/g++.exe"
+        "CMAKE_C_COMPILER": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}/bin/gcc.exe",
+        "CMAKE_CXX_COMPILER": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}/bin/g++.exe"
       },
-      "environment": {
-        "DP_TOOLCHAIN_ID": "ucrt64",
-        "DP_TOOLCHAIN_ROOT": "$env{DP_MSYS_ROOT}/ucrt64",
-        "DP_TRIPLET": "x64-mingw-ucrt-dynamic-release"
-      }
+      "condition": {
+        "type": "allOf",
+          "conditions": [
+            { "type": "equals",    "lhs": "${hostSystemName}",              "rhs": "Windows" },
+            { "type": "equals", "lhs": "$env{DEVSYSTEM_TOOLCHAIN_ID}",   "rhs": "ucrt64" },
+            { "type": "notEquals", "lhs": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}", "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{VCPKG_ROOT}",               "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{VCPKG_DEFAULT_TRIPLET}",    "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{DEVSYSTEM_BUILDTREES}",     "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{DEVSYSTEM_DEPLOYS}",        "rhs": "" }
+          ]
+        }
     },
     {
       "name": "clang64",
       "hidden": true,
       "inherits": "dp-root",
       "cacheVariables": {
-        "CMAKE_C_COMPILER": "$env{DP_TOOLCHAIN_ROOT}/bin/clang.exe",
-        "CMAKE_CXX_COMPILER": "$env{DP_TOOLCHAIN_ROOT}/bin/clang++.exe"
+        "CMAKE_C_COMPILER": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}/bin/clang.exe",
+        "CMAKE_CXX_COMPILER": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}/bin/clang++.exe"
       },
-      "environment": {
-        "DP_TOOLCHAIN_ID": "clang64",
-        "DP_TOOLCHAIN_ROOT": "$env{DP_MSYS_ROOT}/clang64",
-        "DP_TRIPLET": "x64-mingw-clang-dynamic-release"
-      }
+      "condition": {
+        "type": "allOf",
+          "conditions": [
+            { "type": "equals",    "lhs": "${hostSystemName}",              "rhs": "Windows" },
+            { "type": "equals", "lhs": "$env{DEVSYSTEM_TOOLCHAIN_ID}",   "rhs": "clang64" },
+            { "type": "notEquals", "lhs": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}", "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{VCPKG_ROOT}",               "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{VCPKG_DEFAULT_TRIPLET}",    "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{DEVSYSTEM_BUILDTREES}",     "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{DEVSYSTEM_DEPLOYS}",        "rhs": "" }
+          ]
+        }
     },
 
     { "name": "ucrt64-deb",  "displayName": "ucrt64 Debug",   "inherits": "ucrt64",  "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },

@@ -81,36 +81,29 @@ Nada se sube directamente a `main`: rama propia → pull request → una aprobac
 | `clang64-rel` | clang64 (`clang`/`clang++`) | Release | `x64-mingw-clang-dynamic-release` |
 
 ### Comandos
-Deben lanzarse desde la raíz del repositorio.
+Deben lanzarse desde la raíz del repositorio y desde su lanzador correspondiente.
 Vease `<preset>` como uno de los cuatro mostrados en la anterior tabla.
 
 
 Muestra la lista de presets disponibles:
 
-    S:\msys64\ucrt64\bin\cmake.exe --list-presets
+    cmake --list-presets
 
 Configura cmake, leyendo las opciones del preset y preparando la carpeta de compilación. (Paso previo a la compilación obligatorio):
 
-    S:\msys64\ucrt64\bin\cmake.exe --preset <preset>
+    cmake --preset <preset>
 
 Compila:
 
-    S:\msys64\ucrt64\bin\cmake.exe --build --preset <preset>
+    cmake --build --preset <preset>
 
 Ejecuta las pruebas:
 
-    S:\msys64\ucrt64\bin\ctest.exe --preset <preset>
+    ctest --preset <preset>
 
 Atajo para configurar, compilar y probar a la vez:
  
-    S:\msys64\ucrt64\bin\cmake.exe --workflow --preset <preset>
+    cmake --workflow --preset <preset>
 
 Los presets de pruebas terminan con error si el proyecto no registra ningún test (`noTestsAction: error`). Los tests
 `IT_*` salen como Skipped si faltan las bases de estrellas.
-
-Para simplificar la escritura de los comandos, podemos definir funciones para cmake y ctest:
-
-    function cmake { & "S:\msys64\ucrt64\bin\cmake.exe" @args }
-    function ctest { & "S:\msys64\ucrt64\bin\ctest.exe" @args }
-
-Estas funciones se puede crear usando el cmake/ctest alojados en la carpeta de ucrt64 o clang64 independientemente. Por la construcción del proyecto, tenemos dos copias identicas de cmake en dos carpetas distintas. Funcionará para los dos toolchains sin importar que PATH escribas al llamar el ejecutable o creando la función.
