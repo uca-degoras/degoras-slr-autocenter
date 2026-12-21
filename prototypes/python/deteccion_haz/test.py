@@ -14,8 +14,9 @@ Criterios de cada fotograma:
     un falso positivo.
 
 Criterios según el estilo del haz:
-  - 'cone' (RASA): la punta es la parte más brillante, así que se exige que la punta
-    esté cerca de la punta real (el orden importa).
+  - 'cone' (RASA): criterio de issue 15 actualizado (ROA 16/12): acierta si la
+    punta detectada está a TOLERANCIA_PX o menos de la punta real. La distancia
+    del inicio y la cobertura se muestran como métrica informativa.
   - 'line' (585MC): el brillo es uniforme, así que los extremos se comparan sin orden.
 
 Métricas que se imprimen por cámara:
@@ -34,16 +35,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 
-from deteccion_haz import (
-    PARAMETROS_DEFECTO,
-    TipoCamara,
-    cargar_imagen_gris,
-    convertir_mosaico_a_color,
-    detectar_haz_verde,
-    reducir_2x2,
-)
-
-'''from deteccion_haz_greenExcess_dpot import (
+'''from deteccion_haz import (
     PARAMETROS_DEFECTO,
     TipoCamara,
     cargar_imagen_gris,
@@ -52,6 +44,15 @@ from deteccion_haz import (
     reducir_2x2,
 )'''
 
+from deteccion_haz_greenExcess_dpot import (
+    PARAMETROS_DEFECTO,
+    TipoCamara,
+    cargar_imagen_gris,
+    convertir_mosaico_a_color,
+    detectar_haz_verde,
+    reducir_2x2,
+)
+
 
 # ---------------------------------------------------------------------------
 # CONFIGURACIÓN
@@ -59,14 +60,14 @@ from deteccion_haz import (
 
 # Cada carpeta de pruebas se evalúa con el tipo de cámara que le corresponde
 CARPETAS_PRUEBAS = {
-    Path("pruebas_srn80/585mc"): TipoCamara.MC585,
-    Path("pruebas_srn80/rasa"): TipoCamara.RASA,
+    Path("pruebas_snr80/585mc"): TipoCamara.MC585,
+    Path("pruebas_snr80/rasa"): TipoCamara.RASA,
 }
 
 # Distancia máxima, en píxeles de la imagen original, para considerar correcta una posición
 TOLERANCIA_PX = 30.0
 
-# Fracción mínima del haz real que debe cubrir la detección (0 a 1)
+# Fracción mínima del haz real que debe cubrir la detección (0 a 1, informativo en RASA)
 COBERTURA_MINIMA = 0.5
 
 # Parámetros del detector: los mismos que usan el main y el visualizador
@@ -187,14 +188,10 @@ def comprobar_fotograma(ruta_png, verdad_frame, tipo):
         error_punta = distancia(punta_det, tip)
         dist_inicio, cobertura = distancia_a_segmento(inicio_det, tip, ini)
         resumen = (f"punta a {error_punta:.1f} px, inicio a {dist_inicio:.1f} px del haz, "
-                   f"cubre {cobertura * 100:.0f} %")
+                   f"cubre {cobertura * 100:.0f} % (info)")
 
         if error_punta > TOLERANCIA_PX:
             return False, f"fallo de posición de la punta: {resumen} (tolerancia {TOLERANCIA_PX} px)", punta_det, inicio_det
-        if dist_inicio > TOLERANCIA_PX:
-            return False, f"fallo de posición del inicio: {resumen} (tolerancia {TOLERANCIA_PX} px)", punta_det, inicio_det
-        if cobertura < COBERTURA_MINIMA:
-            return False, f"fallo de cobertura: {resumen} (mínimo {COBERTURA_MINIMA * 100:.0f} %)", punta_det, inicio_det
         return True, f"correcto: {resumen}", punta_det, inicio_det
 
     # Estilo 'line': los dos extremos se comparan sin orden
@@ -226,6 +223,7 @@ def nuevo_acumulador():
         "falsos_positivos": 0,
         "falsos_negativos": 0,
         "con_deteccion": 0,
+        "punta_en_tolerancia": 0,
         "errores_punta": [],
         "angulos": [],
         "ms": [],
@@ -254,6 +252,8 @@ def registrar(acc, verdad_frame, acierto, punta_det, inicio_det, ms):
     acc["con_deteccion"] += 1
     error_punta, angulo = medir_desviaciones(lb, punta_det, inicio_det)
     acc["errores_punta"].append(error_punta)
+    if error_punta <= TOLERANCIA_PX:
+        acc["punta_en_tolerancia"] += 1
     if angulo is not None:
         acc["angulos"].append(angulo)
 
@@ -289,6 +289,9 @@ def imprimir_resumen(titulo, acc):
           f"({porcentaje(acc['falsos_negativos'], acc['con_haz'])})")
     print(f"  Tasa de detección (con haz): {acc['con_deteccion']}/{acc['con_haz']} "
           f"({porcentaje(acc['con_deteccion'], acc['con_haz'])})")
+    print(f"  Punta dentro de tolerancia (<= {TOLERANCIA_PX:.0f} px): "
+          f"{acc['punta_en_tolerancia']}/{acc['con_haz']} "
+          f"({porcentaje(acc['punta_en_tolerancia'], acc['con_haz'])})")
     print(f"  Error de localización de la punta (px): {resumen_de(acc['errores_punta'])}")
     print(f"  Error angular (°): {resumen_de(acc['angulos'])}")
     print(f"  Coste por fotograma (ms): {resumen_de(acc['ms'], decimales=1)}")

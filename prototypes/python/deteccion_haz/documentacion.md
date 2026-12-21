@@ -417,11 +417,11 @@ Los programas que usan el detector son:
 
 ## 8. Cómo generar el banco de pruebas
 
-Todos los comandos siguientes deben ejecutarse desde `s:\workspace\prototypes\python` (por ejemplo, en PowerShell tras situarte en ese directorio). Cada nivel de SNR guarda su banco en una carpeta distinta dentro de `deteccion_haz`:
+Todos los comandos siguientes deben ejecutarse desde `prototypes\python` (por ejemplo, en PowerShell tras situarte en ese directorio). Cada nivel de SNR guarda su banco en una carpeta distinta dentro de `deteccion_haz`:
 
-- **SNR 25:** `s:\workspace\prototypes\python\deteccion_haz\pruebas_snr25`
-- **SNR 45:** `s:\workspace\prototypes\python\deteccion_haz\pruebas_snr45`
-- **SNR 80:** `s:\workspace\prototypes\python\deteccion_haz\pruebas_snr80`
+- **SNR 25:** `prototypes\python\deteccion_haz\pruebas_snr25`
+- **SNR 45:** `prototypes\python\deteccion_haz\pruebas_snr45`
+- **SNR 80:** `prototypes\python\deteccion_haz\pruebas_snr80`
 
 ### SNR 25
 
