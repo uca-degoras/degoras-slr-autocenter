@@ -42,7 +42,7 @@ Criterio de acierto (igual en todos los casos, definido en `test.py`):
 
 ## Datos usados
 
-- Bancos: `pruebas/snr25`, `pruebas/snr45` y `pruebas/snr80`, con series `sin_haz`, `haz_base`, `intermitente`, `linea`, `estrella_saturada`, `noche_oscura` y `completa` para 585MC, y `sin_haz`, `haz_base`, `intermitente`, `estrella_saturada` y `completa` para RASA.
+- Bancos: `pruebas_snr25`, `pruebas_snr45` y `pruebas_snr80`, con series `sin_haz`, `haz_base`, `intermitente`, `linea`, `estrella_saturada`, `noche_oscura` y `completa` para 585MC, y `sin_haz`, `haz_base`, `intermitente`, `estrella_saturada` y `completa` para RASA.
 - Semillas usadas (generadas con `generar_bateria`): 585MC 1, 2, 7, 8, 9, 10 y 11; RASA 101, 102, 104, 109 y 111. El plan original proponía 201 a 203; no se usaron.
 - Tamaño de cada banco: 106 fotogramas (63 de 585MC y 43 de RASA).
 
@@ -126,6 +126,6 @@ Ambos métodos son equivalentes en coste (mediana de 59 a 70 ms por fotograma en
 Generación de bancos y ejecución del test (desde `prototypes/python/deteccion_haz`):
 
 - Generar los bancos con el script de batería, uno por nivel de SNR.
-- Cambiar `CARPETAS_PRUEBAS` en `test.py` a `pruebas/snr25`, `pruebas/snr45` o `pruebas/snr80`.
-- Para greenExcess, importar `deteccion_haz_greenExcess_dpot` en lugar de `deteccion_haz` en `test.py`, solo sobre `pruebas/snr45`.
+- Cambiar `CARPETAS_PRUEBAS` en `test.py` a `pruebas_snr25`, `pruebas_snr45` o `pruebas_snr80`.
+- Para greenExcess, importar `deteccion_haz_greenExcess_dpot` en lugar de `deteccion_haz` en `test.py`, solo sobre `pruebas_snr45`.
 - Guardar la salida de cada ejecución como fichero de registro.[cite: 9, 10]
