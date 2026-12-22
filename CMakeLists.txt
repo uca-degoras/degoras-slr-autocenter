@@ -14,3 +14,4 @@ add_subdirectory(libs/dpot)
 
 # Librería de fuente de fotogramas (Issue #24 / Plan 11)
 add_subdirectory(libs/frame_source)
+add_subdirectory(libs/astrometry)
