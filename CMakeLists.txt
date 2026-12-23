@@ -12,8 +12,9 @@ include(CTest) # Llama a enable_testing() y define BUILD_TESTING, que usan las l
 # Librería del ROA, sin modificar. Define sus tests (UT_*, IT_*, FA_*) con add_test.
 add_subdirectory(libs/dpot)
 
-# Librería de fuente de fotogramas (Issue #24 / Plan 11)
+# Módulos del proyecto.
 add_subdirectory(libs/frame_source)
+add_subdirectory(libs/astrometry)
 
 # Interfaz gráfica Qt Widgets (Qt aislado en apps/gui).
 option(DEGORAS_BUILD_GUI "Compilar la interfaz gráfica Qt 6 (apps/gui)" ON)

@@ -3,7 +3,7 @@
 Issues del proyecto. Cada issue describe la tarea; el diseño se redacta en `docs/diseno/`, el
 código en `libs/`, `apps/` o `prototypes/`, y todo se revisa mediante pull request.
 
-**Milestones:** issues 1–9 → *Fase 1 – Contratos* (diseño). Issues 10–17 → *Fase 2 – Pipeline con
+**Milestones:** issues 1–9 → *Fase 1 – Contratos* (diseño). Issues 10–17 y 29–31 → *Fase 2 – Pipeline con
 datos de calibración* (implementación y prototipos que ya se pueden empezar). Issues 18–28 → *Fase 3 –
 Integración y validación* (núcleo, aplicaciones y pruebas del sistema).
 **Referencias:** apartados (§) de `docs/contexto_proyecto.md` (versión del 05/12/2026).
@@ -12,8 +12,8 @@ redacta o programa al menos una issue y revisa varias. Los responsables son orie
 pueden cambiar de común acuerdo.
 **Orden recomendado:** Fase 1: 1 → 3 → 2 → 4 → 5 → 6; la 7, la 8 y la 9 en paralelo.
 Fase 2: la 13 y la 16 pueden empezar ya; la 10 cuando se apruebe la 1; la 11 cuando exista la 10; la 12 en paralelo, cuando se apruebe la 1; la 14 y la 15
-cuando exista la 13; la 17 en paralelo con la 8 (la instalación ya está hecha).
-Fase 3: la 18 cuando se aprueben la 2, la 3, la 4 y la 6 y exista la 11; la 19 y la 20 tras la 18; la 21, la 22 y la 23 en paralelo con ellas;
+cuando exista la 13; la 17 en paralelo con la 8 (la instalación ya está hecha); la 29 y la 30 pueden empezar ya (contratos aprobados); la 31 tras la 30.
+Fase 3: la 18 cuando se aprueben la 2, la 3, la 4 y la 6 y existan la 11, la 29, la 30 y la 31; la 19 y la 20 tras la 18; la 21, la 22 y la 23 en paralelo con ellas;
 la 24 al empezar la fase; la 25, la 26 y la 27 con el sistema montado; la 28 al final.
 **Revisión:** basta con una aprobación para fusionar (regla de `main`). Cuando una issue tiene
 varios revisores, se espera la opinión de todos antes de fusionar; los marcados como
@@ -90,30 +90,31 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 
 - **Labels:** `diseño`, `docs`, `pregunta-ROA`
 - **Responsable:** Juan, con Guille · **Revisores:** Adrián, Jose
+- **Estado:** aprobada (PR #69 del oficial, `docs/diseno/senales_externas.md`).
 - **Objetivo:** Documentar la señal de montura («montura aplicando offsets / en tránsito») y la futura `laser_firing` como entradas del módulo de señales externas (`mount_signal`). La definición de la señal la propone el equipo (requisito, ROA 05/12); los cortes del enlace serán de microsegundos y el procesado sigue.
 - **Requisito que cubre:** §5 (señal de montura) y §8.6 (`mount_signal`, señales externas).
 - **Depende de:** 4.
 - **Criterios de terminado:**
-  - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
-  - [ ] Indica qué hace el core con la señal activa y al desactivarse, de forma coherente con `estados.md` §6.
-  - [ ] Definición propuesta de la señal: nivel o evento, cuándo se desactiva, retraso respecto a la imagen y `mount_link_timeout`.
-  - [ ] `laser_firing` prevista y solo informativa (no cambia el estado del objetivo).
-  - [ ] Define cómo se simula o se activa a mano mientras el ROA no la tenga.
+  - [x] Documento en `docs/diseno/` revisado y aprobado por el equipo.
+  - [x] Indica qué hace el core con la señal activa y al desactivarse, de forma coherente con `estados.md` §6.
+  - [x] Definición propuesta de la señal: nivel o evento, cuándo se desactiva, retraso respecto a la imagen y `mount_link_timeout`.
+  - [x] `laser_firing` prevista y solo informativa (no cambia el estado del objetivo).
+  - [x] Define cómo se simula o se activa a mano mientras el ROA no la tenga.
   - [ ] Propuesta enviada al ROA para su visto bueno.
 
 ## 6. Arquitectura de módulos y dependencias
 
 - **Labels:** `diseño`, `docs`
 - **Responsable:** Guille, con Juan · **Revisores:** Javi, Dani
-- **Estado:** borrador (PR #34 del oficial; `docs/diseno/arquitectura.md`).
+- **Estado:** aprobada (PR #34 del oficial, `docs/diseno/arquitectura.md`; alineada con CTest en la PR #78).
 - **Objetivo:** Cerrar la arquitectura de la fase: módulos, responsabilidades, dependencias entre targets CMake y modos de la aplicación (estrellas, satélite, haz láser).
 - **Requisito que cubre:** §5 (una aplicación con tres modos; Qt solo en la interfaz) y §8 (módulos).
 - **Depende de:** 1–5.
 - **Criterios de terminado:**
-  - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
-  - [ ] Diagrama (Mermaid) de módulos y dependencias, con Qt solo en `apps/gui`.
-  - [ ] Indica qué hilo ejecuta cada parte (lectura, procesado, GUI).
-  - [ ] Indica dónde encajan `libs/dpot` y faster-astap, y qué implican sus licencias (GPL-3.0-or-later del repo; MPL-2.0 en los ficheros de faster-astap).
+  - [x] Documento en `docs/diseno/` revisado y aprobado por el equipo.
+  - [x] Diagrama (Mermaid) de módulos y dependencias, con Qt solo en `apps/gui`.
+  - [x] Indica qué hilo ejecuta cada parte (lectura, procesado, GUI).
+  - [x] Indica dónde encajan `libs/dpot` y faster-astap, y qué implican sus licencias (GPL-3.0-or-later del repo; MPL-2.0 en los ficheros de faster-astap).
 
 ## 7. Plantilla del registro de experimentos y formato de volcado de la CLI
 
@@ -131,14 +132,15 @@ opcionales no bloquean. Quien hace una PR no la aprueba.
 
 - **Labels:** `diseño`, `mapeo-estrellas`, `docs`
 - **Responsable:** Guille · **Revisores:** Adrián, Juan
+- **Estado:** aprobada (PR #41 del oficial, `docs/diseno/modo_estrellas.md`).
 - **Objetivo:** Documento corto de diseño del modo estrellas sobre la librería del ROA (`DegorasOpticalTracking`, `dpot`): qué se usa tal cual, qué se sustituye y cómo se elige la estrella principal. El cálculo de Az/El con SuperNOVAS se diseña e implementa en la issue 17.
 - **Requisito que cubre:** §4 (librería dpot y método de referencia del ROA) y §5 (plate solving, modo estrellas).
 - **Depende de:** —
 - **Relacionadas:** 3 (el `CameraModel` de `dpot` cubre parte de la calibración), 16 (verificación de `dpot`) y 17 (instalación de SuperNOVAS y cálculo de Az/El).
 - **Criterios de terminado:**
-  - [ ] Documento en `docs/diseno/` revisado y aprobado por el equipo.
-  - [ ] Tabla de las funciones de `dpot` que se usan tal cual (carga, hora, detección, medida, plate solving, WCS, `frameToMount`) y cuáles se sustituyen (`toHorizon` → SuperNOVAS, issue 17).
-  - [ ] Cómo se elige la estrella principal y cómo se obtiene la posición predicha que exige `measureStar` (plate solving → `skyToFrame`).
+  - [x] Documento en `docs/diseno/` revisado y aprobado por el equipo.
+  - [x] Tabla de las funciones de `dpot` que se usan tal cual (carga, hora, detección, medida, plate solving, WCS, `frameToMount`) y cuáles se sustituyen (`toHorizon` → SuperNOVAS, issue 17).
+  - [x] Cómo se elige la estrella principal y cómo se obtiene la posición predicha que exige `measureStar` (plate solving → `skyToFrame`).
 
 ## 9. Diseño de la interfaz: bocetos de los tres modos y overlay
 
@@ -265,6 +267,50 @@ entrada en `docs/experimentos/` (también lo descartado).
   - [ ] Refracción con atmósfera estándar, marcada como SUPUESTO: el ROA indica no preocuparse por la refracción y tomar las posiciones de la montura como ya refractadas (contexto §9, 16/12).
   - [ ] Az/El de estrellas FK5 de las series del 28/10 comparados con la aproximación de `pointing/horizon.h` y anotados en el registro de experimentos.
 
+## 29. `libs/calibration`: implementación del contrato de calibración
+
+- **Labels:** `integracion`
+- **Responsable:** Juan · **Revisores:** Manulo, Mireya
+- **GitHub:** #80
+- **Objetivo:** Implementar `calibracion.md`: carga y validación del JSON sin excepciones (§10), `bind` (§12), `to_sky` y `to_deviation` (§2.2 y §11), `sky_to_px` y `deviation_between` (§4.4) y `calibration_bound` (§9).
+- **Requisito que cubre:** §2 (tabla de telescopios y cámaras) y §8.3 (`calibration`); contrato de la issue 3.
+- **Depende de:** 3 (aprobada) y 1 (`SeriesInfo`, implementado en la PR #56 del oficial).
+- **Relacionadas:** 18 (`core` usa `to_deviation`).
+- **Criterios de terminado:**
+  - [ ] Sin Qt y sin excepciones hacia fuera.
+  - [ ] JSON de las dos cámaras en el repositorio.
+  - [ ] Los 15 tests de `calibracion.md` §14 (los 1–4, 8–10, 13, 14 y 15 sin imágenes ni SuperNOVAS).
+  - [ ] Tests registrados con `if(BUILD_TESTING)` (`arquitectura.md` §9.3).
+
+## 30. `libs/result`: tipos de salida y serialización JSON
+
+- **Labels:** `integracion`
+- **Responsable:** Juan · **Revisores:** Dani (autor del contrato 2), Adriana
+- **GitHub:** #81
+- **Objetivo:** Implementar los tipos de `contrato_salida.md` §2 y los de `estados.md` §11 en el espacio `tracking` (`arquitectura.md` D7), y la serialización JSON con nlohmann-json según §3: `null` explícito, enums como texto, NaN/inf → `null` con aviso y `correction` con las claves de vector.
+- **Requisito que cubre:** §5 (salida serializable a JSON) y §8.7 (`result`); contratos de las issues 2, 3 y 4.
+- **Depende de:** 2 (aprobada), 3 y 4.
+- **Relacionadas:** 18 y 31 (usan estos tipos).
+- **Criterios de terminado:**
+  - [ ] Sin Qt; `to_json` no lanza.
+  - [ ] Test que reproduce el ejemplo JSON de `contrato_salida.md` §4.
+  - [ ] Test con NaN e infinito.
+  - [ ] Un test por fila de la tabla de §4.
+
+## 31. `libs/mount_signal`: señales externas
+
+- **Labels:** `integracion`
+- **Responsable:** Juan · **Revisores:** Guille (coautor del contrato 5), Adrián
+- **GitHub:** #82
+- **Objetivo:** Implementar la interfaz `MountSignal` y la implementación simulada o manual según `senales_externas.md`, con `mount_link_timeout` y reloj inyectable (`arquitectura.md` §7).
+- **Requisito que cubre:** §5 (señal de montura «en tránsito») y §8.6 (`mount_signal`, señales externas); contrato de la issue 5.
+- **Depende de:** 5 (aprobada) y 30 (tipos `tracking`).
+- **Relacionadas:** 18 (`core`).
+- **Criterios de terminado:**
+  - [ ] Sin Qt y sin excepciones.
+  - [ ] Tests del corte del enlace (dentro y fuera del timeout) con reloj simulado.
+  - [ ] Los tests que pida `senales_externas.md`.
+
 ---
 
 # Fase 3 – Integración y validación
@@ -274,19 +320,20 @@ Fase 3, las testers revisan las issues de sus programadores (Adriana: Manulo y A
 Ramón). En las Fases 1 y 2 se mantienen los revisores ya asignados. Las issues 24 a 27 son las pruebas
 que solo se pueden hacer con el sistema montado.
 
-**Numeración en GitHub:** las issues 18–28 se crearon el 08/12/2026 como #42 (issue 18) a #52 (issue 28): plan N = #(N+24). Las 1–17 son plan N = #(N+13).
+**Numeración en GitHub:** las issues 18–28 se crearon el 08/12/2026 como #42 (issue 18) a #52 (issue 28): plan N = #(N+24). Las 1–17 son plan N = #(N+13). Las 29–31 se crearon el 20/12/2026 como #80, #81 y #82.
 
 ## 18. Núcleo: pipeline por fotograma (`core`)
 
 - **Labels:** `integracion`
 - **Responsable:** Juan, con Adrián · **Revisores:** Adriana, Mireya
-- **Objetivo:** Implementar `core::Pipeline` (un paso por fotograma, sin hilos) y `core::Session` (bucle en el hilo de procesado) según la arquitectura: leer de la fuente, detectar, convertir con `calibration::to_deviation`, aplicar la máquina de estados y producir el `FrameResult`.
+- **Objetivo:** Implementar `core::Pipeline` (un paso por fotograma, sin hilos) y `core::Session` (bucle en el hilo de procesado) según la arquitectura (con `tracking::TrackingMachine` y `Params` de `estados.md` en `libs/core`, `arquitectura.md` D7): leer de la fuente, detectar, convertir con `calibration::to_deviation`, aplicar la máquina de estados y producir el `FrameResult`.
 - **Requisito que cubre:** §5 (salida, pérdida de blanco, ~100 ms por fotograma), §6 (flujo) y §8.4 (`core`).
-- **Depende de:** 2, 3, 4, 6 y 11.
+- **Depende de:** 2, 3, 4, 6, 11, 29, 30 y 31.
 - **Relacionadas:** 19 y 20 (modos).
 - **Criterios de terminado:**
   - [ ] `core` sin Qt; ninguna excepción sale del hilo de procesado (barrera de `arquitectura.md` §7).
   - [ ] `Session` entrega `FrameOutput` (fotograma + `FrameResult`) al `ResultSink`; parada limpia con `request_stop()`.
+  - [ ] `tracking::TrackingMachine` y `Params` de `estados.md` implementados en `libs/core` (D7), con tests de transiciones.
   - [ ] Tests de integración con `MemoryFrameSource`: secuencia conocida → estados y vectores esperados.
   - [ ] Tiempo por fotograma (lectura y procesado) medido y anotado en el registro de experimentos.
 
@@ -416,18 +463,18 @@ que solo se pueden hacer con el sistema montado.
 
 | Persona | Rol | Fases 1–2 | Fase 3 | Total | Revisa |
 |---|---|---|---|---|---|
-| Juan | Diseñador | 1, 3, 4, 5, 6 | 18 (lidera), 23 | 7 | 2, 8, 9, 14, 20, 24, 25 |
-| Guille | Diseñador | 5, 6, 8 | 22 (con Dani) | 4 | 16, 17, 27 |
-| Adrián | Programador | 12, 16 | 18, 21 | 4 | 5, 8, 13, 17, 23, 27 |
-| Manulo | Programador | 11, 17 | 19 | 3 | 3, 7, 10, 16, 21, 26 |
+| Juan | Diseñador | 1, 3, 4, 5, 6, 29, 30, 31 | 18 (lidera), 23 | 10 | 2, 8, 9, 14, 20, 24, 25 |
+| Guille | Diseñador | 5, 6, 8 | 22 (con Dani) | 4 | 16, 17, 27, 31 |
+| Adrián | Programador | 12, 16 | 18, 21 | 4 | 5, 8, 13, 17, 23, 27, 31 |
+| Manulo | Programador | 11, 17 | 19 | 3 | 3, 7, 10, 16, 21, 26, 29 |
 | Javi | Programador | 10, 15 | 20 | 3 | 1, 6, 11, 19, 23, 26 |
 | Ramón | Programador | 13, 14 | 20 | 3 | 1, 4, 7, 12, 22, 25 |
-| Dani | Diseñador | 2, 9 | 22 | 3 | 6, 15 |
-| Adriana | Tester | 7 | 24, 26, 27 | 4 | 3, 12, 13, 15, 18, 19, 21 |
-| Mireya | Tester | 7 | 24, 25, 27 | 4 | 4, 9, 10, 11, 14, 18, 20, 22 |
+| Dani | Diseñador | 2, 9 | 22 | 3 | 6, 15, 30 |
+| Adriana | Tester | 7 | 24, 26, 27 | 4 | 3, 12, 13, 15, 18, 19, 21, 30 |
+| Mireya | Tester | 7 | 24, 25, 27 | 4 | 4, 9, 10, 11, 14, 18, 20, 22, 29 |
 | Jose | Analista | — | 24 | 1 (+ DERS) | 2, 5 |
 | Santi | Analista | — | 25, 28 | 2 (+ actas) | (4), 24 |
 | Antonio | Líder | — | 28 | 1 (+ coordinación y memoria) | — |
 
-Las issues compartidas cuentan para cada persona. «Revisa» se calcula con los revisores de las issues 1–27; los paréntesis son revisiones opcionales, y la issue 28 la revisa todo el equipo. La carga de Juan es mayor a propósito: de sus
-contratos de la Fase 1, la 1, la 3 y la 4 ya están aprobadas, la 6 en revisión y la 5 en redacción. Jose, Santi y Antonio tienen además el análisis, las actas y la coordinación. Las issues 10 y 15 intercambiaron revisora (Mireya en la 10, Adriana en la 15) el 14/12/2026. La issue 5 pasa a ser compartida el 14/12/2026: la lidera Juan, con Guille.
+Las issues compartidas cuentan para cada persona. «Revisa» se calcula con los revisores de las issues 1–27 y 29–31; los paréntesis son revisiones opcionales, y la issue 28 la revisa todo el equipo. La carga de Juan es mayor a propósito: sus
+contratos de la Fase 1 (1, 3, 4, 5 y 6) están aprobados. Jose, Santi y Antonio tienen además el análisis, las actas y la coordinación. Las issues 10 y 15 intercambiaron revisora (Mireya en la 10, Adriana en la 15) el 14/12/2026. La issue 5 pasa a ser compartida el 14/12/2026: la lidera Juan, con Guille. El 20/12/2026 se añaden las issues 29–31 (implementación de calibración, salida y señales externas), que el plan no recogía; las asume Juan.
