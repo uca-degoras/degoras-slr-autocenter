@@ -42,12 +42,17 @@ python prototypes/python/generar_sinteticas.py --camera 585MC --num-frames 10 --
 python prototypes/python/generar_sinteticas.py --camera 585MC --num-frames 10 --width 800 --height 600 --satellite-snr 0 --laser-beam --saturate --seed 23 --out-dir out/585mc_sin_satelite
 ```
 
-#### B) Series reales de estrellas del 28/10/2026
+#### B) Series reales del 28/10/2026 (y pasadas del disco externo)
 La issue indica explícitamente: **«Se valida también con las series reales del 28/10 (estrellas)»** (Polaris, Matar, Altair, FK5 1481 en RASA-8 y ASI585MC Pro, fuera del repo). Debes validar sobre ellas:
 - Estimación de fondo/ruido real y máscara de diafragma en SFEL (`585MC`).
 - Detección de saturación en bruto (especialmente en Altair/Polaris/Matar).
 - Precisión/estabilidad de los centroides sobre estrellas reales.
 - Que el clasificador **no produzca falsos positivos de satélite** cuando toda la secuencia son estrellas reales.
+
+> [!NOTE]
+> Ten en cuenta dos detalles importantes de las capturas reales (ver [contexto_proyecto.md](file:///s:/workspace/degoras-slr-autocenter/docs/contexto_proyecto.md#L34-L55) §3 y [fuente_fotogramas.md](file:///s:/workspace/degoras-slr-autocenter/docs/diseno/fuente_fotogramas.md#L166-L168) §3):
+> - La ganancia, exposición y temperatura **cambian fotograma a fotograma dentro de una misma serie** (no reutilices el fondo del frame 0 para toda la serie), y `Brightness` (`3` en `585MC`, `1` en `RASA`) **no** debe restarse como nivel de negro.
+> - En el pack del disco externo (`PARA_ALUMNOS_2026`) también hay **pasadas reales de satélites** (`STARLETTE`, `LAGEOS2`, `TERRASARX`, etc.) con maniobras de montura y obturador rodante; si tienes acceso a ellas, son muy útiles como validación adicional.
 
 ---
 
@@ -64,9 +69,11 @@ Apóyate directamente en las ideas y algoritmos que ya existen en `libs/dpot/` p
 
 #### Etapa 2 — Preprocesado específico por cámara
 - **`585MC` (mosaico Bayer RGGB):**
-  - Replica `dpot::detection::bayerSum` ([bayer.cpp](file:///s:/workspace/degoras-slr-autocenter/libs/dpot/sources/detection/bayer.cpp#L36-L44)): suma cada bloque `2×2` en un píxel gris (resolución mitad). Al convertir el centroide a píxeles originales de imagen, usa `x_raw = 2 * x_grey + 0.5` (`dpot::detection::greyToRaw`).
-  - Máscara del diafragma de campo: replica `dpot::detection::fieldMask` ([field_stop.cpp](file:///s:/workspace/degoras-slr-autocenter/libs/dpot/sources/detection/field_stop.cpp#L43-L68)) comparando esquinas oscuras vs. región central para no detectar falsos bordes fuera del círculo iluminado cuando haya diafragma.
-  - **Experimento extra recomendado (SFEL):** como en `585MC` el seeing de `2.7"` ocupa `~35.6 px` FWHM (muy sobremuestreada), prueba si reducir/agrupar adicionalmente (p. ej. binning `2×2` o `4×4` tras `bayerSum`) reduce drásticamente el tiempo por fotograma manteniendo el error por debajo del objetivo (`~1"`).
+  - Replica `dpot::detection::bayerSum` ([bayer.cpp](file:///s:/workspace/degoras-slr-autocenter/libs/dpot/sources/detection/bayer.cpp#L36-L44)): suma cada bloque `2×2` en un píxel gris (resolución mitad). Al convertir el centroide a píxeles originales de imagen, usa `x_raw = 2 * x_grey + 0.5` (`dpot::detection::greyToRaw`), o en general `x_raw = k * x_k + (k - 1) / 2` para cualquier factor de reducción total `k` ([calibracion.md](file:///s:/workspace/degoras-slr-autocenter/docs/diseno/calibracion.md#L196-L207) §6.1).
+  - Máscara del diafragma de campo: replica la idea de `dpot::detection::fieldMask` ([field_stop.cpp](file:///s:/workspace/degoras-slr-autocenter/libs/dpot/sources/detection/field_stop.cpp#L43-L68)) comparando esquinas oscuras vs. región central **y erosionando hacia el interior** (`mask.inner`, como hace `boxMean(..., 45) > 0.999` en `dpot`), porque el borde real del diafragma es irregular/difuso y sin erosión dispara falsos blobs.
+    - *Ojo con tamaños fijos:* en imágenes reales (`3840×2160` → `1920×1080` tras `bayerSum`), `fieldMask` usa esquinas de `40×40` y centro de `200×200`; en sintéticas pequeñas (`512×512` → `256×256`), una caja central fija de `200×200` pisa la zona oscura. Adapta las cajas al tamaño de imagen (por porcentaje).
+    - *Nota hacia C++:* en [calibracion.md](file:///s:/workspace/degoras-slr-autocenter/docs/diseno/calibracion.md#L228-L246) (§7) se descartó recalcular `fieldMask` en cada fotograma del bucle de `100 ms` (en noche cerrada puede no verse el círculo en un solo frame); en producción el círculo se medirá offline por sesión con `fitFieldStop` y se rasterizará. Mide el coste y documenta el comportamiento en noche oscura (`--no-field-stop`).
+  - **Experimento extra recomendado (SFEL):** como en `585MC` el seeing de `2.7"` ocupa `~35.6 px` FWHM (muy sobremuestreada), prueba si reducir/agrupar adicionalmente (p. ej. binning `2×2` o `4×4` tras `bayerSum`, adaptando `rcog` y la escala al pasar a `raw` con `k = 2 * binning`) reduce drásticamente el tiempo por fotograma manteniendo el error por debajo del objetivo (`~1"`).
 - **`RASA` (monocroma):**
   - Trabaja a resolución nativa para detección/centroide de satélite (es submuestreada `~1.4 px` FWHM; un binning `3×3` como el del plate solving diluye satélites tenues). Puedes medir igualmente el efecto del binning como técnica descartada/comparativa.
 
@@ -82,7 +89,7 @@ Prueba y compara:
 3. **Pre-suavizado / filtro adaptado (solo para umbralizar):** prueba si aplicar un filtro gaussiano suave **después de detectar saturación en bruto** mejora los falsos negativos con satélites tenues (`SNR ~ 2.8–4.5`) sin disparar falsos positivos.
 
 #### Etapa 5 — Comparativa de las 4 técnicas de centroide subpíxel
-Para cada candidato detectado, implementa y mide frente a `ground_truth.json` (`error_px = hypot(x - x_gt, y - y_gt)` y `error_arcsec = error_px * escala`):
+Para cada candidato detectado, implementa y mide frente a `ground_truth.json` (`error_px = hypot(x - x_gt, y - y_gt)` y `error_arcsec = error_px * escala`). Conviene registrar también `fwhm_px` (`~2.35482 * sigma_cog`) y `peak_adu` en bruto, ya que el núcleo final los usa para `TargetMetrics` y detección de emborronamiento (`Blur`, [contrato_salida.md](file:///s:/workspace/degoras-slr-autocenter/docs/diseno/contrato_salida.md#L64-L69) y [estados.md](file:///s:/workspace/degoras-slr-autocenter/docs/diseno/estados.md#L172)):
 1. **Centroide por umbral `kσ`:** centro de gravedad directo de los píxeles de la componente conexa por encima de `bg + kσ` (o ventana `5×5` sobre el pico como `detectStars`).
 2. **Centro de gravedad (`cog`, estilo `measureSpot`):** en ventana circular de radio `rcog` alrededor de la semilla, suma ponderada por `(I - bg)` de píxeles `>= 3σ`, recentrado una vez (2 pasadas), obteniendo `(cogX, cogY)` y `sigma` de segundos momentos ([spot_measure.cpp](file:///s:/workspace/degoras-slr-autocenter/libs/dpot/sources/measure/spot_measure.cpp#L97-L128)). Ajusta `rcog` según cámara/PSF (`RASA` vs `585MC`).
 3. **Centroide en ventana gaussiana (`win` / XWIN, estilo `measureSpot`):** iterativo desde `cog`, ponderando por `exp(-r² / (2 * sigma²))` en radio `ceil(4 * sigma)` con actualización `ux += 2 * dx / sw` hasta convergencia ([spot_measure.cpp](file:///s:/workspace/degoras-slr-autocenter/libs/dpot/sources/measure/spot_measure.cpp#L129-L156)).
@@ -96,9 +103,11 @@ Debes probar y documentar reglas de clasificación que resuelvan los dos regíme
 1. **Por elongación (intra-fotograma):**
    - **Montura siguiendo estrellas:** estrellas con `elongation ~ 1`, satélite rápido con `elongation > umbral`.
    - **Montura siguiendo al satélite:** satélite casi puntual (`elongation ~ 1`), mientras las estrellas de fondo dejan **trazos paralelos** con alta elongación y ángulo común (`angleDeg` agrupado).
-   - **Rechazo de haz láser:** si aparece un haz (`--laser-beam`), tiene elongación muy alta y longitud/área enorme o toca borde/diafragma → descartarlo como candidato a satélite.
+   - **Rechazo de haz láser:**
+     - En **RASA y sintéticas (`cone` / `line`)**, el haz aparece con elongación muy alta y longitud/área enorme o tocando borde/diafragma → descártalo como candidato a satélite.
+     - **Matiz importante en `585MC` real:** en las pasadas reales del receptor (`STARLETTE`, `LAGEOS2`, ver [contexto_proyecto.md](file:///s:/workspace/degoras-slr-autocenter/docs/contexto_proyecto.md#L22-L44) §2–§3), el láser **no** es una línea fina, sino un **resplandor verde difuso** que entra por el borde del diafragma y solo se separa por canal verde (`G - k·(R+B)/2`, que `bayerSum` mezcla en gris). Documenta esta limitación en el informe y ten en cuenta que ese resplandor puede elevar el fondo local cerca del borde.
 2. **Por movimiento (inter-fotograma):**
-   - Asociar detecciones entre fotogramas consecutivos `t-1` y `t`.
+   - Asociar detecciones entre fotogramas consecutivos `t-1` y `t` usando un radio de asociación acorde a la escala de cada cámara (`5"` son `~2.6 px` en RASA frente a `~66 px` en 585MC nativa; [estados.md](file:///s:/workspace/degoras-slr-autocenter/docs/diseno/estados.md#L120-L157) §4.5–4.6).
    - Las estrellas de fondo comparten un **desplazamiento global común** `(dx_mediana, dy_mediana)` (cercano a 0 si la montura sigue estrellas, o igual al vector inverso de seguimiento si sigue al satélite).
    - El satélite presenta un **movimiento residual distinto** al del campo estelar (y consistente en dirección/velocidad entre fotogramas).
    - **Caso crítico `585MC`:** por su campo estrecho (`4.85' × 2.73'`), a menudo solo habrá **0 o 1 estrella** en escena; documenta explícitamente cómo decides el candidato cuando no hay suficientes estrellas de referencia para estimar el movimiento global.
