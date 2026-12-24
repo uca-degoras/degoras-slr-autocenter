@@ -68,13 +68,6 @@ public:
         notes.push_back("valor de enumerado fuera de rango en '" + path + "': se publica null");
         return nullptr;
     }
-
-    /// Enumerado de `calibration` que existe en el código pero no en el contrato de salida: null con aviso.
-    ojson not_in_contract(const char* name, const std::string& path)
-    {
-        notes.push_back("'" + path + "': el valor " + name + " no figura en el contrato de salida; se publica null");
-        return nullptr;
-    }
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -245,8 +238,7 @@ const char* name_of(cal::ReferenceOrigin v)
 // ---------------------------------------------------------------------------------------------------------------------
 // ENUMERADOS DE `calibration` CON ENUMERADORES QUE EL CONTRATO NO TIENE
 
-/// Estados del contrato: Ready, Missing, Mismatch, MismatchAccepted y ReferenceUnusable. InvalidOptions existe en
-/// bind.hpp y no en el contrato: sale null con aviso hasta que se confirme qué publicar (SUPUESTO).
+/// Estados del contrato (§2): Ready, Missing, Mismatch, MismatchAccepted, ReferenceUnusable e InvalidOptions.
 ojson calibration_state_json(Writer& w, cal::CalibrationState v, const std::string& path)
 {
     switch (v)
@@ -256,13 +248,12 @@ ojson calibration_state_json(Writer& w, cal::CalibrationState v, const std::stri
         case cal::CalibrationState::Mismatch: return "Mismatch";
         case cal::CalibrationState::MismatchAccepted: return "MismatchAccepted";
         case cal::CalibrationState::ReferenceUnusable: return "ReferenceUnusable";
-        case cal::CalibrationState::InvalidOptions: return w.not_in_contract("InvalidOptions", path);
+        case cal::CalibrationState::InvalidOptions: return "InvalidOptions";
     }
     return w.text(nullptr, path);
 }
 
-/// Motivos del contrato: None, ElevationUnavailable, NearZenith y CalibrationWithheld. InvalidInput existe en bind.hpp
-/// y no en el contrato: sale null con aviso (SUPUESTO).
+/// Motivos del contrato (§2): None, ElevationUnavailable, NearZenith, CalibrationWithheld e InvalidInput.
 ojson daz_reason_json(Writer& w, cal::DazReason v, const std::string& path)
 {
     switch (v)
@@ -271,7 +262,7 @@ ojson daz_reason_json(Writer& w, cal::DazReason v, const std::string& path)
         case cal::DazReason::ElevationUnavailable: return "ElevationUnavailable";
         case cal::DazReason::NearZenith: return "NearZenith";
         case cal::DazReason::CalibrationWithheld: return "CalibrationWithheld";
-        case cal::DazReason::InvalidInput: return w.not_in_contract("InvalidInput", path);
+        case cal::DazReason::InvalidInput: return "InvalidInput";
     }
     return w.text(nullptr, path);
 }
