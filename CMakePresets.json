@@ -4,10 +4,10 @@
 
   "vendor": {
     "org.degoras.readme": [
-      "Presets autosuficientes, NO dependen del shell lanzado desde S:/env.",
-      "Cada toolchain (ucrt64/clang64) fija en su propio 'environment' la raiz del toolchain y el triplet,",
-      "así que funciona en Qt Creator, VS Code o cualquier terminal.",
-      "Builds: $DP_BUILDTREES/<proyecto>/<toolchain>-<linkage>-<config>.",
+      "Presets pensados para el shell de su lanzador correspondiente, que define las variables DEVSYSTEM_* y VCPKG_*.",
+      "La raiz del toolchain y el triplet vienen de ese shell; ucrt64/clang64 solo se activan si DEVSYSTEM_TOOLCHAIN_ID coincide.",
+      "Qt Creator, VS Code o cualquier terminal deben heredar ese entorno.",
+      "Builds: $DEVSYSTEM_BUILDTREES/<proyecto>/<toolchain>-<linkage>-<config>.",
       "El PATH vcpkg bin tiene prioridad, luego va el bin del toolchain, por último el PATH heredado."
     ]
   },
@@ -46,12 +46,12 @@
         "VCPKG_HOST_TRIPLET": "$env{VCPKG_DEFAULT_TRIPLET}",
         "VCPKG_MANIFEST_MODE": "OFF",
         "VCPKG_APPLOCAL_DEPS": "OFF",
-        "CMAKE_PREFIX_PATH": "$env{VCPKG_ROOT}/installed/$env{DP_TRIPLET}"
+        "CMAKE_PREFIX_PATH": "$env{VCPKG_ROOT}/installed/$env{VCPKG_DEFAULT_TRIPLET}"
       },
       "environment": {
         "DP_LINKAGE": "dynamic",
         "DP_CONFIG": "debug",
-        "PATH": "$env{VCPKG_ROOT}/installed/$env{DP_TRIPLET}/bin;$env{DP_TOOLCHAIN_ROOT}/bin;$penv{PATH}"
+        "PATH": "$env{VCPKG_ROOT}/installed/$env{VCPKG_DEFAULT_TRIPLET}/bin;$env{DEVSYSTEM_TOOLCHAIN_ROOT}/bin;$penv{PATH}"
       }
     },
     {

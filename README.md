@@ -82,7 +82,7 @@ Nada se sube directamente a `main`: rama propia → pull request → una aprobac
 
 ### Comandos
 Deben lanzarse desde la raíz del repositorio y desde su lanzador correspondiente.
-Vease `<preset>` como uno de los cuatro mostrados en la anterior tabla.
+Véae `<preset>` como uno de los cuatro mostrados en la anterior tabla.
 
 
 Muestra la lista de presets disponibles:

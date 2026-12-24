@@ -1,10 +1,12 @@
 # Tiempo de plate solving y tests de integración
 - **Fecha:** 2026-12-19 · **Autor:** Adrián · **Issue:** #29
-- **Pregunta:** Comprobar si el plate solving realmente tarda 12-17 ms
-- **Resultado esperado:** 12-17 ms por solve, según la cifra del ROA
+- **Pregunta:** ¿Se ejecutan los test de integración correctamente? ¿Cuál es el tiempo medio de plate solving?
+- **Resultado esperado:** Test ejecutados correctamente con unos 12-17 ms por solve, según la cifra del ROA.
 
 ## Técnica
-El método a utilizar será el modo a ciegas. Las mediciones se harán a Solver::solve, descartando los tiempos de carga de la base de datos, creación del índice o lecturas de las fotos.
+Para comprobar la ejecución de los tests, se compialará cada toolchain para ejecutar ctest. Comprobando así que no dan error ni se saltan.
+
+Respecto al plate solving, el método a utilizar será el modo a ciegas. Las mediciones se harán a Solver::solve, descartando los tiempos de carga de la base de datos, creación del índice o lecturas de las fotos. Las repeticiones y mediciones serán  tomadas con un script auxiliar, omitiendo así los tiempos que no deseamos recoger en el experimento.
 
 ## Parámetros
 | Parámetro | Valor |
@@ -19,42 +21,52 @@ El método a utilizar será el modo a ciegas. Las mediciones se harán a Solver:
 | Indice | Fuera del tiempo de medición |
 
 ## Datos usados
-En este experimento de serie real del paquete ROA entregado el 17/11/2026 usamos la base de datos `D80`. También usamos las imagenes de la cámara `RASA-8 + ASI2600MM Pro`, obtenidas el 28/10/2026 por la noche, alojadas en la carpeta `images`.
+Los tests de integracion se componen por `IT_SpotSfel` y `IT_SolveRasa`. Para ejecutarse, necesitan de:
+1. La base de datos `D80`. Instrucciones de como descargarla en `docs/dpot_databases_LEEME.txt`
+2. La carpeta `images`. Esta se puede extraer del .zip suministrado por el ROA en el archivo MEGA de recursos. La carpeta deberá incluirse en la raíz del proyecto.
+
+De la carpeta images solo serán usadas las tomadas por la cámara `RASA-8 + ASI2600MM Pro`, obtenidas el 28/10/2026 por la noche.
 
 ## Métrica
-El plate solving se mide en memoria y se mide en ms.
+La ejecución de los tests puede ser correcta, erronea o saltada (Esto ocurre cuando faltan datos, como la base de estrellas).
+
+El plate solving se mide en memoria y en ms.
 
 ## Resultado
 Tras varios tests ejecutados para cada toolchain, tenemos el siguiente tiempo medio de plate solving:
 
-| Preset | Astro | Tiempo medio (ms)
-|---|---|---
-| clang64 | ALTAIR | 7.912
-| | FK51481 | 8.149
-| | MATAR | 7.741
-| | POLARIS | 7.391
-| | Total | 7.798
-| ucrt64 | ALTAIR | 8.094 
-| | FK51481 | 8.363 
-| | MATAR | 8.046
-| | POLARIS | 7.535
-| | Total | 8.010
+
+| Preset | Astro | Tiempo medio | Mediana | Min - Max |
+| --- | --- | --- | --- | --- |
+| ucrt64 | ALTAIR | 7.757 | 7.690 | 7.507 - 8.779 |
+| | FK51481 | 7.904 | 7.823 | 7.677 - 8.591 |
+| | MATAR | 7.800 | 7.786 | 7.579 - 8.613 |
+| | POLARIS | 7.491 | 7.434 | 7.307 - 8.198 |
+| | Total | 7.738 | 7.737 | 7.307 - 8.779 |
+| --- | --- | --- | --- | --- |
+| clang64 | ALTAIR | 7.499 | 7.435 | 7.289 - 8.165 |
+| | FK51481 | 7.807 | 7.759 | 7.425 - 8.728 |
+| | MATAR | 7.615 | 7.516 | 7.374 - 8.334 |
+| | POLARIS | 7.431 | 7.307 | 7.114 - 8.229 |
+| | Total | 7.588 | 7.513 | 7.114 - 8.728 |
 
 Nos quedamos con unos ~8 ms de plate solving.
 
 ## Comparación con lo esperado
-Los resultados no coinciden exacramente con las expectativas del experimento, pues tenemos un tiempo medio de plate solving incluso menor al sugerido por el ROA (12-17 ms). 
+Los resultados no coinciden exactamente con las expectativas del experimento, pues tenemos un tiempo medio de plate solving incluso menor al sugerido por el ROA (12-17 ms). 
+
+Además, los dos tests pasan correctamente.
 
 ## Limitaciones
-Este experimento tiene en ceunta la cámara RASA-8 + ASI2600MM Pro, pero no la SFEL con ASI585MC. 
+Este experimento tiene en cuenta la cámara RASA-8 + ASI2600MM Pro, pero no la SFEL con ASI585MC. 
 
 Además, las imágenes no cubren todo tipo de cielos. No aparecen fotos con nubes, Luna o pocas estrellas, cuyo plate solving podría tardar más o siquiera detectarse. 
 
 También usamos un número limitado de imágenes, por lo que el resultado puede verse sesgado a esta muestra y no ser representativo de las demás imagenes disponibles. 
 
-En cuánto a los métodos, solo contamos el tiempo del plate solving de las estrellas Fk5. Ignoramos la lectura del PNG ni la creación del índice. Tampoco se contempla el modo con pistas.
+En cuánto a los métodos, solo contamos el tiempo del plate solving de las estrellas Fk5. Ignoramos la lectura del PNG ni la creación del índice.
 
-Por último, puntuar que las mediciones se realizan en un solo equipo, cuando dependen del número de hilos y del procesador.
+Por último, puntuar que las mediciones se realizan en un solo equipo, cuando dependen del número de hilos y del procesador. (Intel i5-12600KF 16 cores)
 
 ## Cómo repetirlo
 Una vez listo el entorno, con la base de estrellas y la carpeta images en su sitio, podemos ejecutar las pruebas. El único parámetro será el preset deseado, y anteriormente compilado. Tomamos como ejemplo el preset clang64-rel:
