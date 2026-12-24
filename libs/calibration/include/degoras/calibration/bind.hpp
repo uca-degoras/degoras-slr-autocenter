@@ -56,6 +56,10 @@ struct BindOptions
         std::optional<double> radius_px;
     };
     std::optional<FieldStop> session_field_stop;
+    /// Offset del centro del C-SPAD de la sesión (dAz·cos El, dEl) respecto a receiver_axis, en arcsec del cielo y con
+    /// el signo del desvío (centro del C-SPAD − eje, D2). Manda sobre el del JSON y no lo modifica ni se guarda (§4.4).
+    /// Solo afecta a la referencia receiver_axis de una cámara con bloque cspad.
+    std::optional<std::pair<double, double>> cspad_offset_arcsec;
     bool accept_mismatch = false;                               // §12
     double max_elevation_for_daz_deg = 85.0;                    // §8.3 (el umbral es inclusivo)
 };
@@ -71,7 +75,7 @@ struct BoundCalibration
     std::optional<std::string> reference_requested;   // la pedida, si no se pudo usar (ReferenceUnusable o recorte que no cabe)
     ParamStatus reference_status = ParamStatus::Unknown;
     ReferenceOrigin reference_origin = ReferenceOrigin::Derived;
-    bool provisional = true;             // validity.status == "provisional"
+    bool provisional = true;             // validity.status != "final" (sin validity, provisional)
     int reduction_k = 1;
     double ref_x_px = 0.0;               // en píxeles del fotograma (tras recorte y reducción)
     double ref_y_px = 0.0;
@@ -120,5 +124,33 @@ struct Deviation
 /// Llama a `to_sky` y añade los píxeles y la referencia. No lanza.
 Deviation to_deviation(const BoundCalibration& bound, double x, double y, const std::optional<Elevation>& elevation,
                        const BindOptions& options) noexcept;
+
+/// Inversa de §2.2 (§4.4): de (dAz·cos El, dEl) en arcsec a (dx, dy) en píxeles del fotograma (tras recorte y reducción,
+/// con la escala ×k, el giro y `mirrored` del modelo enlazado; dy > 0 es hacia abajo). Es un desplazamiento, no una
+/// posición. Vacía sin modelo (Missing, Mismatch, ...) o con una entrada o un resultado no finitos. No lanza.
+std::optional<std::pair<double, double>> sky_to_px(const BoundCalibration& bound, double dAzCosEl_arcsec,
+                                                   double dEl_arcsec) noexcept;
+
+/// Desvío del punto «from» respecto al punto «to» (from − to, como objeto − referencia, D2), con la misma regla de
+/// robustez que to_deviation: sin modelo o con algún valor no finito, solo píxeles (sky ausente) y sin lanzar. Las
+/// coordenadas están en píxeles del fotograma. `reference_used` lo indica quien llama (la salida del haz usa
+/// "aim_point"); `reference_requested` queda vacío.
+Deviation deviation_between(const BoundCalibration& bound, double x_from, double y_from, double x_to, double y_to,
+                            const std::optional<Elevation>& elevation, const BindOptions& options,
+                            std::string reference_used = {}) noexcept;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// INCERTIDUMBRE (§9)
+
+/// Cota informativa del error de la calibración (no es un intervalo de confianza).
+struct CalibrationBound
+{
+    double sigma_arcsec = 0.0;   // sqrt(sigma_giro² + sigma_escala²) para el desvío dado; NaN si el desvío no es finito
+    bool complete = false;       // false si falta alguna sigma: entonces sigma_arcsec es una cota inferior
+    bool statistical = false;    // true solo si todas las sigma usadas son dispersion_1sigma
+};
+
+/// Cota de §9.1 para un desvío de `offset_arcsec` en el cielo (su módulo). No lanza.
+CalibrationBound calibration_bound(const CameraCalibration& calibration, double offset_arcsec) noexcept;
 
 }   // namespace degoras::calibration

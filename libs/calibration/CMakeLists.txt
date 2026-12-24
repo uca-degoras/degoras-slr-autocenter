@@ -41,9 +41,10 @@ target_link_libraries(degoras_calibration
 
 if(BUILD_TESTING)
     # check.h (CHECK, CHECK_NEAR) es el de dpot, como en frame_source.
-    set(CALIBRATION_TEST_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/../dpot/testing/support")
+    set(CALIBRATION_TEST_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/../dpot/testing/support" "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 
-    foreach(_name IN ITEMS UT_CalibrationLoad UT_CalibrationConfigFile UT_CalibrationBind UT_CalibrationSky)
+    foreach(_name IN ITEMS UT_CalibrationLoad UT_CalibrationConfigFile UT_CalibrationBind UT_CalibrationSky UT_CalibrationCspad
+                          UT_CalibrationBound UT_CalibrationPlane)
         add_executable(${_name} tests/${_name}.cpp)
         set_target_properties(${_name} PROPERTIES
             CXX_STANDARD 20
@@ -59,7 +60,7 @@ if(BUILD_TESTING)
     endforeach()
 
     # Ruta del JSON de calibraciones, relativa a la raíz del repositorio (los tests se ejecutan desde ella).
-    foreach(_name IN ITEMS UT_CalibrationConfigFile UT_CalibrationBind UT_CalibrationSky)
+    foreach(_name IN ITEMS UT_CalibrationConfigFile UT_CalibrationBind UT_CalibrationSky UT_CalibrationCspad UT_CalibrationBound)
         target_compile_definitions(${_name} PRIVATE CALIBRATION_JSON_PATH="config/calibration.json")
     endforeach()
 endif()
