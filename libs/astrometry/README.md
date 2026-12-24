@@ -18,3 +18,4 @@ Módulo de astrometría topocéntrica en C++20 sin excepciones (`noexcept`) basa
 cmake -S . -B /s/bt/autocenter-ucrt64 -G Ninja
 cmake --build /s/bt/autocenter-ucrt64
 ctest --test-dir /s/bt/autocenter-ucrt64 -R "Astrometry|PlateSolver" -V
+```

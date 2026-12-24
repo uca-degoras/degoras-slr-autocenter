@@ -47,7 +47,7 @@ int make_observer_on_surface(double latitude, double longitude, double height,
 int novas_set_time(enum novas_timescale timescale, double jd, int leap,
                    double dut1, novas_timespec *restrict time);
 ```
-* Se invoca por fotograma con `timescale = NOVAS_UTC`, la Fecha Juliana UTC del fotograma (`jd`), **`leap = 0`** y `dut1` ($\text{UT1} - \text{UTC}$) interpolado linealmente en segundos.
+* Se invoca por fotograma con `timescale = NOVAS_UTC`, la Fecha Juliana UTC del fotograma (`jd`), **`leap = -1`** y `dut1` ($\text{UT1} - \text{UTC}$) interpolado linealmente en segundos.
 * **Comportamiento de `leap` en SuperNOVAS v1.8.0:** según la documentación de `novas_set_time` en `src/c99/timescale.c` líneas `438-442`, a partir de la versión 1.8 el parámetro `leap` no se utiliza porque los segundos intercalares se toman automáticamente de su tabla interna; la propia documentación recomienda pasar `0` o `-1` (comprobado en v1.8.0: pasando `37` o `0` se obtiene exactamente el mismo tiempo terrestre `TT`).
 
 #### 3.3. `novas_make_frame` (1 vez por imagen)
@@ -119,7 +119,7 @@ Aplicando la interpolación lineal y la conversión a `mas` ($\times 1000$) requ
   $$y_p = 0{,}318440 + 0{,}8 \cdot (0{,}318192 - 0{,}318440) = 0{,}3182416'' \approx 0{,}318242'' \longrightarrow \mathbf{318{,}242\text{ mas}}$$
 * **Diferencia rotacional $\text{UT1} - \text{UTC}$:**
   $$\text{UT1} - \text{UTC} = -0{,}0517904 + 0{,}8 \cdot (-0{,}0526037 - (-0{,}0517904)) = -0{,}05244104\text{ s} \approx \mathbf{-0{,}052441\text{ s}}$$
-* **Parámetro `leap` en `novas_set_time`:** `leap = 0` (SuperNOVAS v1.8.0 aplica automáticamente $\text{TAI} - \text{UTC} = 37\text{ s}$ desde su tabla interna).
+* **Parámetro `leap` en `novas_set_time`:** `leap = -1` (SuperNOVAS v1.8.0 aplica automáticamente $\text{TAI} - \text{UTC} = 37\text{ s}$ desde su tabla interna).
 
 ---
 
@@ -221,7 +221,7 @@ La estructura `Fk5Star` del catálogo de `dpot` almacena las coordenadas en épo
    * **Caso `xp` o `yp` en `NaN`/`Inf`:** `prepareFrame` rechaza el dato no finito con `AstroStatus::BadInput` (comprobando también que con descarga desactivada `novas_make_frame` devuelve `-1` ante `xp`/`yp` en `NaN`).
    * **Caso `dut1` en `NaN`/`Inf`:** `prepareFrame` rechaza `dut1` no finito con `AstroStatus::BadInput`, evitando que atraviese sin error `novas_set_time` y contamine con `NaN` el Az/El calculado por `novas_app_to_hor`.
 2. **Invariancia de `leap` en SuperNOVAS v1.8.0:**
-   * Comprobar que `novas_set_time` con `leap = 0` y con `leap = 37` produce exactamente el mismo tiempo terrestre `TT`.
+   * Comprobar que `novas_set_time` con `leap = -1` y con `leap = 37` produce exactamente el mismo tiempo terrestre `TT`.
 3. **Coherencia `NOVAS_TOD` frente a `NOVAS_CIRS`:**
    * Comprobar que `NOVAS_TOD` $\rightarrow$ `NOVAS_TOD` y `NOVAS_CIRS` $\rightarrow$ `NOVAS_CIRS` coinciden, mientras que mezclar `NOVAS_TOD` con `NOVAS_CIRS` introduce un desfase en ascensión recta del orden de la ecuación de los orígenes ($\sim 20'$ en 2026).
 4. **Conversión `Fk5Star` $\rightarrow$ `CatalogStar` con Polaris:**
@@ -263,8 +263,8 @@ En `enum novas_refraction_model` (`novas.h`, líneas `1013–1040`), la API de S
    * **Temperatura ambiente:** medida en estación en grados Celsius ($^\circ\text{C}$), pasada en `make_observer_on_surface` (`novas.h`, línea `2787`).
    * **Humedad relativa:** medida en estación en porcentaje ($\%$), asignada explícitamente en `obs.on_surf.humidity` tras crear el observador (dado que `make_observer_on_surface` no incluye la humedad en su firma).
    * Aunque en `novas_app_to_hor` la humedad tiene un efecto inferior a $1''$ en el óptico, se registran las tres variables (`QFE`, temperatura y humedad) para caracterizar completamente el momento de la observación.
-2. **Pregunta abierta (origen del registro meteorológico):** queda abierta la consulta al ROA sobre si existe un **registro meteorológico propio de la estación** para la noche del `28/10/2026` o si debe tomarse del histórico meteorológico público del ROA (<https://www2.roa.es/cgi-bin/meteosf.cgi>).
-3. **[SUPUESTO] Respaldo con atmósfera estándar (`NOVAS_STANDARD_ATMOSPHERE`):** mientras no se disponga de registros meteorológicos locales de la sesión del `28/10/2026` ni estén integrados en el módulo, se empleará `NOVAS_STANDARD_ATMOSPHERE` como respaldo (registrando el aviso correspondiente en `warnings`, sin bloquear el procesado).
+2. **Registro meteorológico (resuelta por el ROA):** el ROA confirmó que puede buscar los registros meteorológicos si hiciera falta, pero indicó que la refracción ya queda aplicada en las imágenes. No se considera necesario integrar un histórico externo adicional.
+3. **[Decidido] Respaldo con atmósfera estándar (`NOVAS_STANDARD_ATMOSPHERE`):** dado que `horizon.h` no resuelve refracción y la refracción ya viene aplicada en las imágenes, se mantiene `NOVAS_STANDARD_ATMOSPHERE` como modelo de respaldo (registrando el aviso correspondiente en `warnings` cuando falten datos locales, sin bloquear el procesado).
 
 ## Revisión del 15/12
 
@@ -273,3 +273,7 @@ Cambios respecto al diseño aprobado en #58 al integrar SuperNOVAS 1.8.0:
 1. **[Decidido] `REDUCED_ACCURACY` (en lugar de `FULL_ACCURACY`):** el modo `FULL` requiere ficheros externos de efemérides JPL (DE440). `REDUCED_ACCURACY` utiliza las teorías analíticas internas de SuperNOVAS sin dependencias adicionales de datos y ofrece precisión suficiente para el seguimiento al nivel del arcosegundo.
 2. **[Decidido] `RefractionModel` como puntero a función:** en la API de SuperNOVAS 1.8.0 el modelo de refracción se pasa como puntero a función (por ejemplo `novas_optical_refraction` o el modelo con meteorología local), en lugar de un enumerado.
 3. **[Decidido] `leap = -1`:** al no fijarse manualmente los segundos intercalares en cada llamada, SuperNOVAS utiliza su tabla interna actualizada de `TAI - UTC`.
+
+## Revisión del 16/12
+
+- **Registro meteorológico y refracción (respuesta del ROA, 16/12):** los valores de la montura ya están refractados y basta la atmósfera estándar (`NOVAS_STANDARD_ATMOSPHERE`; `docs/contexto_proyecto.md` §9). Se cierra la pregunta abierta sobre el registro meteorológico sin cambios en la implementación.

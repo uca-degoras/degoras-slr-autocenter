@@ -7,8 +7,17 @@ project(degoras_slr_autocenter LANGUAGES CXX)
 set(DPOT_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}" CACHE PATH "Carpeta con databases/, images/ e index/")
 
 # Necesario en la raíz: sin él, ctest ejecutado desde el árbol de compilación raíz no ve los tests de dpot.
-enable_testing()
+include(CTest) # Llama a enable_testing() y define BUILD_TESTING, que usan las librerías para crear sus tests
 
 # Librería del ROA, sin modificar. Define sus tests (UT_*, IT_*, FA_*) con add_test.
 add_subdirectory(libs/dpot)
+
+# Módulos del proyecto.
+add_subdirectory(libs/frame_source)
 add_subdirectory(libs/astrometry)
+
+# Interfaz gráfica Qt Widgets (Qt aislado en apps/gui).
+option(DEGORAS_BUILD_GUI "Compilar la interfaz gráfica Qt 6 (apps/gui)" ON)
+if(DEGORAS_BUILD_GUI)
+    add_subdirectory(apps/gui)
+endif()
