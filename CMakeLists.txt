@@ -19,6 +19,9 @@ add_subdirectory(libs/frame_source)
 add_subdirectory(libs/calibration)
 add_subdirectory(libs/astrometry)
 
+# Salida del seguimiento: tipos y serialización JSON
+add_subdirectory(libs/result)
+
 # Interfaz gráfica Qt Widgets (Qt aislado en apps/gui).
 option(DEGORAS_BUILD_GUI "Compilar la interfaz gráfica Qt 6 (apps/gui)" ON)
 if(DEGORAS_BUILD_GUI)
