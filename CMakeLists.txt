@@ -12,6 +12,9 @@ include(CTest) # Llama a enable_testing() y define BUILD_TESTING, que usan las l
 # Librería del ROA, sin modificar. Define sus tests (UT_*, IT_*, FA_*) con add_test.
 add_subdirectory(libs/dpot)
 
+# Pototypes de tests
+add_subdirectory(prototypes/bench)
+
 # Módulos del proyecto.
 add_subdirectory(libs/frame_source)
 add_subdirectory(libs/astrometry)
