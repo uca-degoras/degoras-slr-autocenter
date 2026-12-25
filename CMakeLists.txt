@@ -14,6 +14,9 @@ add_subdirectory(libs/dpot)
 
 # Módulos del proyecto.
 add_subdirectory(libs/frame_source)
+
+# Calibración por cámara: tipos y carga del JSON de calibraciones
+add_subdirectory(libs/calibration)
 add_subdirectory(libs/astrometry)
 
 # Interfaz gráfica Qt Widgets (Qt aislado en apps/gui).
