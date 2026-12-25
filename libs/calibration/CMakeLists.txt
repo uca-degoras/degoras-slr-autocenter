@@ -4,6 +4,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(degoras_calibration STATIC
     src/load.cpp
+    src/bind.cpp
 )
 add_library(degoras::calibration ALIAS degoras_calibration)
 
@@ -42,7 +43,7 @@ if(BUILD_TESTING)
     # check.h (CHECK, CHECK_NEAR) es el de dpot, como en frame_source.
     set(CALIBRATION_TEST_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/../dpot/testing/support")
 
-    foreach(_name IN ITEMS UT_CalibrationLoad UT_CalibrationConfigFile)
+    foreach(_name IN ITEMS UT_CalibrationLoad UT_CalibrationConfigFile UT_CalibrationBind UT_CalibrationSky)
         add_executable(${_name} tests/${_name}.cpp)
         set_target_properties(${_name} PROPERTIES
             CXX_STANDARD 20
@@ -57,7 +58,8 @@ if(BUILD_TESTING)
         set_tests_properties(${_name} PROPERTIES LABELS "unit" SKIP_RETURN_CODE 77)
     endforeach()
 
-    # Ruta del JSON de calibraciones, relativa a la raíz del repositorio (el test se ejecuta desde ella).
-    target_compile_definitions(UT_CalibrationConfigFile PRIVATE
-        CALIBRATION_JSON_PATH="config/calibration.json")
+    # Ruta del JSON de calibraciones, relativa a la raíz del repositorio (los tests se ejecutan desde ella).
+    foreach(_name IN ITEMS UT_CalibrationConfigFile UT_CalibrationBind UT_CalibrationSky)
+        target_compile_definitions(${_name} PRIVATE CALIBRATION_JSON_PATH="config/calibration.json")
+    endforeach()
 endif()
