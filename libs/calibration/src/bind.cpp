@@ -2,7 +2,8 @@
 // Ninguna función pública lanza: cada una lleva su barrera try/catch (D12).
 
 // C++ INCLUDES
-#include <cmath>        // std::isfinite, std::cos
+#include <cmath>        // std::isfinite, std::cos, std::sin, std::hypot, std::sqrt
+#include <limits>       // std::numeric_limits
 #include <optional>     // std::optional
 #include <string>       // std::string
 #include <string_view>  // std::string_view
@@ -75,6 +76,76 @@ bool outside_frame(FramePoint p, const frame_source::SeriesInfo& s)
 {
     return p.x < -0.5 || p.x > static_cast<double>(s.width) - 0.5 || p.y < -0.5 ||
            p.y > static_cast<double>(s.height) - 0.5;
+}
+
+/// Inversa de §2.2 sobre un modelo (§4.4): (dAz·cos El, dEl) en arcsec -> (dx, dy) en píxeles; dy > 0 hacia abajo.
+/// Vacía si el modelo no tiene escala válida o si algo no es finito.
+std::optional<std::pair<double, double>> invert_model(const dpot::pointing::CameraModel& m, double a, double e)
+{
+    if (!std::isfinite(a) || !std::isfinite(e) || !std::isfinite(m.arcsecPerPixel) || !(m.arcsecPerPixel > 0.0) ||
+        !std::isfinite(m.rollDeg))
+        return std::nullopt;
+    const double r = m.rollDeg * kPi / 180.0;
+    const double ux = a * std::cos(r) - e * std::sin(r);
+    const double uy = a * std::sin(r) + e * std::cos(r);
+    const double dx = (m.mirrored ? -ux : ux) / m.arcsecPerPixel;
+    const double dy = -uy / m.arcsecPerPixel;
+    if (!std::isfinite(dx) || !std::isfinite(dy))
+        return std::nullopt;
+    return std::make_pair(dx, dy);
+}
+
+/// Desplaza `sensor` (receiver_axis, en píxeles de sensor completo) al centro del C-SPAD (§4.4): eje + offset
+/// convertido con la inversa de §2.2 y la escala, el giro y el espejo de la cámara SIN reducir (la reducción se aplica
+/// después, como a cualquier punto). Devuelve false si el offset no es utilizable (el punto queda como error de
+/// configuración, con su motivo). `session` indica que el offset salió de la sesión.
+bool apply_cspad_offset(BoundCalibration& out, const CameraCalibration& cal, const BindOptions& options,
+                        FramePoint& sensor, bool& session)
+{
+    session = false;
+    double daz = 0.0, del = 0.0;
+    if (options.cspad_offset_arcsec)
+    {
+        if (!cal.cspad)
+        {
+            // SUPUESTO: sin bloque cspad la cámara no tiene C-SPAD: receiver_axis es el eje tal cual y el offset de la
+            // sesión se ignora con un aviso.
+            out.warnings.push_back("la cámara no tiene bloque cspad: se ignora el offset del C-SPAD de la sesión");
+            return true;
+        }
+        daz = options.cspad_offset_arcsec->first;
+        del = options.cspad_offset_arcsec->second;
+        session = true;
+    }
+    else if (cal.cspad)
+    {
+        daz = cal.cspad->offset_daz_cos_el_arcsec;
+        del = cal.cspad->offset_del_arcsec;
+    }
+    else
+        return true;
+
+    if (!std::isfinite(daz) || !std::isfinite(del))
+    {
+        out.reasons.push_back("el offset del C-SPAD no es finito");
+        return false;
+    }
+    if (daz == 0.0 && del == 0.0)
+        return true;   // sin offset no cambia nada respecto a lo aprobado (centro del sensor)
+
+    dpot::pointing::CameraModel m;
+    m.arcsecPerPixel = cal.arcsec_per_px.value;
+    m.rollDeg = cal.roll_deg.value;
+    m.mirrored = cal.mirrored;
+    const auto d = invert_model(m, daz, del);
+    if (!d)
+    {
+        out.reasons.push_back("no se puede convertir el offset del C-SPAD a píxeles");
+        return false;
+    }
+    sensor.x += d->first;
+    sensor.y += d->second;
+    return true;
 }
 
 /// El punto manual está ya en píxeles del fotograma tal como lo ve el centroide (reducido si hay reducción).
@@ -152,10 +223,16 @@ void resolve_reference(BoundCalibration& out, const CameraCalibration& cal, cons
                 status = ParamStatus::Measured;
                 origin = ReferenceOrigin::Session;
             }
-            if (name == "receiver_axis" && cal.cspad &&
-                (cal.cspad->offset_daz_cos_el_arcsec != 0.0 || cal.cspad->offset_del_arcsec != 0.0))
-                out.warnings.push_back(
-                    "el offset del C-SPAD del JSON no se aplica todavía: receiver_axis es el eje supuesto (§4.4)");
+            // receiver_axis es el centro del C-SPAD: el eje supuesto más el offset (§4.4, D17). El estado sigue siendo
+            // el del punto (assumed): el offset es un valor configurado, no una medida.
+            if (name == "receiver_axis")
+            {
+                bool session = false;
+                if (!apply_cspad_offset(out, cal, options, sensor, session))
+                    unusable = true;
+                else if (session)
+                    origin = ReferenceOrigin::Session;   // SUPUESTO: el offset de la sesión marca el origen como sesión
+            }
         }
     }
 
@@ -302,59 +379,71 @@ BoundCalibration bind(const CalibrationSet& set, const frame_source::SeriesInfo&
 // ---------------------------------------------------------------------------------------------------------------------
 // CONVERSIÓN
 
+namespace
+{
+
+/// Conversión de un desplazamiento (dx, dy) en píxeles del fotograma a cielo (§2.2, §8). Es el núcleo común de to_sky
+/// (centroide − referencia) y de deviation_between (from − to).
+SkyOffset sky_from_delta(const BoundCalibration& bound, double dx, double dy, const std::optional<Elevation>& elevation,
+                         const BindOptions& options)
+{
+    SkyOffset sky;
+    if (!std::isfinite(dx) || !std::isfinite(dy))
+    {
+        sky.daz_reason = DazReason::InvalidInput;
+        return sky;
+    }
+    if (!bound.model)
+    {
+        sky.daz_reason = DazReason::CalibrationWithheld;
+        return sky;
+    }
+
+    // §2.2: la rotación la hace frameToMount de dpot.
+    const dpot::pointing::MountOffset m = dpot::pointing::frameToMount(*bound.model, dx, dy);
+    if (!std::isfinite(m.dAzCosEl) || !std::isfinite(m.dEl))
+    {
+        sky.daz_reason = DazReason::InvalidInput;
+        return sky;
+    }
+    sky.dAzCosEl_arcsec = m.dAzCosEl;
+    sky.dEl_arcsec = m.dEl;
+
+    // dAz = dAzCosEl / cos(El), solo con una elevación válida y por debajo del umbral (§8.2, §8.3, §13).
+    if (!elevation || !std::isfinite(elevation->rad) || elevation->rad < 0.0 || elevation->rad > kPi / 2.0 + kAngleEps)
+    {
+        sky.daz_reason = DazReason::ElevationUnavailable;
+        return sky;
+    }
+    // SUPUESTO: un umbral no finito se sustituye por el valor por defecto.
+    const double max_deg = std::isfinite(options.max_elevation_for_daz_deg) ? options.max_elevation_for_daz_deg
+                                                                             : kDefaultMaxElevationDeg;
+    const double cos_el = std::cos(elevation->rad);
+    if (elevation->rad > max_deg * kPi / 180.0 + kAngleEps || cos_el < kMinCosEl)
+    {
+        sky.daz_reason = DazReason::NearZenith;
+        return sky;
+    }
+    const double daz = m.dAzCosEl / cos_el;
+    if (!std::isfinite(daz))
+    {
+        sky.daz_reason = DazReason::NearZenith;
+        return sky;
+    }
+    sky.dAz_arcsec = daz;
+    sky.daz_reason = DazReason::None;
+    sky.elevation_source = elevation->source;
+    return sky;
+}
+
+}   // namespace
+
 SkyOffset to_sky(const BoundCalibration& bound, double x, double y, const std::optional<Elevation>& elevation,
                  const BindOptions& options) noexcept
 {
-    SkyOffset sky;
     try
     {
-        if (!std::isfinite(x) || !std::isfinite(y))
-        {
-            sky.daz_reason = DazReason::InvalidInput;
-            return sky;
-        }
-        if (!bound.model)
-        {
-            sky.daz_reason = DazReason::CalibrationWithheld;
-            return sky;
-        }
-
-        // §2.2: (dx, dy) = centroide − referencia, y la rotación la hace frameToMount de dpot.
-        const dpot::pointing::MountOffset m =
-            dpot::pointing::frameToMount(*bound.model, x - bound.ref_x_px, y - bound.ref_y_px);
-        if (!std::isfinite(m.dAzCosEl) || !std::isfinite(m.dEl))
-        {
-            sky.daz_reason = DazReason::InvalidInput;
-            return sky;
-        }
-        sky.dAzCosEl_arcsec = m.dAzCosEl;
-        sky.dEl_arcsec = m.dEl;
-
-        // dAz = dAzCosEl / cos(El), solo con una elevación válida y por debajo del umbral (§8.2, §8.3, §13).
-        if (!elevation || !std::isfinite(elevation->rad) || elevation->rad < 0.0 || elevation->rad > kPi / 2.0 + kAngleEps)
-        {
-            sky.daz_reason = DazReason::ElevationUnavailable;
-            return sky;
-        }
-        // SUPUESTO: un umbral no finito se sustituye por el valor por defecto.
-        const double max_deg = std::isfinite(options.max_elevation_for_daz_deg) ? options.max_elevation_for_daz_deg
-                                                                                 : kDefaultMaxElevationDeg;
-        const double cos_el = std::cos(elevation->rad);
-        if (elevation->rad > max_deg * kPi / 180.0 + kAngleEps || cos_el < kMinCosEl)
-        {
-            sky.daz_reason = DazReason::NearZenith;
-            return sky;
-        }
-        const double daz = m.dAzCosEl / cos_el;
-        if (!std::isfinite(daz))
-        {
-            sky.daz_reason = DazReason::NearZenith;
-            return sky;
-        }
-        sky.dAz_arcsec = daz;
-        sky.daz_reason = DazReason::None;
-        sky.elevation_source = elevation->source;
-        return sky;
+        return sky_from_delta(bound, x - bound.ref_x_px, y - bound.ref_y_px, elevation, options);
     }
     catch (...)
     {
@@ -381,6 +470,77 @@ Deviation to_deviation(const BoundCalibration& bound, double x, double y, const 
         dev.sky.reset();
     }
     return dev;
+}
+
+Deviation deviation_between(const BoundCalibration& bound, double x_from, double y_from, double x_to, double y_to,
+                            const std::optional<Elevation>& elevation, const BindOptions& options,
+                            std::string reference_used) noexcept
+{
+    Deviation dev;
+    try
+    {
+        dev.dx_px = x_from - x_to;
+        dev.dy_px = y_from - y_to;
+        dev.reference_used = std::move(reference_used);
+        // Misma regla que to_deviation: sin modelo o con un valor no finito, solo píxeles.
+        if (bound.model && std::isfinite(x_from) && std::isfinite(y_from) && std::isfinite(x_to) &&
+            std::isfinite(y_to))
+            dev.sky = sky_from_delta(bound, dev.dx_px, dev.dy_px, elevation, options);
+    }
+    catch (...)
+    {
+        dev.sky.reset();
+    }
+    return dev;
+}
+
+std::optional<std::pair<double, double>> sky_to_px(const BoundCalibration& bound, double dAzCosEl_arcsec,
+                                                   double dEl_arcsec) noexcept
+{
+    try
+    {
+        if (!bound.model)
+            return std::nullopt;
+        return invert_model(*bound.model, dAzCosEl_arcsec, dEl_arcsec);
+    }
+    catch (...)
+    {
+        return std::nullopt;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// INCERTIDUMBRE (§9)
+
+CalibrationBound calibration_bound(const CameraCalibration& calibration, double offset_arcsec) noexcept
+{
+    CalibrationBound out;
+    try
+    {
+        const Param& scale = calibration.arcsec_per_px;
+        const Param& roll = calibration.roll_deg;
+        out.complete = scale.sigma.has_value() && roll.sigma.has_value();
+        // SUPUESTO: «usadas» son las sigma presentes; con alguna ausente la cota es incompleta y nunca estadística.
+        out.statistical = out.complete && scale.sigma_kind == SigmaKind::Dispersion1Sigma &&
+                          roll.sigma_kind == SigmaKind::Dispersion1Sigma;
+        if (!std::isfinite(offset_arcsec) || !(scale.value > 0.0))
+        {
+            out.sigma_arcsec = std::numeric_limits<double>::quiet_NaN();
+            out.complete = false;
+            out.statistical = false;
+            return out;
+        }
+        const double d = std::fabs(offset_arcsec);
+        // §9.1: el giro rota el vector (error perpendicular, sigma_r en radianes) y la escala lo estira.
+        const double sigma_giro = roll.sigma ? d * (*roll.sigma) * kPi / 180.0 : 0.0;
+        const double sigma_escala = scale.sigma ? d * (*scale.sigma) / scale.value : 0.0;
+        out.sigma_arcsec = std::sqrt(sigma_giro * sigma_giro + sigma_escala * sigma_escala);
+        return out;
+    }
+    catch (...)
+    {
+        return CalibrationBound{};
+    }
 }
 
 }   // namespace degoras::calibration
