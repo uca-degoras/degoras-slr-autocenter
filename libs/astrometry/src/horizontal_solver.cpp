@@ -175,7 +175,7 @@ AstroStatus HorizontalSolver::prepareFrame(
 
     const double sec_since_unix = (jd_utc - kUnixEpochJd) * 86400.0;
     const auto ns = static_cast<std::int64_t>(std::llround(sec_since_unix * 1.0e9));
-    const auto tp = std::chrono::system_clock::time_point(std::chrono::nanoseconds(ns));
+    const auto tp = std::chrono::system_clock::time_point(std::chrono::duration_cast<std::chrono::system_clock::duration>(std::chrono::nanoseconds(ns)));
     return prepareFrame(tp, eop_day0, eop_day1);
 }
 
