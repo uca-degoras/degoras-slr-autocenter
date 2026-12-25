@@ -92,15 +92,19 @@ void test_enum_out_of_range()
     r.vector->freshness = static_cast<trk::Freshness>(5);
     r.transition = trk::Transition{};
     r.transition->reset = static_cast<trk::ResetReason>(40);
+    r.calibration_state = static_cast<cal::CalibrationState>(99);
+    r.vector->daz_reason = static_cast<cal::DazReason>(99);
     const json j = serialize(r);
     CHECK(j["track_state"].is_null() && j["mode"].is_null() && j["reference"]["origin"].is_null());
     CHECK(j["vector"]["freshness"].is_null() && j["transition"]["reset"].is_null());
     CHECK(has_warning(j, "track_state") && has_warning(j, "mode") && has_warning(j, "reference.origin"));
     CHECK(has_warning(j, "vector.freshness") && has_warning(j, "transition.reset"));
+    CHECK(j["calibration_state"].is_null() && j["vector"]["daz_reason"].is_null());
+    CHECK(has_warning(j, "calibration_state") && has_warning(j, "vector.daz_reason"));
 }
 
-/// Enumeradores que existen en `calibration` y no en el contrato de salida: null con aviso (SUPUESTO), no se publican.
-void test_not_in_contract()
+/// InvalidOptions e InvalidInput están en el contrato (§2, 24/12/2026): salen como texto, sin aviso.
+void test_new_calibration_values()
 {
     FrameResult r = nominal();
     r.calibration_state = cal::CalibrationState::InvalidOptions;
@@ -111,9 +115,9 @@ void test_not_in_contract()
     d.sky = s;
     r.laser_beam.correction = d;
     const json j = serialize(r);
-    CHECK(j["calibration_state"].is_null() && j["vector"]["daz_reason"].is_null());
-    CHECK(j["laser_beam"]["correction"]["daz_reason"].is_null());
-    CHECK(has_warning(j, "InvalidOptions") && has_warning(j, "InvalidInput"));
+    CHECK(j["calibration_state"] == "InvalidOptions" && j["vector"]["daz_reason"] == "InvalidInput");
+    CHECK(j["laser_beam"]["correction"]["daz_reason"] == "InvalidInput");
+    CHECK(j["warnings"].empty());
 }
 
 /// Ninguna entrada hace lanzar a to_json, y siempre sale JSON válido.
@@ -161,7 +165,7 @@ int main()
 {
     test_non_finite();
     test_enum_out_of_range();
-    test_not_in_contract();
+    test_new_calibration_values();
     test_never_throws();
     std::puts("UT_ResultRobust: OK");
     return 0;
