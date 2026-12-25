@@ -81,8 +81,8 @@ Nada se sube directamente a `main`: rama propia → pull request → una aprobac
 | `clang64-rel` | clang64 (`clang`/`clang++`) | Release | `x64-mingw-clang-dynamic-release` |
 
 ### Comandos
-Deben lanzarse desde la raíz del repositorio y desde su lanzador correspondiente.
-Véae `<preset>` como uno de los cuatro mostrados en la anterior tabla.
+Deben lanzarse desde la raíz del repositorio.
+Véase `<preset>` como uno de los cuatro mostrados en la anterior tabla.
 
 
 Muestra la lista de presets disponibles:
