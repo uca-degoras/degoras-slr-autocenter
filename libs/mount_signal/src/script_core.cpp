@@ -56,7 +56,9 @@ public:
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (by_frame_)
-                return evaluate(static_cast<std::int64_t>(index), 0);
+                // Se acota antes de convertir: un índice mayor que INT64_MAX daría un valor negativo (conversión sin
+                // definir antes de C++20 y sin sentido aquí).
+                return evaluate(static_cast<std::int64_t>(std::min<std::uint64_t>(index, INT64_MAX)), 0);
             if (time.quality == frame_source::TimeQuality::Unknown || !time.utc || !utc_in_range(*time.utc))
                 return last_;   // SUPUESTO: fotograma sin hora en un guion por hora: repite la lectura anterior
             const std::int64_t u = clamp_uncertainty(time.uncertainty).count();
@@ -102,8 +104,16 @@ private:
             }
             else if (e.pos <= t)   // el enlace se evalúa en la hora del fotograma, no en la ventana
             {
-                link_down = e.kind == Kind::LinkDown;
-                down_at = e.pos;
+                // El instante del corte es el de la TRANSICIÓN a link_down: dos link_down seguidos sin link_up no lo
+                // reinician (si no, un corte largo parecería siempre recién empezado y no superaría el timeout).
+                if (e.kind == Kind::LinkDown)
+                {
+                    if (!link_down)
+                        down_at = e.pos;
+                    link_down = true;
+                }
+                else
+                    link_down = false;
             }
         }
         // Corte: con hora, solo cuenta si dura más que el timeout por defecto (SUPUESTO: 1 s, el de SignalParams);
@@ -142,11 +152,16 @@ std::shared_ptr<SignalCore> make_script_core(SignalId id, const std::filesystem:
             line = trim(line);
             if (line.empty() || line[0] == '#')   // los comentarios son líneas completas (§6)
                 continue;
+            const std::string where = "línea " + std::to_string(n) + ": ";
+            if (line.back() == ',')   // «mount, frame:10, active,»: std::getline no daría un cuarto campo y pasaría por buena
+            {
+                warnings.push_back(where + "coma final, se ignora");
+                continue;
+            }
             std::vector<std::string> f;
             std::stringstream ss(line);
             for (std::string part; std::getline(ss, part, ',');)
                 f.push_back(trim(part));
-            const std::string where = "línea " + std::to_string(n) + ": ";
             if (f.size() != 3)
             {
                 warnings.push_back(where + "mal formada, se ignora");

@@ -26,12 +26,22 @@ public:
         // SUPUESTO: un parámetro no positivo no tiene sentido (el corte saltaría siempre o el historial no guardaría
         // nada): se usa el valor por defecto y se avisa.
         const SignalParams defaults;
+        // Techo de 24 h (SUPUESTO) antes de convertir a nanosegundos: un valor enorme desbordaría la conversión y las
+        // comparaciones con el reloj. Es el mismo techo que la incertidumbre de un fotograma (clamp_uncertainty).
+        constexpr std::chrono::milliseconds kCeiling = std::chrono::hours(24);
+        if (params_.link_timeout > kCeiling)
+            params_.link_timeout = kCeiling, warn("link_timeout mayor de 24 h: se acota a 24 h");
+        if (params_.history > kCeiling)
+            params_.history = kCeiling, warn("history mayor de 24 h: se acota a 24 h");
+        if (params_.max_delay > kCeiling)
+            params_.max_delay = kCeiling, warn("max_delay mayor de 24 h: se acota a 24 h");
         if (params_.link_timeout <= std::chrono::milliseconds::zero())
             params_.link_timeout = defaults.link_timeout, warn("link_timeout no positivo: se usa el valor por defecto");
         if (params_.history <= std::chrono::milliseconds::zero())
             params_.history = defaults.history, warn("history no positivo: se usa el valor por defecto");
         if (params_.max_delay < std::chrono::milliseconds::zero())
             params_.max_delay = defaults.max_delay, warn("max_delay negativo: se usa el valor por defecto");
+        config_warnings_ = log_.all();   // sobreviven a reset(), como en ScriptCore y UnconfiguredCore
         ref_ = clock_->now();
     }
 
@@ -91,6 +101,8 @@ public:
             last_value_ = false;
             stats_ = {};
             log_.clear();
+            for (const std::string& w : config_warnings_)
+                log_.add(w);   // los avisos de configuración no se borran: la configuración sigue siendo la misma
             ref_ = clock_->now();
         }
         catch (...)
@@ -197,7 +209,10 @@ private:
     /// Reglas 1 y 2 de §3.4: Active si el estado fue Active en algún instante de [utc − u, utc + u].
     bool active_in_window(SysTime utc, std::chrono::nanoseconds uncertainty) const
     {
-        const auto u = std::chrono::duration_cast<SysTime::duration>(clamp_uncertainty(uncertainty));
+        // Redondeo conservador: la ventana nunca se estrecha. El borde inferior es utc − u, y el redondeo hacia abajo
+        // de ese borde equivale a restar ceil(u); el superior es utc + u redondeado hacia arriba, también con ceil(u).
+        // (duration_cast truncaría hacia cero y, con un reloj de 100 ns, dejaría fuera hasta 99 ns de ventana.)
+        const auto u = std::chrono::ceil<SysTime::duration>(clamp_uncertainty(uncertainty));
         const SysTime lo = utc - u, hi = utc + u;
         bool at_lo = false;   // sin mensajes anteriores: Inactive
         for (const Entry& e : history_)
@@ -222,6 +237,7 @@ private:
     SteadyTime ref_{};
     SignalStats stats_;
     WarningLog log_;
+    std::vector<std::string> config_warnings_;
 };
 
 }   // namespace
@@ -231,6 +247,10 @@ std::shared_ptr<SignalCore> make_message_core(SignalId id, SignalParams params, 
 {
     try
     {
+        // Sin reloj (solo si no hubo memoria para el reloj por defecto) no se puede medir el corte: la señal queda sin
+        // configurar, con aviso, y no se desreferencia nada.
+        if (!clock)
+            return make_unconfigured_core({"no hay reloj para la señal por mensajes: queda sin configurar"});
         auto core = std::make_shared<MessageCore>(id, params, std::move(clock));
         sink = core;
         return core;

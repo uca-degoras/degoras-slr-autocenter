@@ -55,8 +55,9 @@ std::shared_ptr<SignalCore> make_message_core(SignalId id, SignalParams params, 
                                               std::shared_ptr<MessageSink>& sink) noexcept;
 std::shared_ptr<SignalCore> make_script_core(SignalId id, const std::filesystem::path& path) noexcept;
 
-/// SUPUESTO: se aceptan horas entre 1970-01-01 y 2200-01-01; fuera de ese rango (o con desbordamiento posible) la hora
-/// se considera imposible.
+/// SUPUESTO: se aceptan horas estrictamente posteriores a 1970-01-01T00:00:00Z (así una hora sin inicializar, SysTime{},
+/// cuenta como imposible) y anteriores a 2200-01-01; fuera de ese rango (o con desbordamiento posible) la hora se
+/// considera imposible.
 bool utc_in_range(std::chrono::system_clock::time_point t) noexcept;
 
 /// Valor absoluto de la incertidumbre de un fotograma, acotado a 24 h (SUPUESTO): evita desbordar la hora y el UB de
@@ -69,7 +70,8 @@ inline std::chrono::nanoseconds clamp_uncertainty(std::chrono::nanoseconds u) no
     return u.count() < 0 ? -u : u;
 }
 
-/// Hora UTC del texto «2026-10-28T19:18:06.105Z» (milisegundos opcionales). False si no es válida.
+/// Hora UTC del texto «2026-10-28T19:18:06.105Z» (milisegundos opcionales). False si no es válida o si el año queda fuera
+/// de 1970 ≤ año < 2200 (se comprueba antes de calcular nada, sin desbordar).
 bool parse_utc(const std::string& text, std::chrono::system_clock::time_point& out) noexcept;
 
 }   // namespace degoras::mount_signal::detail
