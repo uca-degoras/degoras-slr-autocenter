@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
 #include <thread>
 
@@ -155,6 +156,44 @@ void test_script_errors_do_not_throw()
     }
 }
 
+/// Punto 3a: una coma final no pasa por buena; la línea se descarta con aviso.
+void test_trailing_comma()
+{
+    TempFile f("mount, frame:10, active,\nmount, frame:20, active\n");
+    auto m = make_scripted_mount(f.path());
+    CHECK(!is_active(m->read(no_time(), 15)));   // la línea de la coma final no creó el evento del fotograma 10
+    CHECK(is_active(m->read(no_time(), 20)));
+    const auto w = m->warnings();
+    CHECK(w.size() == 1 && w[0].find("línea 1") != std::string::npos && w[0].find("coma final") != std::string::npos);
+}
+
+/// Punto 3b: dos link_down seguidos sin link_up no reinician el instante del corte.
+void test_repeated_link_down()
+{
+    TempFile f("mount, 2026-10-28T19:18:10.000Z, link_down\nmount, 2026-10-28T19:18:12.000Z, link_down\n"
+               "mount, 2026-10-28T19:18:14.000Z, link_up\n");
+    auto m = make_scripted_mount(f.path());
+    CHECK(!m->read(frame(10500), 0).link_lost);   // aún dentro del timeout de 1 s desde las 19:18:10
+    CHECK(m->read(frame(11500), 0).link_lost);
+    // Con el segundo link_down (19:18:12) el corte lleva 0,5 s desde él, pero 2,5 s desde el primero: sigue perdido.
+    CHECK(m->read(frame(12500), 0).link_lost);
+    CHECK(m->read(frame(13999), 0).link_lost);
+    CHECK(!m->read(frame(14000), 0).link_lost);   // link_up
+    // Un link_up intermedio sí reinicia: nuevo corte, nuevo instante.
+    TempFile g("mount, frame:1, link_down\nmount, frame:2, link_up\nmount, frame:3, link_down\n");
+    auto n = make_scripted_mount(g.path());
+    CHECK(n->read(no_time(), 1).link_lost && !n->read(no_time(), 2).link_lost && n->read(no_time(), 3).link_lost);
+}
+
+/// Punto 3c: el índice se acota antes del static_cast (sin él, UINT64_MAX daría −1 y se perdería el evento).
+void test_huge_index()
+{
+    TempFile f("mount, frame:5, active\n");
+    auto m = make_scripted_mount(f.path());
+    CHECK(is_active(m->read(no_time(), std::numeric_limits<std::uint64_t>::max())));
+    CHECK(is_active(m->read(no_time(), static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) + 1)));
+}
+
 void test_laser_script()
 {
     TempFile f(kUtcScript);
@@ -214,6 +253,9 @@ int main()
     test_frame_script();
     test_deterministic();
     test_script_errors_do_not_throw();
+    test_trailing_comma();
+    test_repeated_link_down();
+    test_huge_index();
     test_laser_script();
     test_manual();
     test_manual_threads();

@@ -166,6 +166,28 @@ void test_laser_window()
     CHECK(ml.signal->read(no_time(), 0) == tr::LaserFiringStatus::Inactive);
 }
 
+/// Punto 5: la ventana no se estrecha al pasar la incertidumbre a la precisión del reloj del sistema. Con una
+/// incertidumbre de medio tic + 1 ns, el redondeo por truncamiento la dejaba en 0 y perdía un mensaje que cae en el
+/// borde (con relojes de 1 ns el caso no distingue y solo comprueba que no se rompe).
+void test_window_rounds_outwards()
+{
+    using Dur = SysTime::duration;
+    const auto tick = std::chrono::duration_cast<frame_source::Nanos>(Dur(1));
+    const frame_source::Nanos u = tick / 2 + frame_source::Nanos(1);
+    const SysTime frame_utc = at(1000);
+
+    {   // Active justo después del fotograma (un tic): cae dentro del borde superior redondeado hacia arriba.
+        auto mm = make_message_mount(SignalParams{}, std::make_shared<ManualClock>());
+        mm.sink->push(msg(kMount, false, 0, 1));
+        mm.sink->push(SignalMessage{kMount, true, frame_utc + Dur(1), 2});
+        frame_source::FrameTime ft;
+        ft.utc = frame_utc;
+        ft.uncertainty = u;
+        ft.quality = frame_source::TimeQuality::Measured;
+        CHECK(is_active(mm.signal->read(ft, 0)));
+    }
+}
+
 }   // namespace
 
 int main()
@@ -179,6 +201,7 @@ int main()
     test_malformed_and_unknown();
     test_history_prune();
     test_laser_window();
+    test_window_rounds_outwards();
     std::puts("UT_MountSignalWindow: OK");
     return 0;
 }
