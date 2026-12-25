@@ -1,9 +1,9 @@
 # Contrato de las señales externas (`mount_signal`)
 
-**Estado:** borrador (14/12/2026; con las decisiones de Juan del 14/12/2026 aplicadas) · **Autor del diseño:** Juan, con Guille (equipo de imagen y apuntado) · **Revisores:** Adrián, Jose
+**Estado:** aprobado (PR #69 del oficial; con las decisiones de Juan del 14/12/2026 aplicadas) · **Autor del diseño:** Juan, con Guille (equipo de imagen y apuntado) · **Revisores:** Adrián, Jose
 **Issue:** «Contrato de las señales externas (señal de montura y `laser_firing`)» (issue 5 de `docs/plan-issues.md`; #18 en GitHub), milestone *Fase 1 – Contratos*.
 **Requisitos que cubre:** `docs/contexto_proyecto.md` §5 (señal «montura aplicando offsets / en tránsito») y §8.6 (`mount_signal`, ampliada a señales externas, incluida la futura `laser_firing`).
-**Depende de:** la issue 4 (`docs/diseno/estados.md`, aprobado, PR #13 del oficial). Usa también `docs/diseno/fuente_fotogramas.md` (`FrameTime`, §2.3), `docs/diseno/contrato_salida.md` (campos `mount_signal`, `mount_link_lost` y `laser_firing`, aprobado, PR #32 del oficial) y `docs/diseno/arquitectura.md` (módulo `mount_signal`, D7, D12; borrador, PR #34 del oficial).
+**Depende de:** la issue 4 (`docs/diseno/estados.md`, aprobado, PR #13 del oficial). Usa también `docs/diseno/fuente_fotogramas.md` (`FrameTime`, §2.3), `docs/diseno/contrato_salida.md` (campos `mount_signal`, `mount_link_lost` y `laser_firing`, aprobado, PR #32 del oficial) y `docs/diseno/arquitectura.md` (módulo `mount_signal`, D7, D12; aprobado, PR #34 del oficial).
 
 ## Cómo leer este documento
 
@@ -241,6 +241,8 @@ class Clock {
 public:
     virtual ~Clock() = default;
     virtual std::chrono::steady_clock::time_point now() const noexcept = 0;
+    // Hora UTC actual: la necesita la regla 7 de §3.4 (mensaje tardío). Por defecto, system_clock.
+    virtual std::chrono::system_clock::time_point utc_now() const noexcept { return std::chrono::system_clock::now(); }
 };
 
 struct SignalParams {
@@ -271,6 +273,7 @@ public:
 
     virtual void reset() noexcept = 0;                  // nueva sesión o cambio de serie
     virtual SignalStats stats() const noexcept = 0;
+    virtual std::vector<std::string> warnings() const noexcept = 0;   // los últimos 64 avisos
 };
 
 // Señal informativa. Mismas reglas; no devuelve indicador de corte (§4).
@@ -280,6 +283,7 @@ public:
     virtual tracking::LaserFiringStatus read(const frame_source::FrameTime& time, std::uint64_t index) noexcept = 0;
     virtual void reset() noexcept = 0;
     virtual SignalStats stats() const noexcept = 0;
+    virtual std::vector<std::string> warnings() const noexcept = 0;   // los últimos 64 avisos
 };
 
 // Resultados de las fábricas que dan acceso a su control (ver MessageSink y ManualControl, abajo).
@@ -325,9 +329,13 @@ Notas:
 - **Quién llama.** El hilo de procesado llama a `read()` una vez por fotograma, antes de pasar el `StepInput` a la máquina (`arquitectura.md` §4, paso 2: «`core` pregunta a `mount_signal` por su estado»). `MountReading.status` y `.link_lost` van tal cual a `StepInput.mount` y `StepInput.mount_link_lost` (`estados.md` §11), y de ahí al resultado.
 - **Qué devuelve con la señal no configurada [Decidido, 14/12/2026].** `read()` devuelve y publica `NotConfigured`, con `link_lost = false`. La máquina lo trata como inactiva (`estados.md` fila 20 de §8) y el resultado publica `NotConfigured` (`contrato_salida.md` §2). Resolución en §9.
 - **Hilos.** `push()` puede llamarse desde un hilo del transporte, distinto del de procesado: la implementación por mensajes protege su estado con un `std::mutex`. Es lo mismo que se propone para el hilo de captura de la fuente (`arquitectura.md` §6.1): el hilo vive **dentro** de la implementación.
-- **Reloj.** El temporizador del corte usa `Clock` (monótono), inyectable en los tests, como pide `estados.md` §6.2. El `Clock` de `fuente_fotogramas.md` vive con las implementaciones de la fuente (`PacedSource`), que `mount_signal` no puede incluir (solo depende de `result`, **[Decidido, D7]**), por eso aquí hay una interfaz mínima propia. **[Propuesta]** (solo `now()`; **[Decidido]** no depender de `frame_source`): mover `Clock` a un sitio común (por ejemplo `frame_source_api`) para que lo compartan la fuente y `mount_signal` se decide al implementar.
+- **`Clock::utc_now()` **[Decidido, 24/12/2026]**.** El temporizador del corte usa `now()` (monótono), pero la regla 7 de §3.4 (mensaje «tardío») compara la **llegada** con la hora UTC del mensaje, y eso necesita la hora UTC actual. Por eso `Clock` tiene también `utc_now()`, que por defecto es `system_clock::now()` y que los tests controlan junto con `now()`.
+- **`warnings()` **[Decidido, 24/12/2026]**.** `MountSignal` y `LaserFiring` devuelven con `warnings()` los **últimos 64 avisos** (error de configuración de una fábrica, mensaje tardío, línea ignorada del fichero de eventos…). Es donde se publican los avisos que §5 y §6 prometen sin decir dónde.
+- **Reloj.** El temporizador del corte usa `Clock` (monótono), inyectable en los tests, como pide `estados.md` §6.2. El `Clock` de `fuente_fotogramas.md` vive con las implementaciones de la fuente (`PacedSource`), que `mount_signal` no puede incluir (solo depende de `result`, **[Decidido, D7]**), por eso aquí hay una interfaz mínima propia. **[Propuesta]** (`now()` y `utc_now()`; **[Decidido]** no depender de `frame_source`): mover `Clock` a un sitio común (por ejemplo `frame_source_api`) para que lo compartan la fuente y `mount_signal` se decide al implementar.
 - **Dependencias de cabeceras.** `FrameTime` es de `frame_source` (interfaz); `tracking::StepInput` ya la usa, así que llega a `mount_signal` a través de `result`. No se añade ninguna dependencia nueva a `mount_signal`.
 - **Sin excepciones.** Un mensaje mal formado, un fichero de eventos que no se puede leer, una hora ilegible o una cola llena no lanzan: la señal pasa a `NotConfigured`/`Inactive` según el caso, con un aviso, y se sigue procesando (`estados.md` §13, test 10).
+- **Horas aceptadas y límites **[Decidido, 25/12/2026]**.** Una hora UTC (la de un mensaje o la de una línea del fichero de eventos) solo es válida si es **posterior a 1970-01-01T00:00:00Z** (límite inferior exclusivo: una hora sin inicializar cuenta como imposible) y **anterior a 2200-01-01T00:00:00Z**; el año se comprueba antes de calcular nada. Una hora fuera de rango se trata como mal formada: el mensaje se descarta y la línea del fichero se ignora, con un aviso. `link_timeout`, `history` y `max_delay` se acotan a **24 h** (con aviso) y los no positivos se sustituyen por el valor por defecto (con aviso). Los avisos de configuración **sobreviven a `reset()`**. Sin reloj (solo si no hubo memoria para el reloj por defecto) la señal por mensajes queda `NotConfigured`, con aviso.
+- **Ventana de asociación y fichero de eventos **[Decidido, 25/12/2026]**.** Al pasar la incertidumbre del fotograma a la precisión del reloj del sistema se redondea hacia fuera (borde inferior hacia abajo, superior hacia arriba): la ventana nunca se estrecha. En el fichero de eventos una línea con coma final se ignora con aviso, y varios `link_down` seguidos sin `link_up` no reinician el instante del corte (cuenta desde el primero).
 - **Fábricas y control.** `make_manual_*` y `make_message_*` devuelven la señal **y** el acceso a su control (`ManualControl` o `MessageSink`), compartido con `std::shared_ptr` para que la GUI, el transporte o el test lo conserven aunque la señal se entregue a `core`. Todas son `noexcept`: con un error de configuración devuelven una señal `NotConfigured` y un aviso, nunca un puntero nulo.
 - **`index`.** Solo lo usa la implementación por guion (§6) cuando el fichero de eventos va por índice de fotograma; las demás lo ignoran.
 
@@ -380,7 +388,7 @@ Enlaza con `estados.md` §13, test 4 («Señal de montura (D9)»). Datos sintét
 | Sin configurar → `NotConfigured`, `link_lost = false` (`estados.md` §6.2, fila 20) | `make_unconfigured_mount()`: todas las lecturas dan `NotConfigured` |
 | Nivel: un mensaje perdido se corrige con el siguiente (§3.1) | Secuencia con `seq` con huecos: el estado converge al del siguiente mensaje y `gaps` cuenta el hueco |
 | Latido y corte (§3.3, `estados.md` §6.2) | `Clock` controlado: sin mensajes durante `link_timeout − ε` → se conserva el último valor y `link_lost = false`; durante `link_timeout + ε` → `Inactive` y `link_lost = true`; un mensaje válido lo restaura |
-| Corte mientras estaba `Active` (`estados.md` §6.2, fila 21) | Tras el corte, la lectura es `Inactive` + `link_lost`; al pasarla a la máquina, equivale a una desactivación (prueba de integración con `TrackingMachine`, filas 19 y 21) |
+| Corte mientras estaba `Active` (`estados.md` §6.2, fila 21) | Tras el corte, la lectura es `Inactive` + `link_lost`; al pasarla a la máquina, equivale a una desactivación (prueba de integración con `TrackingMachine`, filas 19 y 21). **[Decidido, 24/12/2026]**: esa prueba se hace en la issue 18 (`libs/core`), porque la máquina es de `core` y `mount_signal` solo depende de `result`; aquí se comprueba que la lectura rellena `StepInput.mount` y `StepInput.mount_link_lost` |
 | Asociación a fotogramas (§3.4, reglas 1 y 2) | Mensajes `Active` entre `t1` y `t2`; fotogramas con `utc` y `u` dentro, fuera y en el borde: `Active` solo si la ventana `[utc − u, utc + u]` toca el intervalo |
 | Sin hora (§3.4, regla 3) | `quality = Unknown`: devuelve el último valor |
 | Orden, duplicados y mensajes fuera de orden (§3.4, regla 6) | Se descartan y se cuentan; el estado no retrocede |
@@ -389,10 +397,10 @@ Enlaza con `estados.md` §13, test 4 («Señal de montura (D9)»). Datos sintét
 | Sin excepciones ni cierres (`estados.md` §13, test 10) | Inyección de fallos: fichero de eventos ilegible, mensajes enormes, horas imposibles, `seq` aleatorios. Nada escapa y la máquina sigue |
 | Manual (§6a) | `set_active(true/false)` desde otro hilo mientras otro llama a `read()`; sin carreras (con `-fsanitize=thread` si el entorno lo permite) |
 | Por guion (§6b) | Eventos por hora y por índice; `link_down`/`link_up`; resultados idénticos en dos ejecuciones |
-| Integración (`estados.md` §13, test 4) | `scripted + TrackingMachine`: la señal activa fuerza `Unstable`/`MountSignal` en `Tracking`, congela contadores en `Searching` y `Lost`, y al desactivarse hay holdoff (`Settling`) y luego `S` estables |
+| Integración (`estados.md` §13, test 4) | `scripted + TrackingMachine`: la señal activa fuerza `Unstable`/`MountSignal` en `Tracking`, congela contadores en `Searching` y `Lost`, y al desactivarse hay holdoff (`Settling`) y luego `S` estables. Esta prueba se hace en la issue 18 (`libs/core`) |
 | `laser_firing` (§4) | Mismas pruebas de tiempo; además, que **nunca** cambia el estado del objetivo ni los contadores, y que un corte del enlace de más de `link_timeout` da `Inactive` («no disparando») sin ningún indicador de corte |
 
-Las pruebas viven en `tests/mount_signal/` (`arquitectura.md` §9.3, D15) con `support/check.h`.
+Las pruebas viven en `libs/mount_signal/tests` (`arquitectura.md` §9.3, D15) con `check.h` de `dpot`. **[Decidido, 24/12/2026]**
 
 ---
 
@@ -448,7 +456,7 @@ Se anotaron al redactar el borrador y se resolvieron así; pasan a la tabla de �
 
 1. **`NotConfigured` frente a «inactiva» [Decidido].** `MountSignal::read()` devuelve y publica `NotConfigured`; la máquina de estados lo trata como inactiva (`estados.md` §6.2 y fila 20 de §8). (D14.)
 2. **`estados.md` §6.3 frente a la fila 19 de §8 y §4.3 [Decidido].** Manda la fila 19: `Settling` solo en `Unstable`; en `Searching` y `Lost` se reinician los contadores; en `Tracking` no aplica. **Errata de redacción en `estados.md` §6.3 (habla de `Settling` en general); se corrige aparte.** (D15.)
-3. **`Clock` [Propuesta].** `Clock` mínimo propio en `mount_signal` (solo `now()`), para no depender de `frame_source` (D7 de `arquitectura.md`). Moverlo a un sitio común se decide al implementar. (D11.)
+3. **`Clock` [Propuesta].** `Clock` mínimo propio en `mount_signal` (`now()` y `utc_now()`), para no depender de `frame_source` (D7 de `arquitectura.md`). Moverlo a un sitio común se decide al implementar. (D11.)
 4. **`laser_firing` y `mount_link_lost` [Decidido].** Resuelto por la regla del corte del enlace de `laser_firing` de §4: «no disparando», sin indicador propio y sin cambiar `contrato_salida.md`. (D16.)
 5. **`LaserFiringStatus` [Decidido].** Es un tipo aprobado en `contrato_salida.md`; lo que sigue como **[Propuesta]** son sus valores (`arquitectura.md` D7). (D17.)
 6. **Formato de la señal de montura en el contexto.** Añadir al `contexto_proyecto.md` §10 en la próxima actualización (no se toca aquí).
@@ -479,7 +487,7 @@ Pensado para la memoria de I+D. Las decisiones de Juan del 14/12/2026 llevan **[
 | D8 | El **transporte** no se fija aquí: lo decide el ROA (§3.5). Solo se fijan mensaje e interfaz. | *Fijar ZMQ*: no está en el entorno. *Sockets propios*: sin portabilidad estándar y sin dependencia nueva. Para la demo: fichero de eventos y botón. | [Decidido] (14/12/2026): no fijarlo hasta hablar con el ROA |
 | D9 | `laser_firing` con el mismo formato, el mismo nivel con latido y un tipo propio `LaserFiringStatus`, solo informativa (§4). | *Reutilizar `MountSignalStatus`*: acopla dos señales distintas. *Indicador de corte propio*: cambia `contrato_salida.md`. | Tipo propio: [Decidido] (14/12/2026). Resto: [Propuesta] (`estados.md` §6.4; sugerencia del ROA, 05/12). El corte, en D16 |
 | D10 | Interfaz: `MountSignal::read(FrameTime, index) noexcept` devuelve `MountReading {status, link_lost}`; `LaserFiring` análoga; entrada de mensajes por `MessageSink`; control manual por `ManualControl`; las fábricas son `noexcept` y las manual y por mensajes devuelven la señal junto con su control (`ManualMount`, `MessageMount` y sus análogas de `LaserFiring`) (§5). | *Una sola clase para las dos señales*: mezcla un tipo con indicador de corte y otro sin él. | [Propuesta] |
-| D11 | `Clock` mínimo propio en `mount_signal` (solo `now()`), para no depender de `frame_source` (D7 de `arquitectura.md`). Moverlo a un sitio común se decide al implementar (§5, §9). | *Reutilizar el `Clock` de la fuente*: vive con `PacedSource` y `mount_signal` solo depende de `result`. *Moverlo ya a `frame_source_api`*: cambia la arquitectura. | [Propuesta] |
+| D11 | `Clock` mínimo propio en `mount_signal` (`now()` y `utc_now()`), para no depender de `frame_source` (D7 de `arquitectura.md`). Moverlo a un sitio común se decide al implementar (§5, §9). | *Reutilizar el `Clock` de la fuente*: vive con `PacedSource` y `mount_signal` solo depende de `result`. *Moverlo ya a `frame_source_api`*: cambia la arquitectura. | [Propuesta] |
 | D12 | Simulación: botón en la GUI, fichero de eventos (por hora o índice) y fuente con reloj inyectado; ninguna exige una dependencia (§6). | *Esperar a la señal real*: no se podría probar la máquina. | [Propuesta]; que el fichero de eventos admita `link_down` y `link_up`, [Decidido] (14/12/2026) |
 | D13 | Pruebas de §7 (reloj inyectado, datos sintéticos, integración con `TrackingMachine`). | — | [Propuesta] |
 | D14 | `MountSignal::read()` devuelve y publica `NotConfigured`; la máquina de estados lo trata como inactiva (`estados.md` §6.2, fila 20) (§5, §9). | *Devolver `Inactive` con la señal sin configurar*: se perdería la diferencia entre «sin señal» y «señal inactiva» en el resultado (`contrato_salida.md`). | [Decidido] (14/12/2026) |
