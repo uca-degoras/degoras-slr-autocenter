@@ -4,7 +4,7 @@
 - **Resultado esperado:** Test ejecutados correctamente con unos 12-17 ms por solve, según la cifra del ROA.
 
 ## Técnica
-Para comprobar la ejecución de los tests, se compialará cada toolchain para ejecutar ctest. Comprobando así que no dan error ni se saltan.
+Para comprobar la ejecución de los tests, se compilará cada toolchain para ejecutar ctest. Comprobando así que no dan error ni se saltan.
 
 Respecto al plate solving, el método a utilizar será el modo a ciegas. Las mediciones se harán a Solver::solve, descartando los tiempos de carga de la base de datos, creación del índice o lecturas de las fotos. Las repeticiones y mediciones serán  tomadas con un script auxiliar, omitiendo así los tiempos que no deseamos recoger en el experimento.
 
@@ -21,14 +21,14 @@ Respecto al plate solving, el método a utilizar será el modo a ciegas. Las med
 | Indice | Fuera del tiempo de medición |
 
 ## Datos usados
-Los tests de integracion se componen por `IT_SpotSfel` y `IT_SolveRasa`. Para ejecutarse, necesitan de:
+Los tests de integración se componen por `IT_SpotSfel` y `IT_SolveRasa`. Para ejecutarse, necesitan de:
 1. La base de datos `D80`. Instrucciones de como descargarla en `docs/dpot_databases_LEEME.txt`
 2. La carpeta `images`. Esta se puede extraer del .zip suministrado por el ROA en el archivo MEGA de recursos. La carpeta deberá incluirse en la raíz del proyecto.
 
 De la carpeta images solo serán usadas las tomadas por la cámara `RASA-8 + ASI2600MM Pro`, obtenidas el 28/10/2026 por la noche.
 
 ## Métrica
-La ejecución de los tests puede ser correcta, erronea o saltada (Esto ocurre cuando faltan datos, como la base de estrellas).
+La ejecución de los tests puede ser correcta, errónea o saltada (Esto ocurre cuando faltan datos, como la base de estrellas).
 
 El plate solving se mide en memoria y en ms.
 
@@ -66,7 +66,7 @@ También usamos un número limitado de imágenes, por lo que el resultado puede 
 
 En cuánto a los métodos, solo contamos el tiempo del plate solving de las estrellas Fk5. Ignoramos la lectura del PNG ni la creación del índice.
 
-Por último, puntuar que las mediciones se realizan en un solo equipo, cuando dependen del número de hilos y del procesador. (Intel i5-12600KF 16 cores)
+Por último, puntuar que las mediciones se realizan en un solo equipo, cuando dependen del número de hilos y del procesador (Intel i5-12600KF; 10 cores, 16 threads).
 
 ## Cómo repetirlo
 Una vez listo el entorno, con la base de estrellas y la carpeta images en su sitio, podemos ejecutar las pruebas. El único parámetro será el preset deseado, y anteriormente compilado. Tomamos como ejemplo el preset clang64-rel:
@@ -74,3 +74,19 @@ Una vez listo el entorno, con la base de estrellas y la carpeta images en su sit
         cmake --preset clang64-rel
         cmake --build --preset clang64-rel
         ctest --preset clang64-rel
+
+Para el tiempo de plate solving:
+
+1. Compilar y ejecutar el ctests al menos una vez (Como se muestra areriba). Así se cree el índice
+2. Ejecutar
+
+        cmake --build --preset clang64-rel --target BM_SolveRasa
+
+3. Lanzar el ejecutable con el número de repeticiones deseadas como argumento
+   
+   clang
+        
+        S:\bt\x64-mingw-clang-dynamic-release\degoras-slr-autocenter\clang64-dynamic-release\tests\bench\BM_SolveRasa.exe [repeticiones]
+   ucrt
+        
+        S:\bt\x64-mingw-ucrt-dynamic-release\degoras-slr-autocenter\ucrt64-dynamic-release\tests\bench\BM_SolveRasa.exe [repeticiones]

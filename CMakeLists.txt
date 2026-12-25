@@ -11,3 +11,5 @@ enable_testing()
 
 # Librería del ROA, sin modificar. Define sus tests (UT_*, IT_*, FA_*) con add_test.
 add_subdirectory(libs/dpot)
+
+add_subdirectory(prototypes/bench)

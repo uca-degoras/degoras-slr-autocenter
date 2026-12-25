@@ -80,8 +80,10 @@ Nada se sube directamente a `main`: rama propia → pull request → una aprobac
 | `clang64-deb` | clang64 (`clang`/`clang++`) | Debug | `x64-mingw-clang-dynamic-release` |
 | `clang64-rel` | clang64 (`clang`/`clang++`) | Release | `x64-mingw-clang-dynamic-release` |
 
+> **Nota:** Los triplets mostrados en la tabla dependen de la variable de entorno `VCPKG_DEFAULT_TRIPLET` configurada en el entorno.
+
 ### Comandos
-Deben lanzarse desde la raíz del repositorio.
+Deben lanzarse desde consola del lanzador del Dev Drive, desde la raíz del repositorio.
 Véase `<preset>` como uno de los cuatro mostrados en la anterior tabla.
 
 
