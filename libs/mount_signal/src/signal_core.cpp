@@ -18,6 +18,10 @@ namespace
 
 constexpr std::size_t kMaxWarnings = 64;
 
+/// Años aceptables en una hora UTC (SUPUESTO, ver utc_in_range): 1970 ≤ año < 2200.
+constexpr std::int64_t kMinYear = 1970;
+constexpr std::int64_t kMaxYear = 2200;
+
 /// Días desde 1970-01-01 de una fecha civil (algoritmo de H. Hinnant). No depende de <chrono> calendar de C++20,
 /// que no todas las bibliotecas estándar del entorno traen.
 std::int64_t days_from_civil(std::int64_t y, unsigned m, unsigned d) noexcept
@@ -127,9 +131,11 @@ std::vector<std::string> WarningLog::all() const noexcept
 bool utc_in_range(std::chrono::system_clock::time_point t) noexcept
 {
     using namespace std::chrono;
+    // Límite inferior EXCLUSIVO: la hora 1970-01-01T00:00:00Z es la de un SysTime{} sin inicializar, así que cuenta como
+    // imposible (nadie manda una señal real en la época de Unix).
     const auto lo = system_clock::time_point(duration_cast<system_clock::duration>(seconds(0)));
-    const auto hi = system_clock::time_point(duration_cast<system_clock::duration>(seconds(days_from_civil(2200, 1, 1) * 86400)));
-    return t >= lo && t < hi;
+    const auto hi = system_clock::time_point(duration_cast<system_clock::duration>(seconds(days_from_civil(kMaxYear, 1, 1) * 86400)));
+    return t > lo && t < hi;
 }
 
 bool parse_utc(const std::string& text, std::chrono::system_clock::time_point& out) noexcept
@@ -160,6 +166,10 @@ bool parse_utc(const std::string& text, std::chrono::system_clock::time_point& o
     if (!expect(text, pos, 'Z') || pos != text.size())
         return false;
     static const unsigned kDays[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    // El año se valida ANTES de calcular los segundos y de convertir a nanosegundos: con un año enorme, days_from_civil
+    // y la conversión a nanosegundos desbordarían (UB). Es el mismo rango que utc_in_range.
+    if (y < kMinYear || y >= kMaxYear)
+        return false;
     if (mo < 1 || mo > 12 || d < 1 || h > 23 || mi > 59 || s > 59)
         return false;
     const std::int64_t dim = kDays[mo - 1] + ((mo == 2 && leap(y)) ? 1 : 0);
