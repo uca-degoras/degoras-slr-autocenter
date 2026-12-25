@@ -1,6 +1,6 @@
 # Contrato de calibración por cámara (`calibration`)
 
-**Estado:** borrador para revisión (2026-12-01; respuestas del ROA integradas el 2026-11-30) · **Autor del diseño:** Juan (equipo de imagen y apuntado) · **Revisores:** Manulo y Adriana
+**Estado:** aprobado (PR #12 del oficial; ampliado en la PR #35 del oficial; 2026-12-01; respuestas del ROA integradas el 2026-11-30) · **Autor del diseño:** Juan (equipo de imagen y apuntado) · **Revisores:** Manulo y Adriana
 **Issue:** «Contrato de calibración por cámara» (issue 3 de `docs/plan-issues.md`), milestone *Fase 1 – Contratos*.
 **Requisitos que cubre:** `docs/contexto_proyecto.md` §2 (tabla de telescopios y cámaras y sus consecuencias) y §8.3.
 **Depende de:** el contrato de la fuente de fotogramas (`docs/diseno/fuente_fotogramas.md`: `camera_id`, recorte `StartX/StartY`, volteo de adquisición) y de la adopción de `dpot` (issue 8; `libs/dpot/`, PR #6).
@@ -185,7 +185,8 @@ Todos los puntos del JSON se guardan en **píxeles de sensor completo**. Al enla
 p_fotograma = p_sensor - (StartX, StartY)            # enteros, exacto
 ```
 
-- Si el punto cae **fuera** del fotograma (x < 0, x > w − 1, y < 0 o y > h − 1), el enlace avisa (`warnings`) con el nombre del punto y su posición. Un punto fuera es utilizable matemáticamente, pero el operador debe saberlo. [Decidido]: no es un error, porque una referencia fuera de un recorte pequeño es legítima (centro del sensor con el recorte en una esquina).
+- Si el punto cae **fuera** del fotograma (x < −0,5, x > w − 0,5, y < −0,5 o y > h − 0,5), el enlace avisa (`warnings`) con el nombre del punto y su posición. Un punto fuera es utilizable matemáticamente, pero el operador debe saberlo. [Decidido]: no es un error, porque una referencia fuera de un recorte pequeño es legítima (centro del sensor con el recorte en una esquina).
+  - El borde está en −0,5 y w − 0,5 (y h − 0,5): el píxel 0 va de −0,5 a 0,5 y el último, de w − 1,5 a w − 0,5, que es la convención de centro de píxel de §4 y la de la carga (§10.2). El punto (0, 0) o (w − 1, h − 1) está dentro. Se comprueba sobre el fotograma completo, antes de reducir (§6). **[Decidido, 24/12/2026]**
 - Con el recorte, `sensor_center` pasa a `((W − 1)/2 − StartX, (H − 1)/2 − StartY)`, y puede quedar fuera.
 - Los recortes se comprueban además con las reglas de `fuente_fotogramas.md` §3 («Con recorte»): `roi_start_x + width ≤ ancho del sensor` y lo mismo en y.
 
@@ -432,24 +433,30 @@ La carga **no lanza excepciones** y devuelve **todos** los problemas, no solo el
 |---|---|
 | JSON mal formado o `schema_version` ausente o con otra versión mayor | Error de todo el fichero |
 | Falta un parámetro físico obligatorio (`sensor`, `acquisition_flip`, `mirrored`, `arcsec_per_px`, `roll_deg`) | Error de esa cámara; **no hay valores por defecto** |
+| Falta `sensor.pattern` (el patrón de color es obligatorio, también en las cámaras monocromas: `none`) | Error de esa cámara; no hay valor por defecto **[Decidido, 24/12/2026]** |
 | `arcsec_per_px.value ≤ 0`, número no finito, `sigma < 0` (o `null`: permitido), tamaño ≤ 0 | Error |
 | `sigma` no nula sin `sigma_kind`, `sigma_kind` fuera de `budget/dispersion_1sigma`, o `sigma_kind` con `sigma: null` | Error |
 | Valor sin `source` o con `source` vacío; `measured_on` mal formada (no `AAAA-MM-DD`) | Error |
 | `measured_on` ausente o `null` con `status` `measured` o `confirmed` | Aviso («sin fecha de medida»). Con `assumed`, `unknown` o `pending`, ni se exige ni se avisa |
-| `validity` ausente | Aviso; con `validity.status` fuera de `provisional/final`, error |
+| `validity` ausente | Aviso; la calibración se trata como **provisional** (solo `validity.status = final` la hace definitiva) **[Decidido, 24/12/2026]**. Con `validity.status` fuera de `provisional/final`, error |
 | `acquisition_flip` fuera de `none/horizontal/vertical/both`, `status` fuera de su lista, `pattern.value` fuera de `none/RGGB/GRBG/GBRG/BGGR` | Error |
-| `camera_id` repetido | Error |
+| `camera_id` repetido | Error; no se carga **ninguna** de las entradas repetidas (con dos no se sabe cuál vale) **[Decidido, 24/12/2026]** |
+| Clave repetida dentro de un objeto | Aviso; vale la **última** **[Decidido, 24/12/2026]** |
 | Parámetro físico con `status: "unknown"` | Error (sin valor no hay calibración) |
 | `default_reference` que no existe | Error |
+| `default_reference` ausente | Aviso; se usa `sensor_center` (§4.1) **[Decidido, 24/12/2026]** |
+| `default_reference` que apunta a un punto `unknown` | Aviso («la referencia por defecto no tiene posición»); al enlazar, el estado será `ReferenceUnusable` (§12) **[Decidido, 24/12/2026]** |
 | Punto de referencia con nombre reservado (`sensor_center`, `frame_center`) | Error |
 | Punto de referencia con `status: "unknown"` y coordenadas o `equals`; o con otro estado y sin coordenadas ni `equals` | Error |
 | Punto con coordenadas **y** `equals`, o con un `equals` distinto de `sensor_center` | Error |
 | Punto de referencia fuera del sensor | Aviso |
 | Clave desconocida (por ejemplo, `roll_dg`) | Aviso: caza erratas, y no se ignora en silencio |
 | `\|roll_deg\| > 10°` | Aviso (los dos giros reales son de ~1°) |
-| `cspad` en una cámara sin `receiver_axis` (por ejemplo, la RASA) | Aviso; se ignora **[Propuesta]** |
-| `cspad.field_arcsec` con algún valor ≤ 0 o no finito | Error **[Propuesta]** |
-| `cspad.offset_arcsec` no finito | Error **[Propuesta]** |
+| `cspad` en una cámara sin `receiver_axis` (por ejemplo, la RASA) | Aviso; se ignora **[Decidido, 24/12/2026]** |
+| `cspad` sin `field_arcsec` (es obligatorio dentro de `cspad`) | Error **[Decidido, 24/12/2026]** |
+| `cspad.field_arcsec` con algún valor ≤ 0 o no finito | Error **[Decidido, 24/12/2026]** |
+| `cspad.offset_arcsec` ausente | Se toma `(0, 0)` **[Decidido, 24/12/2026]** |
+| `cspad.offset_arcsec` no finito | Error **[Decidido, 24/12/2026]** |
 
 ### 10.3 Cómo rellena el ROA el JSON **[Decidido]**
 
@@ -488,13 +495,15 @@ enum class ParamStatus { Confirmed, Measured, Assumed, Pending, Unknown };
 enum class ElevationSource { Computed, Encoder, Manual };
 enum class SigmaKind { Budget, Dispersion1Sigma };       // §9
 enum class ReferenceOrigin { Json, Session, Manual, Derived };   // §4.3
-enum class DazReason { None, ElevationUnavailable, NearZenith, CalibrationWithheld };
+enum class DazReason { None, ElevationUnavailable, NearZenith, CalibrationWithheld,
+                       InvalidInput };            // centroide o resultado no finitos
 enum class CalibrationState {
     Ready,                // arcsec publicables
     Missing,              // el camera_id no figura en el JSON: solo píxeles (§12)
     Mismatch,             // la serie no casa con la calibración: arcsec retenidos (§12)
     MismatchAccepted,     // accept_mismatch explícito: arcsec publicados y marcados
-    ReferenceUnusable     // el punto elegido es unknown o no existe: error de configuración
+    ReferenceUnusable,    // el punto elegido es unknown o no existe: error de configuración
+    InvalidOptions        // reduction_k < 1: el «error de configuración» de §13; arcsec retenidos
 };
 
 struct Param {
@@ -562,12 +571,14 @@ struct BindOptions {
 
 struct BoundCalibration {
     CalibrationState state;
-    std::vector<std::string> reasons;            // por qué Missing / Mismatch / ReferenceUnusable
+    std::string camera_id;
+    std::vector<std::string> reasons;            // por qué Missing / Mismatch / ReferenceUnusable / InvalidOptions
     std::vector<std::string> warnings;           // p. ej. punto de referencia fuera del fotograma
     std::string reference_name;                  // la salida lo repite (§4.3)
+    std::optional<std::string> reference_requested;   // la pedida, si no se pudo usar: ReferenceUnusable o recorte que no cabe
     ParamStatus reference_status;                // p. ej. Assumed para receiver_axis (§4.3)
     ReferenceOrigin reference_origin;            // Json (valor de partida), Session, Manual o Derived
-    bool provisional;                            // validity.status == "provisional"; la salida lo marca
+    bool provisional;                            // validity.status != "final" (sin validity, provisional, §10.2); la salida lo marca
     double ref_x_px, ref_y_px;                   // en píxeles del fotograma (tras recorte y reducción)
     // modelo de dpot con la escala ya multiplicada por k; solo se construye con estado Ready/MismatchAccepted
     std::optional<dpot::pointing::CameraModel> model;
@@ -580,6 +591,7 @@ struct SkyOffset {
     std::optional<double> dAzCosEl_arcsec, dEl_arcsec;   // ausentes si se retienen los arcsec
     std::optional<double> dAz_arcsec;                    // ausente con DazReason != None
     DazReason daz_reason;
+    std::optional<ElevationSource> elevation_source;     // origen de la elevación usada, si dAz se calculó
 };
 struct Elevation { double rad; ElevationSource source; };
 
@@ -592,7 +604,7 @@ SkyOffset to_sky(const BoundCalibration&, double x, double y,
 struct Deviation {
     double dx_px, dy_px;                              // centroide − referencia, en píxeles del fotograma (D1)
     std::string reference_used;                       // nombre de la referencia usada (§4.3)
-    std::optional<std::string> reference_requested;   // solo con ReferenceUnusable: la pedida y no usable
+    std::optional<std::string> reference_requested;   // si la referencia pedida no se pudo usar (ReferenceUnusable, o recorte que no cabe en el sensor)
     std::optional<SkyOffset> sky;                     // ausente sin escala utilizable; dAz ausente con DazReason (§8.2)
 };
 // Llama a `to_sky` y añade los píxeles y la referencia. Misma regla de robustez: NaN o infinito -> sin `sky` y sin lanzar.
@@ -616,6 +628,9 @@ CalibrationBound calibration_bound(const CameraCalibration&, double offset_arcse
 } // namespace calibration
 ```
 
+- **`ElevationSource` y `SkyOffset::elevation_source` **[Decidido, 24/12/2026]**.** `to_sky` copia en `SkyOffset::elevation_source` el origen (`Computed`, `Encoder` o `Manual`, §8.1) de la elevación con la que ha calculado dAz; queda vacío si no se calculó. Así el resultado puede marcar de dónde sale la elevación.
+- **`DazReason::InvalidInput` **[Decidido, 24/12/2026]**.** Cubre el centroide no finito o un resultado no finito (NaN o infinito): sin dAz, y sin cambiar el estado de la calibración.
+- **`CalibrationState::InvalidOptions` **[Decidido, 24/12/2026]**.** Es el «error de configuración» de §13 para `reduction_k < 1`: no hay arcsec (se retienen, como en `Mismatch`) y `accept_mismatch` no lo salva (§12).
 - **Nunca se construye un `CameraModel` por defecto [Decidido].** `dpot::pointing::CameraModel{}` vale 1″/px con el eje en (0,0), y daría números verosímiles pero falsos. Si no hay calibración cargada, `model` es `std::nullopt` y `to_sky` no devuelve arcsec.
 - Los campos de `CameraModel` se rellenan **por nombre** (no por posición), para no depender del orden de `dpot`.
 - `rasaCamera()` y `sfelReceiverCamera()` se usan **solo** en los tests (§14).
@@ -637,10 +652,15 @@ Los nombres de la columna «Estado» son los de `CalibrationState` en §11 (nomb
 | `acquisition_flip` de la serie distinto del esperado (§5.3) | Retiene arcsec, publica píxeles | `Mismatch` |
 | `bin` distinto de 1 [Decidido] | Retiene arcsec, publica píxeles | `Mismatch` |
 | Imagen en color (Bayer) con un `camera_id` monocromo, o al revés [Decidido] | Retiene arcsec, publica píxeles | `Mismatch` |
-| Punto de referencia elegido `unknown` o inexistente (§4) | Error de configuración; no se publican arcsec | `ReferenceUnusable` |
+| Punto de referencia elegido `unknown`, inexistente o con posición no finita (§4) | Error de configuración; no se publican arcsec; el desvío en píxeles se mide respecto a `frame_center` **[Decidido, 24/12/2026]** | `ReferenceUnusable` |
+| `reduction_k < 1` (§6, §13) | Error de configuración; retiene arcsec, publica píxeles **[Decidido, 24/12/2026]** | `InvalidOptions` |
 | El operador lo acepta explícitamente (`accept_mismatch = true`) | **Publica arcsec**, marcados como no fiables | `MismatchAccepted` |
 
 - **Estado visible [Decidido].** El estado se muestra al operador, incluido el motivo (`reasons`), en cada resultado mientras dure. No se pierde entre ejecuciones.
+- **Qué no salva `accept_mismatch` **[Decidido, 24/12/2026]**.** Solo convierte `Mismatch` en `MismatchAccepted`. No salva `Missing`, `ReferenceUnusable` ni `InvalidOptions`: son errores de configuración o falta de calibración, no un desajuste que el operador pueda aceptar. Si hay a la vez referencia no usable y desajuste, el estado es `ReferenceUnusable` y los dos motivos van en `reasons`.
+- **Con referencia no usable, `frame_center` **[Decidido, 24/12/2026]**.** Se mide respecto a `frame_center` (el centro del fotograma entregado, origen `Derived`), como ya dicen `contrato_salida.md` §4 y `estados.md`. El estado sigue siendo `ReferenceUnusable`, la referencia pedida se conserva en `reference_requested` y el motivo en `reasons`. Lo mismo si el recorte no cabe en el sensor y el punto no se puede llevar al fotograma.
+- **Medida de sesión del diafragma **[Decidido, 24/12/2026]**.** `session_field_stop` solo sustituye a un `field_stop` **declarado en el JSON y usable**; no crea un `field_stop` que no exista ni sustituye a uno `unknown`. Lleva origen `Session` y estado `Measured`.
+- **Punto manual **[Decidido, 24/12/2026]**.** `manual_reference` va en **píxeles del fotograma sin reducir de nuevo**: es el punto tal como lo ven los centroides (ya reducidos si `reduction_k > 1`), y no se reduce otra vez. Nombre `manual`, origen `Manual`, estado `Assumed`.
 - **Aceptar el desajuste es explícito [Decidido].** Es un ajuste de la configuración de la ejecución (`accept_mismatch`, nombre propuesto en §11), **nunca** por defecto, y la salida lo marca con `MismatchAccepted`.
 - **Solo píxeles, ¿respecto a qué?** Sin calibración no se conoce el tamaño del sensor, así que `sensor_center` no se puede calcular. **[Decidido]:** en modo `Missing` la referencia por defecto es `frame_center` (§4.2), y la salida indica siempre la referencia usada (§4.3). Con `Mismatch`, el desvío en píxeles se mide respecto al punto elegido ya convertido, si se puede.
 - **Cámara desconocida y comprobación cruzada.** Si el `camera_id` no figura en la tabla modelo → `camera_id` de la fuente, la fuente no puede comprobarlo y no avisa (`fuente_fotogramas.md` §3). `calibration` sigue siendo seguro: sin entrada, `Missing`.
@@ -658,7 +678,7 @@ Los nombres de la columna «Estado» son los de `CalibrationState` en §11 (nomb
 | Elevación exactamente en el umbral | `dAz` presente (el umbral es inclusivo: `El ≤ max_elevation_for_daz_deg`) |
 | Elevación `NaN` o fuera de [0°, 90°] | Tratada como no disponible (`ElevationUnavailable`) |
 | Elevación `Manual` | Se usa y se marca `manual` |
-| `reduction_k ≤ 0` | Error de configuración al enlazar |
+| `reduction_k ≤ 0` | Error de configuración al enlazar (estado `InvalidOptions`, §12) |
 | `sigma` desconocida (`null`) | `calibration_bound` devuelve `complete = false` |
 | JSON con `sensor` presente pero con una cámara inválida | Esa cámara no se carga; las demás sí. El resultado lleva los errores |
 | Dos cámaras con el mismo `camera_id` | Error de validación |
