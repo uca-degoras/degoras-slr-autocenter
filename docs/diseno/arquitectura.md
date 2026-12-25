@@ -183,10 +183,11 @@ Los parámetros son los de `estados.md` §4.5 (valores **SUPUESTO**, a validar c
       class TargetDetector {                 // una implementación por modo
       public:
           virtual ~TargetDetector() = default;
-          virtual DetectionOutcome detect(const PreparedFrame&, const ModeContext&) noexcept = 0;
+          virtual DetectionOutcome detect(const frame_source::Frame&, const ModeContext&) = 0;   // sin noexcept
       };
 
   `DetectionOutcome` es «candidata o ninguna» más los indicadores de emborronamiento y cambio global que consume `StepInput`. `ModeContext` lleva lo que cada modo necesita (la WCS en estrellas, nada más en satélite).
+  **`detect` no es `noexcept` **[Decidido, 24/12/2026]**.** Un detector real usa OpenCV y `dpot`, que pueden lanzar. Una función `noexcept` que lanza llama a `std::terminate` y cerraría la aplicación, que es justo lo que el requisito de §7 prohíbe. La barrera la pone el pipeline: un `try/catch` alrededor de la llamada al detector, de modo que una excepción equivale a «sin candidata» y deja un aviso en `warnings`, en línea con la barrera común de §7. Los detectores propios deben seguir sin lanzar. Por ahora el detector recibe el `Frame` y un `ModeContext` que solo lleva el modo; la firma se ampliará con el fotograma preprocesado y la WCS en las issues 19 y 20.
 - **El haz secundario** es un segundo `BeamDetector` opcional, que añade su detección a la salida. **[Propuesta]** El haz se procesa fuera de la máquina de estados, porque nunca cambia el estado (`estados.md` §10).
 - **Selección.** El modo se elige **al empezar la sesión**: en la CLI con un argumento (`--mode stars|satellite|beam`), en la GUI con un selector. Cambiarlo durante la sesión es un reinicio (`ModeChange`), no un cambio en caliente.
 - **Por qué no tres programas.** Es la propuesta de Ángel, «lo más elegante»: requisito (contexto §5). Además, la tabla anterior muestra que casi todo el flujo (lectura, calibración, preprocesado, estabilidad, máquina de estados, resultado y JSON) es común, y las pruebas de la máquina valen para los tres.
@@ -230,14 +231,21 @@ flowchart LR
         std::shared_ptr<const frame_source::Frame> frame;
         result::FrameResult result;
     };
-    using ResultSink = std::function<void(std::shared_ptr<const FrameOutput>)>;   // se llama en el hilo de procesado
+    class ResultSink {                         // interfaz; se llama en el hilo de procesado
+    public:
+        virtual ~ResultSink() = default;
+        virtual void push(std::shared_ptr<const FrameOutput>) = 0;   // sin noexcept
+    };
+
+- **`ResultSink` es una interfaz y `push` puede lanzar **[Decidido, 24/12/2026]**.** Es una interfaz y no una `std::function` para que cada sumidero (último gana, «guardarlo todo», CLI) tenga su propio estado; `core` ofrece además un `CallbackSink` que envuelve una función. Quien lo implementa (la GUI, la CLI) puede lanzar. Si `push` lanza, `Session` deja la sesión en `Failed` con un aviso, intenta publicar un último resultado y **para el procesado**: el sumidero es la salida, y sin él no tiene sentido seguir. `Failed` es un estado de la sesión, no un cierre del proceso. **Quien fija `Failed` por un fallo del sumidero es `Session`, no la máquina de estados**, porque ese fallo no es una entrada de la máquina (`estados.md` §2).
+- **`FrameOutput` lleva el fotograma vacío en los pasos sin imagen **[Decidido, 24/12/2026]**.** Con `Timeout`, `EndOfSource`, `Fatal` o un fotograma ilegible, `frame` es nulo y el consumidor debe comprobarlo.
 
 - **CLI.** El sumidero escribe CSV/JSON en el propio hilo de procesado. No hay descartes: en `Fast` el procesado nunca descarta, para que los experimentos sean reproducibles (`fuente_fotogramas.md` §5 **[Decidido]**).
 - **GUI.** El sumidero **no bloquea**: guarda el resultado en una **ranura única protegida por un `std::mutex`** (*latest-wins*) y avisa al hilo de Qt. El aviso es una señal Qt en cola (`QMetaObject::invokeMethod` con `Qt::QueuedConnection`, o una señal conectada entre hilos), que se escribe **solo en `apps/gui`**. Eso es todo lo que la GUI sabe del procesado.
 - **Memoria.** La GUI retiene solo el último fotograma y su resultado; como mucho 2 fotogramas en memoria (el mostrado y el recién llegado) **[Decidido, `fuente_fotogramas.md` §5]**. El `FrameOutput` lleva el fotograma como `shared_ptr<const Frame>`, de modo que no se copian píxeles; `FrameResult` no lleva imagen, para que `result` solo contenga lo serializable **[Propuesta]**. La trayectoria del overlay guarda coordenadas, no fotogramas (misma sección, **[Propuesta]**).
 - **Política de descartes.** La que ya fija `fuente_fotogramas.md` §4 y §5: `Fast` no descarta; `Realtime` descarta los intermedios **dentro de `PacedSource`** y lo cuenta en `SourceStats::dropped` **[Decidido]**. La ranura *latest-wins* de la GUI solo descarta **la presentación**, nunca el procesado.
 
-**GUI → procesado.** Solo órdenes sin datos pesados: parar, cambiar de modo (reinicio), cambiar la referencia (`BindOptions::manual_reference`, `calibracion.md` §11). Se pasan por una cola de órdenes protegida con `std::mutex` que el bucle de procesado vacía entre fotogramas **[Propuesta]**: así `TrackingMachine` y `calibration` nunca se tocan desde dos hilos.
+**GUI → procesado.** Solo órdenes sin datos pesados: parar, cambiar de modo (reinicio), cambiar la referencia (`BindOptions::manual_reference`, `calibracion.md` §11). Se pasan por una cola de órdenes protegida con `std::mutex` que el bucle de procesado vacía entre fotogramas **[Propuesta]**: así `TrackingMachine` y `calibration` nunca se tocan desde dos hilos. **De cada clase de orden (`request_reset`, `set_bind_options`) se guarda solo la última y se aplica entre fotogramas; si hay de las dos clases a la vez, se aplica primero el cambio de calibración **[Decidido, 24/12/2026]**.** Una parada pedida antes de `start()` se recuerda, aunque la apertura de la fuente borre la que tuviera la fuente **[Decidido, 24/12/2026]**.
 
 ### 6.3 Parada limpia **[Propuesta, D11]**
 
@@ -247,7 +255,7 @@ flowchart LR
 4. Quien llamó hace `Session::join()`. **No se usa `detach`.** El destructor de `Session` hace `request_stop()` y `join()`, y no se destruye la fuente antes de que el hilo haya terminado.
 5. Después de `join()` no se vuelve a llamar al sumidero.
 
-Si el procesado falla con un error que no puede manejar, el hilo no termina el proceso: ver §7 (barrera de excepciones).
+Si el procesado falla con un error que no puede manejar (una excepción del paso o del sumidero), el hilo no termina el proceso: la sesión queda en `Failed` con el motivo en un aviso y el procesado se detiene; ver §7 (barrera de excepciones) y §6.2 (`ResultSink`).
 
 ### 6.4 Otros hilos y presupuesto
 
@@ -273,7 +281,7 @@ Si el procesado falla con un error que no puede manejar, el hilo no termina el p
 - **Detalles que debería respetar una implementación futura** (issue nueva, no la 11, ya cerrada con la PR #56): `request_stop()` y `close()` paran y hacen `join` del hilo interno, y no se deja un `read()` bloqueado; `skip_to(k)` vacía la cola, porque los fotogramas anticipados ya no valen; las excepciones se capturan en la barrera de §7 y el fallo llega a `read()` como `Corrupt` o `Fatal`; y la lectura anticipada no cambia el recuento de `delivered`, `corrupt` ni `dropped`.
 - **Qué no arregla.** Si la decodificación sola (~100 ms) supera el periodo del `Realtime`, seguirá habiendo descartes: la lectura anticipada solo solapa lectura y procesado. Por eso se mide antes de fiarse.
 
-**Medida (se registra en `docs/experimentos/`).** La CLI vuelca por fotograma `read_ms` (tiempo dentro de `read()`, esperas incluidas) y `process_ms` (tiempo de `Pipeline::step`), campos que se proponen añadir al formato de volcado de la issue 7. Cada entrada del registro anota media, percentil 95 y máximo de ambos, en `Fast` y en `Realtime`, con `read_ahead` = 0 y = 1, junto con `SourceStats::dropped`. La decisión de abordar la lectura anticipada y de su valor por defecto se toma con esos números, no antes.
+**Medida (se registra en `docs/experimentos/`).** La CLI vuelca por fotograma `read_ms` (tiempo dentro de `read()`, esperas incluidas) y `process_ms` (tiempo de `Pipeline::step`, **sin** la entrega al sumidero; **[Decidido, 24/12/2026]**), campos que se proponen añadir al formato de volcado de la issue 7. Cada entrada del registro anota media, percentil 95 y máximo de ambos, en `Fast` y en `Realtime`, con `read_ahead` = 0 y = 1, junto con `SourceStats::dropped`. La decisión de abordar la lectura anticipada y de su valor por defecto se toma con esos números, no antes.
 
 ---
 
