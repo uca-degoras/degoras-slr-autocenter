@@ -1,12 +1,13 @@
 # Contrato de calibración por cámara (`calibration`)
 
-**Estado:** borrador para revisión (2026-12-01; respuestas del ROA integradas el 2026-11-30) · **Autor del diseño:** Juan (equipo de imagen y apuntado) · **Revisores:** Manulo y Adriana
+**Estado:** aprobado (PR #12 del oficial; ampliado en la PR #35 del oficial; 2026-12-01; respuestas del ROA integradas el 2026-11-30) · **Autor del diseño:** Juan (equipo de imagen y apuntado) · **Revisores:** Manulo y Adriana
 **Issue:** «Contrato de calibración por cámara» (issue 3 de `docs/plan-issues.md`), milestone *Fase 1 – Contratos*.
 **Requisitos que cubre:** `docs/contexto_proyecto.md` §2 (tabla de telescopios y cámaras y sus consecuencias) y §8.3.
 **Depende de:** el contrato de la fuente de fotogramas (`docs/diseno/fuente_fotogramas.md`: `camera_id`, recorte `StartX/StartY`, volteo de adquisición) y de la adopción de `dpot` (issue 8; `libs/dpot/`, PR #6).
 **Respuestas del ROA (2026-11-30, Ángel; `docs/contexto_proyecto.md` §2 y §12):** las cinco preguntas de la versión anterior quedan **respondidas** y pasan a **[Decidido]**: signo del desvío (D2), incertidumbres y escala de la RASA (D13), elevación (D14), diafragma y eje del receptor (D15) y validez de la calibración (D16). Cambios principales: escala de la RASA 1,9325″/px; cada σ lleva su tipo (`sigma_kind`); `receiver_axis` pasa a `assumed` (centro del sensor); la posición del diafragma es un dato de sesión; cada valor lleva fecha de medida y fuente, y §10.3 explica cómo rellena el ROA el JSON. Las preguntas respondidas se han quitado de §16.
 **Comprobación numérica:** los ejemplos de §2.3 y la tabla de §9 se han calculado **compilando y ejecutando** `pointing::frameToMount` de `libs/dpot` (ucrt64, sin modificar `dpot`), y dos de ellos se han repetido a mano. La cota de la aproximación plana de §8.4 se ha comprobado contra la fórmula esférica exacta. Estas comprobaciones las recogen los tests 1 (ejemplos de §2.3), 11 (tabla de §9) y 13 (aproximación plana) de §14, que se implementarán con el código.
 **Revisión del 2026-11-24 (tras la primera revisión de Juan):** pasan a **[Decidido]** el umbral de 85° (como SUPUESTO; el 30/11 el ROA lo deja configurable, §8.3), `Bin ≠ 1` y color/monocromo incoherente como `Mismatch`, `frame_center` como referencia en modo `Missing` con la referencia usada siempre indicada en la salida, y el diafragma como valor medido con fuente. Se añade el test 13 y se comprueba la aproximación plana de §8.4.
+**Revisión del 2026-12-16 (requisitos del ROA, 16/12/2026).** El ROA pide que el campo del C-SPAD sea de 73″ × 73″ y que su recuadro vaya centrado por defecto, pero con un offset configurable en Az/El, porque el C-SPAD nunca está del todo centrado en el diafragma (`docs/contexto_proyecto.md` §2). Se añade el bloque `cspad` del SFEL en el JSON (§10.1), el cálculo del centro del C-SPAD y su offset de sesión (§4.4), y `receiver_axis` pasa a seguir el centro del C-SPAD (§4.4, D15 y D17). Con offset 0, 0 no cambia nada respecto a lo aprobado. Lo que dice el ROA es **Requisito (ROA, 16/12/2026)**; la forma (nombres, conversión y reglas de sesión) es **[Propuesta]**, pendiente de revisión.
 
 ## Cómo leer este documento
 
@@ -137,7 +138,7 @@ El punto de referencia es **configurable** (§2 del contexto: el centro de image
 |---|---|---|---|
 | `sensor_center` (por defecto) | Derivado, **no se guarda en el JSON** | `((W − 1)/2, (H − 1)/2)` en píxeles de sensor, con W y H del tamaño del sensor | `confirmed` en la RASA; en SFEL es solo el valor por defecto, no el eje del telescopio |
 | `field_stop` | JSON (valor de partida) y sesión | Valor de partida, con su fecha y fuente (ejemplo: (1964,5; 1159,7) en la sesión de Matar, 28/10/2026); el valor **de la sesión** lo mide `fitFieldStop` (§7) | `measured` |
-| `receiver_axis` | JSON, SFEL | Igual al centro del sensor (`equals: "sensor_center"`, derivado, §10.1) | **`assumed`**, usable, marcado como supuesto en la salida |
+| `receiver_axis` | JSON, SFEL | Igual al centro del sensor (`equals: "sensor_center"`, derivado, §10.1) | **`assumed`**, usable, marcado como supuesto en la salida. **[Propuesta]** con un offset del C-SPAD distinto de 0, 0 pasa a ser el centro del C-SPAD (§4.4) |
 | Punto manual de la GUI | No se guarda | Va en la configuración de la ejecución | — |
 
 - **Convención del píxel [Decidido].** `((W − 1)/2, (H − 1)/2)` con (0,0) en el centro del píxel superior izquierdo. Es la de `dpot` (`sfelReceiverCamera()` usa `(3840 − 1)/2` y `(2160 − 1)/2`) y la de `fuente_fotogramas.md`. El centro se calcula del tamaño del sensor y no se guarda, para que nunca contradiga a `sensor.width_px/height_px`.
@@ -153,6 +154,25 @@ El punto de referencia es **configurable** (§2 del contexto: el centro de image
 
 El resultado incluye siempre el **nombre** de la referencia y sus **coordenadas en píxeles del fotograma** (después de recorte y reducción), de modo que el ROA nunca tenga que adivinar respecto a qué se mide. Incluye además su **estado** (`confirmed`, `measured`, `assumed`…) y su **origen** (`json`, `session`, `manual`, `derived`): una referencia `assumed` (`receiver_axis`) o un `field_stop` que viene del valor de partida del JSON, y no de una medida de la sesión, se ven como tales en la salida **[Decidido]**. El formato exacto es de la issue «Contrato de salida».
 
+### 4.4 Centro del C-SPAD y offset configurable **[Propuesta]**
+
+**Requisito (ROA, 16/12/2026):** el campo del C-SPAD es de 73″ × 73″ (≈ 963 px en la ASI585MC) y su recuadro va centrado por defecto, con un offset configurable en Az/El, porque el C-SPAD nunca está del todo centrado en el diafragma. Solo afecta al SFEL. La forma de lo siguiente es **[Propuesta]**.
+
+1. **Bloque `cspad` en el JSON** (§10.1): `field_arcsec` = [73, 73], con fuente y fecha (ROA, 16/12/2026), y `offset_arcsec` = { `daz_cos_el`, `del` } respecto al eje del receptor (`receiver_axis`), por defecto (0, 0). El offset va en unidades del cielo, como el desvío de la salida, y con su mismo signo: es la posición del centro del C-SPAD **menos** la del eje (objeto − referencia, D2).
+2. **Centro del C-SPAD en píxeles** = `receiver_axis` + el offset convertido a píxeles con la **inversa** de la conversión px → arcsec de §2.2 (`sky_to_px`, §11; escala y giro de la cámara, `mirrored` incluido), en píxeles de sensor completo. Después se le aplican el recorte (§5.1) y la reducción (§6) como a cualquier otro punto.
+
+```
+ux = dAzCosEl*cos(r) - dEl*sin(r)            # inversa de §2.2, en arcsec
+uy = dAzCosEl*sin(r) + dEl*cos(r)
+dx = (c.mirrored ? -ux : ux) / c.escala      # px
+dy = -uy / c.escala                          # dy > 0 = hacia abajo = hacia -El
+centro_cspad = receiver_axis + (dx, dy)
+```
+
+   **Ejemplo (SFEL, 0,0758″/px, giro +1,0°, offset (+5″, −3″)).** cos 1° = 0,999848 y sin 1° = 0,017452. ux = 5·0,999848 − (−3)·0,017452 = 5,0516″ y uy = 5·0,017452 + (−3)·0,999848 = −2,9123″. Entonces dx = 5,0516 / 0,0758 = +66,64 px y dy = 2,9123 / 0,0758 = +38,42 px. Con `receiver_axis` en (1919,5; 1079,5), el centro del C-SPAD queda en **(1986,14; 1117,92)**. Ida y vuelta: con esos (dx, dy), la fórmula de §2.2 devuelve (+5,000″; −3,000″).
+3. **El offset del JSON es el valor de partida.** La sesión puede cambiarlo (por ejemplo, desde la GUI) sin guardarlo en el JSON, igual que el punto manual (D3). Para ello `BindOptions` lleva un `cspad_offset_arcsec` opcional (§11); si está, manda sobre el del JSON.
+4. **`receiver_axis` como punto de referencia pasa a ser el centro del C-SPAD** (el eje supuesto más el offset). Con offset 0, 0 no cambia nada respecto a lo aprobado (centro del sensor, `assumed`). `sky_to_px` y `deviation_between` (§11) las usa también la salida del haz (`contrato_salida.md`, punto de apuntado y corrección). Motivo: los ecos se reciben en el C-SPAD, así que el desvío que interesa al ROA es el medido respecto a su centro. La salida sigue indicando el nombre y las coordenadas de la referencia usada (§4.3); con offset distinto de 0, 0 el estado sigue siendo `assumed` (el offset es un valor configurado, no una medida). Alternativa considerada en D15.
+
 ---
 
 ## 5. Recorte `StartX/StartY` y volteo de adquisición
@@ -165,7 +185,8 @@ Todos los puntos del JSON se guardan en **píxeles de sensor completo**. Al enla
 p_fotograma = p_sensor - (StartX, StartY)            # enteros, exacto
 ```
 
-- Si el punto cae **fuera** del fotograma (x < 0, x > w − 1, y < 0 o y > h − 1), el enlace avisa (`warnings`) con el nombre del punto y su posición. Un punto fuera es utilizable matemáticamente, pero el operador debe saberlo. [Decidido]: no es un error, porque una referencia fuera de un recorte pequeño es legítima (centro del sensor con el recorte en una esquina).
+- Si el punto cae **fuera** del fotograma (x < −0,5, x > w − 0,5, y < −0,5 o y > h − 0,5), el enlace avisa (`warnings`) con el nombre del punto y su posición. Un punto fuera es utilizable matemáticamente, pero el operador debe saberlo. [Decidido]: no es un error, porque una referencia fuera de un recorte pequeño es legítima (centro del sensor con el recorte en una esquina).
+  - El borde está en −0,5 y w − 0,5 (y h − 0,5): el píxel 0 va de −0,5 a 0,5 y el último, de w − 1,5 a w − 0,5, que es la convención de centro de píxel de §4 y la de la carga (§10.2). El punto (0, 0) o (w − 1, h − 1) está dentro. Se comprueba sobre el fotograma completo, antes de reducir (§6). **[Decidido, 24/12/2026]**
 - Con el recorte, `sensor_center` pasa a `((W − 1)/2 − StartX, (H − 1)/2 − StartY)`, y puede quedar fuera.
 - Los recortes se comprueban además con las reglas de `fuente_fotogramas.md` §3 («Con recorte»): `roi_start_x + width ≤ ancho del sensor` y lo mismo en y.
 
@@ -381,6 +402,12 @@ Un solo fichero con un diccionario por `camera_id`. Cada parámetro con incertid
                            "source": "valor de partida: dpot_spot, sesión de Matar; la posición de cada sesión la mide fitFieldStop" },
         "receiver_axis": { "equals": "sensor_center", "status": "assumed",
                            "source": "supuesto del ROA (Ángel Vera, 30/11/2026): SPAD centrado" }
+      },
+      "cspad": {
+        "field_arcsec":  { "value": [73, 73], "sigma": null, "status": "confirmed", "measured_on": "2026-12-16",
+                           "source": "ROA (Jesús Relinque), 16/12/2026: valor comunicado, no medido por nosotros" },
+        "offset_arcsec": { "daz_cos_el": 0.0, "del": 0.0, "status": "assumed",
+                           "source": "centrado por defecto (ROA, 16/12/2026); respecto a receiver_axis, en unidades del cielo" }
       }
     }
   }
@@ -393,6 +420,7 @@ Reglas del formato:
 - **Puntos de referencia** en píxeles de sensor completo, con (0,0) en el centro del píxel superior izquierdo (§4). `radius_px` es opcional en `field_stop`. Un punto lleva coordenadas (`x_px`, `y_px`) **o** `equals: "sensor_center"` (alias derivado, para que nunca contradiga al tamaño del sensor, como en D3); nunca las dos. [Decidido] el mecanismo `equals` y los nombres de campo del JSON (`sigma_kind`, `measured_on`, `validity`); `statistical` y `session_field_stop` son nombres propuestos en §11; [Decidido] que `receiver_axis` valga el centro del sensor con `assumed`.
 - **`measured_on` y `source` en cada valor [Decidido]** (D16): fecha de la medida y de dónde sale. **`measured_on` solo es obligatorio cuando `status` es `measured` o `confirmed` [Decidido]**: si falta o es `null`, la carga avisa. Con `assumed` o `unknown` no se exige ni se avisa (un supuesto no tiene fecha de medida; por eso `receiver_axis` no la lleva). Con `status` `pending` tampoco se exige `measured_on`. [Decidido]
 - **Fecha de la escala y del giro (SUPUESTO):** `2026-10-28` en las dos cámaras, con `source` «calibración de Ángel Vera (ROA), series del 28/10/2026». **Pendiente de confirmar con el ROA** (es la de las series de la calibración que nos consta; no la ha confirmado Ángel). Mientras tanto la fecha no se marca como dudosa en el JSON: la nota vive aquí y en §16.
+- **Bloque `cspad` (solo SFEL) [Propuesta]; lo que dice el ROA es Requisito (ROA, 16/12/2026):** `field_arcsec` (73″ × 73″) y `offset_arcsec` (`daz_cos_el`, `del`, en arcsec del cielo, respecto a `receiver_axis`; por defecto 0, 0), cada uno con `status` y `source`. Cómo se pasa a píxeles, en §4.4. La RASA no lleva `cspad`.
 - **`default_reference`** es `sensor_center` o el nombre de un punto de `reference_points`.
 - **Patrón Bayer** con `status: "pending"` para la ASI585MC **[Decidido]**: el valor `RGGB` está declarado pero por confirmar (§10 del contexto).
 - **Ubicación del fichero:** la da la configuración (ruta relativa a la raíz del repo o pasada por el usuario). Sin rutas absolutas ni letras de unidad. Va en el repo porque no contiene datos personales.
@@ -405,21 +433,30 @@ La carga **no lanza excepciones** y devuelve **todos** los problemas, no solo el
 |---|---|
 | JSON mal formado o `schema_version` ausente o con otra versión mayor | Error de todo el fichero |
 | Falta un parámetro físico obligatorio (`sensor`, `acquisition_flip`, `mirrored`, `arcsec_per_px`, `roll_deg`) | Error de esa cámara; **no hay valores por defecto** |
+| Falta `sensor.pattern` (el patrón de color es obligatorio, también en las cámaras monocromas: `none`) | Error de esa cámara; no hay valor por defecto **[Decidido, 24/12/2026]** |
 | `arcsec_per_px.value ≤ 0`, número no finito, `sigma < 0` (o `null`: permitido), tamaño ≤ 0 | Error |
 | `sigma` no nula sin `sigma_kind`, `sigma_kind` fuera de `budget/dispersion_1sigma`, o `sigma_kind` con `sigma: null` | Error |
 | Valor sin `source` o con `source` vacío; `measured_on` mal formada (no `AAAA-MM-DD`) | Error |
 | `measured_on` ausente o `null` con `status` `measured` o `confirmed` | Aviso («sin fecha de medida»). Con `assumed`, `unknown` o `pending`, ni se exige ni se avisa |
-| `validity` ausente | Aviso; con `validity.status` fuera de `provisional/final`, error |
+| `validity` ausente | Aviso; la calibración se trata como **provisional** (solo `validity.status = final` la hace definitiva) **[Decidido, 24/12/2026]**. Con `validity.status` fuera de `provisional/final`, error |
 | `acquisition_flip` fuera de `none/horizontal/vertical/both`, `status` fuera de su lista, `pattern.value` fuera de `none/RGGB/GRBG/GBRG/BGGR` | Error |
-| `camera_id` repetido | Error |
+| `camera_id` repetido | Error; no se carga **ninguna** de las entradas repetidas (con dos no se sabe cuál vale) **[Decidido, 24/12/2026]** |
+| Clave repetida dentro de un objeto | Aviso; vale la **última** **[Decidido, 24/12/2026]** |
 | Parámetro físico con `status: "unknown"` | Error (sin valor no hay calibración) |
 | `default_reference` que no existe | Error |
+| `default_reference` ausente | Aviso; se usa `sensor_center` (§4.1) **[Decidido, 24/12/2026]** |
+| `default_reference` que apunta a un punto `unknown` | Aviso («la referencia por defecto no tiene posición»); al enlazar, el estado será `ReferenceUnusable` (§12) **[Decidido, 24/12/2026]** |
 | Punto de referencia con nombre reservado (`sensor_center`, `frame_center`) | Error |
 | Punto de referencia con `status: "unknown"` y coordenadas o `equals`; o con otro estado y sin coordenadas ni `equals` | Error |
 | Punto con coordenadas **y** `equals`, o con un `equals` distinto de `sensor_center` | Error |
 | Punto de referencia fuera del sensor | Aviso |
 | Clave desconocida (por ejemplo, `roll_dg`) | Aviso: caza erratas, y no se ignora en silencio |
 | `\|roll_deg\| > 10°` | Aviso (los dos giros reales son de ~1°) |
+| `cspad` en una cámara sin `receiver_axis` (por ejemplo, la RASA) | Aviso; se ignora **[Decidido, 24/12/2026]** |
+| `cspad` sin `field_arcsec` (es obligatorio dentro de `cspad`) | Error **[Decidido, 24/12/2026]** |
+| `cspad.field_arcsec` con algún valor ≤ 0 o no finito | Error **[Decidido, 24/12/2026]** |
+| `cspad.offset_arcsec` ausente | Se toma `(0, 0)` **[Decidido, 24/12/2026]** |
+| `cspad.offset_arcsec` no finito | Error **[Decidido, 24/12/2026]** |
 
 ### 10.3 Cómo rellena el ROA el JSON **[Decidido]**
 
@@ -458,13 +495,15 @@ enum class ParamStatus { Confirmed, Measured, Assumed, Pending, Unknown };
 enum class ElevationSource { Computed, Encoder, Manual };
 enum class SigmaKind { Budget, Dispersion1Sigma };       // §9
 enum class ReferenceOrigin { Json, Session, Manual, Derived };   // §4.3
-enum class DazReason { None, ElevationUnavailable, NearZenith, CalibrationWithheld };
+enum class DazReason { None, ElevationUnavailable, NearZenith, CalibrationWithheld,
+                       InvalidInput };            // centroide o resultado no finitos
 enum class CalibrationState {
     Ready,                // arcsec publicables
     Missing,              // el camera_id no figura en el JSON: solo píxeles (§12)
     Mismatch,             // la serie no casa con la calibración: arcsec retenidos (§12)
     MismatchAccepted,     // accept_mismatch explícito: arcsec publicados y marcados
-    ReferenceUnusable     // el punto elegido es unknown o no existe: error de configuración
+    ReferenceUnusable,    // el punto elegido es unknown o no existe: error de configuración
+    InvalidOptions        // reduction_k < 1: el «error de configuración» de §13; arcsec retenidos
 };
 
 struct Param {
@@ -486,6 +525,15 @@ struct ReferencePoint {                       // en píxeles de SENSOR completo
     std::string source;
 };
 
+struct CSpad {                                // solo SFEL [Propuesta, §4.4]; campo y offset: Requisito (ROA, 16/12/2026)
+    std::array<double, 2> field_arcsec;       // 73 × 73
+    double offset_daz_cos_el_arcsec = 0.0;    // respecto a receiver_axis, en unidades del cielo; valor de partida
+    double offset_del_arcsec = 0.0;
+    ParamStatus status;
+    std::optional<std::string> measured_on;
+    std::string source;
+};
+
 struct CameraCalibration {                    // una entrada de "cameras"
     std::string camera_id;
     int sensor_width_px, sensor_height_px;
@@ -495,6 +543,7 @@ struct CameraCalibration {                    // una entrada de "cameras"
     Validity validity;                        // provisional hasta la calibración del ROA con el sistema óptico nuevo
     std::string default_reference;
     std::map<std::string, ReferencePoint> reference_points;
+    std::optional<CSpad> cspad;               // solo SFEL
 };
 
 struct Issue { std::string where, message; };
@@ -514,18 +563,22 @@ struct BindOptions {
     // posición del diafragma medida en la sesión (fitFieldStop), en px de SENSOR completo; manda sobre el valor de partida del JSON (§7)
     struct FieldStop { double x_px, y_px; std::optional<double> radius_px; };
     std::optional<FieldStop> session_field_stop;
+    // offset del C-SPAD de la sesión (daz_cos_el, del), en arcsec del cielo; manda sobre el del JSON y no se guarda (§4.4)
+    std::optional<std::pair<double,double>> cspad_offset_arcsec;
     bool accept_mismatch = false;                // §12
     double max_elevation_for_daz_deg = 85;       // §8.3
 };
 
 struct BoundCalibration {
     CalibrationState state;
-    std::vector<std::string> reasons;            // por qué Missing / Mismatch / ReferenceUnusable
+    std::string camera_id;
+    std::vector<std::string> reasons;            // por qué Missing / Mismatch / ReferenceUnusable / InvalidOptions
     std::vector<std::string> warnings;           // p. ej. punto de referencia fuera del fotograma
     std::string reference_name;                  // la salida lo repite (§4.3)
+    std::optional<std::string> reference_requested;   // la pedida, si no se pudo usar: ReferenceUnusable o recorte que no cabe
     ParamStatus reference_status;                // p. ej. Assumed para receiver_axis (§4.3)
     ReferenceOrigin reference_origin;            // Json (valor de partida), Session, Manual o Derived
-    bool provisional;                            // validity.status == "provisional"; la salida lo marca
+    bool provisional;                            // validity.status != "final" (sin validity, provisional, §10.2); la salida lo marca
     double ref_x_px, ref_y_px;                   // en píxeles del fotograma (tras recorte y reducción)
     // modelo de dpot con la escala ya multiplicada por k; solo se construye con estado Ready/MismatchAccepted
     std::optional<dpot::pointing::CameraModel> model;
@@ -538,6 +591,7 @@ struct SkyOffset {
     std::optional<double> dAzCosEl_arcsec, dEl_arcsec;   // ausentes si se retienen los arcsec
     std::optional<double> dAz_arcsec;                    // ausente con DazReason != None
     DazReason daz_reason;
+    std::optional<ElevationSource> elevation_source;     // origen de la elevación usada, si dAz se calculó
 };
 struct Elevation { double rad; ElevationSource source; };
 
@@ -550,12 +604,19 @@ SkyOffset to_sky(const BoundCalibration&, double x, double y,
 struct Deviation {
     double dx_px, dy_px;                              // centroide − referencia, en píxeles del fotograma (D1)
     std::string reference_used;                       // nombre de la referencia usada (§4.3)
-    std::optional<std::string> reference_requested;   // solo con ReferenceUnusable: la pedida y no usable
+    std::optional<std::string> reference_requested;   // si la referencia pedida no se pudo usar (ReferenceUnusable, o recorte que no cabe en el sensor)
     std::optional<SkyOffset> sky;                     // ausente sin escala utilizable; dAz ausente con DazReason (§8.2)
 };
 // Llama a `to_sky` y añade los píxeles y la referencia. Misma regla de robustez: NaN o infinito -> sin `sky` y sin lanzar.
 Deviation to_deviation(const BoundCalibration&, double x, double y,
                        const std::optional<Elevation>&, const BindOptions&) noexcept;
+
+// [Propuesta] Inversa de §2.2: de (dAz·cos El, dEl) en arcsec a (dx, dy) en píxeles del fotograma (tras recorte y reducción); vacía si no hay modelo (Missing/Mismatch).
+std::optional<std::pair<double,double>> sky_to_px(const BoundCalibration&, double dAzCosEl_arcsec, double dEl_arcsec) noexcept;
+
+// [Propuesta] Desvío del punto «from» respecto al punto «to» (objeto − referencia, D2), con la misma regla de robustez que to_deviation; reference_used = "aim_point" cuando lo usa la salida del haz.
+Deviation deviation_between(const BoundCalibration&, double x_from, double y_from, double x_to, double y_to,
+                            const std::optional<Elevation>&, const BindOptions&) noexcept;
 
 struct CalibrationBound {
     double sigma_arcsec;      // solo informativa (§9)
@@ -567,6 +628,9 @@ CalibrationBound calibration_bound(const CameraCalibration&, double offset_arcse
 } // namespace calibration
 ```
 
+- **`ElevationSource` y `SkyOffset::elevation_source` **[Decidido, 24/12/2026]**.** `to_sky` copia en `SkyOffset::elevation_source` el origen (`Computed`, `Encoder` o `Manual`, §8.1) de la elevación con la que ha calculado dAz; queda vacío si no se calculó. Así el resultado puede marcar de dónde sale la elevación.
+- **`DazReason::InvalidInput` **[Decidido, 24/12/2026]**.** Cubre el centroide no finito o un resultado no finito (NaN o infinito): sin dAz, y sin cambiar el estado de la calibración.
+- **`CalibrationState::InvalidOptions` **[Decidido, 24/12/2026]**.** Es el «error de configuración» de §13 para `reduction_k < 1`: no hay arcsec (se retienen, como en `Mismatch`) y `accept_mismatch` no lo salva (§12).
 - **Nunca se construye un `CameraModel` por defecto [Decidido].** `dpot::pointing::CameraModel{}` vale 1″/px con el eje en (0,0), y daría números verosímiles pero falsos. Si no hay calibración cargada, `model` es `std::nullopt` y `to_sky` no devuelve arcsec.
 - Los campos de `CameraModel` se rellenan **por nombre** (no por posición), para no depender del orden de `dpot`.
 - `rasaCamera()` y `sfelReceiverCamera()` se usan **solo** en los tests (§14).
@@ -588,10 +652,15 @@ Los nombres de la columna «Estado» son los de `CalibrationState` en §11 (nomb
 | `acquisition_flip` de la serie distinto del esperado (§5.3) | Retiene arcsec, publica píxeles | `Mismatch` |
 | `bin` distinto de 1 [Decidido] | Retiene arcsec, publica píxeles | `Mismatch` |
 | Imagen en color (Bayer) con un `camera_id` monocromo, o al revés [Decidido] | Retiene arcsec, publica píxeles | `Mismatch` |
-| Punto de referencia elegido `unknown` o inexistente (§4) | Error de configuración; no se publican arcsec | `ReferenceUnusable` |
+| Punto de referencia elegido `unknown`, inexistente o con posición no finita (§4) | Error de configuración; no se publican arcsec; el desvío en píxeles se mide respecto a `frame_center` **[Decidido, 24/12/2026]** | `ReferenceUnusable` |
+| `reduction_k < 1` (§6, §13) | Error de configuración; retiene arcsec, publica píxeles **[Decidido, 24/12/2026]** | `InvalidOptions` |
 | El operador lo acepta explícitamente (`accept_mismatch = true`) | **Publica arcsec**, marcados como no fiables | `MismatchAccepted` |
 
 - **Estado visible [Decidido].** El estado se muestra al operador, incluido el motivo (`reasons`), en cada resultado mientras dure. No se pierde entre ejecuciones.
+- **Qué no salva `accept_mismatch` **[Decidido, 24/12/2026]**.** Solo convierte `Mismatch` en `MismatchAccepted`. No salva `Missing`, `ReferenceUnusable` ni `InvalidOptions`: son errores de configuración o falta de calibración, no un desajuste que el operador pueda aceptar. Si hay a la vez referencia no usable y desajuste, el estado es `ReferenceUnusable` y los dos motivos van en `reasons`.
+- **Con referencia no usable, `frame_center` **[Decidido, 24/12/2026]**.** Se mide respecto a `frame_center` (el centro del fotograma entregado, origen `Derived`), como ya dicen `contrato_salida.md` §4 y `estados.md`. El estado sigue siendo `ReferenceUnusable`, la referencia pedida se conserva en `reference_requested` y el motivo en `reasons`. Lo mismo si el recorte no cabe en el sensor y el punto no se puede llevar al fotograma.
+- **Medida de sesión del diafragma **[Decidido, 24/12/2026]**.** `session_field_stop` solo sustituye a un `field_stop` **declarado en el JSON y usable**; no crea un `field_stop` que no exista ni sustituye a uno `unknown`. Lleva origen `Session` y estado `Measured`.
+- **Punto manual **[Decidido, 24/12/2026]**.** `manual_reference` va en **píxeles del fotograma sin reducir de nuevo**: es el punto tal como lo ven los centroides (ya reducidos si `reduction_k > 1`), y no se reduce otra vez. Nombre `manual`, origen `Manual`, estado `Assumed`.
 - **Aceptar el desajuste es explícito [Decidido].** Es un ajuste de la configuración de la ejecución (`accept_mismatch`, nombre propuesto en §11), **nunca** por defecto, y la salida lo marca con `MismatchAccepted`.
 - **Solo píxeles, ¿respecto a qué?** Sin calibración no se conoce el tamaño del sensor, así que `sensor_center` no se puede calcular. **[Decidido]:** en modo `Missing` la referencia por defecto es `frame_center` (§4.2), y la salida indica siempre la referencia usada (§4.3). Con `Mismatch`, el desvío en píxeles se mide respecto al punto elegido ya convertido, si se puede.
 - **Cámara desconocida y comprobación cruzada.** Si el `camera_id` no figura en la tabla modelo → `camera_id` de la fuente, la fuente no puede comprobarlo y no avisa (`fuente_fotogramas.md` §3). `calibration` sigue siendo seguro: sin entrada, `Missing`.
@@ -609,7 +678,7 @@ Los nombres de la columna «Estado» son los de `CalibrationState` en §11 (nomb
 | Elevación exactamente en el umbral | `dAz` presente (el umbral es inclusivo: `El ≤ max_elevation_for_daz_deg`) |
 | Elevación `NaN` o fuera de [0°, 90°] | Tratada como no disponible (`ElevationUnavailable`) |
 | Elevación `Manual` | Se usa y se marca `manual` |
-| `reduction_k ≤ 0` | Error de configuración al enlazar |
+| `reduction_k ≤ 0` | Error de configuración al enlazar (estado `InvalidOptions`, §12) |
 | `sigma` desconocida (`null`) | `calibration_bound` devuelve `complete = false` |
 | JSON con `sensor` presente pero con una cámara inválida | Esa cámara no se carga; las demás sí. El resultado lleva los errores |
 | Dos cámaras con el mismo `camera_id` | Error de validación |
@@ -632,14 +701,16 @@ Los tests siguen la regla del proyecto: datos sintéticos de solución conocida 
 7. **Volteo:** con `acquisition_flip` distinto del esperado, `Mismatch` y arcsec ausentes; con `accept_mismatch`, `MismatchAccepted` y arcsec presentes. Con recorte y volteo `horizontal` (RASA), arcsec retenidos.
 8. **Cénit y elevación:** con El = 45°, el `dAz` coincide con la tabla de §2.3; con El en el umbral (85°), presente; con El = 85,0001°, `NearZenith`; **sin elevación, solo `dAzCosEl` y `dEl` y `dAz` con `ElevationUnavailable`**; con `Manual`, se marca `manual`; con elevación del encoder, `dAz` presente y marcado `encoder`; con el umbral cambiado en `BindOptions`, se respeta.
 9. **Calibración ausente o incoherente:** `camera_id` inexistente → `Missing` y solo píxeles; `ASI585MC` con una imagen de 6248 × 4176 → `Mismatch` (el factor ~25); un recorte que no cabe → `Mismatch`.
-10. **Validación al cargar:** una tabla de JSON con **un error cada uno** (falta `roll_deg`, escala ≤ 0, `schema_version` ajena, `camera_id` repetido, punto con nombre reservado, `receiver_axis` con coordenadas y `equals` a la vez, `sigma` sin `sigma_kind`, fecha mal escrita…) comprueba que se informa del error esperado y que la carga **no lanza**. Un JSON con varios errores informa de todos. Un JSON con un valor `measured` o `confirmed` sin `measured_on`, o sin `validity`, carga con aviso; un `assumed` o `unknown` sin `measured_on` carga sin aviso. `receiver_axis` con `assumed` e `equals` carga y es usable; con `unknown` no lo es.
+10. **Validación al cargar:** una tabla de JSON con **un error cada uno** (falta `roll_deg`, escala ≤ 0, `schema_version` ajena, `camera_id` repetido, punto con nombre reservado, `receiver_axis` con coordenadas y `equals` a la vez, `sigma` sin `sigma_kind`, fecha mal escrita…) comprueba que se informa del error esperado y que la carga **no lanza**. Un JSON con varios errores informa de todos. Un JSON con un valor `measured` o `confirmed` sin `measured_on`, o sin `validity`, carga con aviso; un `assumed` o `unknown` sin `measured_on` carga sin aviso. `receiver_axis` con `assumed` e `equals` carga y es usable; con `unknown` no lo es. Casos de `cspad` (§4.4): `cspad` en la RASA carga con aviso y se ignora; `field_arcsec` con un valor ≤ 0 o `NaN`, o un `offset_arcsec` no finito, dan error de esa cámara.
 11. **Cota de incertidumbre:** `calibration_bound` reproduce la tabla de §9.2 (RASA con σ = 0,0003 y SFEL; tolerancia 1 %): `complete = true`, `statistical = true` para la RASA y `false` para el SFEL (`budget`). En un JSON de prueba con `sigma: null`, `complete = false`.
 12. **Robustez:** centroide `NaN` o infinito → todo ausente, sin lanzar; elevación fuera de rango → `ElevationUnavailable`.
 
 13. **Aproximación plana (§8.4):** el test calcula, con la fórmula esférica exacta, el acimut y la elevación de un punto a un desvío (ξ, η) del plano tangente al centro del campo (ejes este y norte locales; `El = asin(v_arriba/|v|)`, `Az = atan2(v_este, v_norte)`), y compara `(Az·cos El_ref, El − El_ref)` con `(ξ, η)`. Comprueba: (a) con un desvío solo en acimut y ρ ≤ 10′, el error en dEl coincide con `ρ²·tan(El)/2` con un 1 % de tolerancia; (b) el máximo sobre 72 direcciones no supera `ρ²·tan(El)/√3` más un 2 % (con ρ = 10′ y El = 85° el tercer orden aporta un 1 %); (c) se hace para El = 30°, 60°, 80° y 85° y ρ = 30″, 2′ y 10′. Referencia de valores: la tabla de §8.4.
 14. **Referencia y sesión:** `bind` con `receiver_axis` devuelve `reference_status = Assumed`; con `session_field_stop`, `reference_origin = Session` y las coordenadas de la sesión; sin él, `Json` (valor de partida). Un JSON con `validity: provisional` da `provisional = true`.
 
-Los tests 1–4, 8–10, 13 y 14 no necesitan ni imágenes ni SuperNOVAS.
+15. **Centro del C-SPAD (§4.4):** con el ejemplo de §4.4 (SFEL, 0,0758″/px, giro +1,0°, offset (+5″; −3″)), `bind` con `receiver_axis` da (1986,14; 1117,92) con tolerancia 0,01 px; con offset (0, 0) da el centro del sensor; con `cspad_offset_arcsec` en `BindOptions`, manda sobre el del JSON y no lo modifica; ida y vuelta con `to_sky` (error < 1e-9″), con giro positivo, negativo y cero y con `mirrored` verdadero y falso.
+
+Los tests 1–4, 8–10, 13, 14 y 15 no necesitan ni imágenes ni SuperNOVAS.
 
 ---
 
@@ -663,8 +734,9 @@ Pensado para la memoria de I+D. Juan tomó las 12 primeras decisiones el 2026-11
 | D12 | **No modificar `dpot`.** `calibration` lo envuelve. | *Añadir campos a `CameraModel` (`sigma`, `camera_id`, `flip`)*: rompe la copia idéntica al original y la PR #8 ya decidió no modificarlo. | [Decidido] |
 | D13 | **Incertidumbres [Decidido, ROA 30/11/2026].** Escala de la RASA **1,9325 ± 0,0003″/px** (1σ entre campos, ±0,02 %). Cada σ lleva su tipo en `sigma_kind`: `budget` (receptor: escala y giro, presupuestos dominados por un sesgo supuesto en el centroide de estrellas saturadas) y `dispersion_1sigma` (RASA: giro, dispersión de cuatro medidas; escala, 1σ entre campos). La cota es solo informativa: el objetivo del ROA es el nivel del arcosegundo. El test-oráculo con `rasaCamera()` (1,932) admite la diferencia con tolerancia explicada (§14, test 1). | *Tratar todas las σ como 1σ*: es falso para el receptor. *Publicar la σ por fotograma*: ver D9. *Seguir con 1,932 (la de `dpot`)*: el ROA da 1,9325. | [Decidido] |
 | D14 | **Elevación [Decidido, ROA 30/11/2026].** En operación llega con cada fotograma; sin ella solo corrección en cielo (`dAzCosEl`, `dEl`); con ella, también `dAz` (encoder). El umbral cerca del cénit sigue configurable, sin más. | *Calcular siempre la elevación nosotros*: en operación llega con el fotograma. | [Decidido] |
-| D15 | **Diafragma y eje del receptor [Decidido, ROA 30/11/2026].** El diafragma se mueve un poco: su posición es dato de sesión (`fitFieldStop`) y el JSON guarda solo el valor de partida con fecha y fuente. `receiver_axis` pasa a `assumed` = centro del sensor, usable como referencia y marcado como supuesto en la salida (alias `equals: "sensor_center"` en el JSON, [Decidido]). | *`receiver_axis` `unknown` y no usable* (versión anterior): el ROA pide suponerlo centrado. *Guardar la posición de cada sesión en el JSON*: es un dato de sesión, no de la cámara. | [Decidido] |
+| D15 | **Diafragma y eje del receptor [Decidido, ROA 30/11/2026].** El diafragma se mueve un poco: su posición es dato de sesión (`fitFieldStop`) y el JSON guarda solo el valor de partida con fecha y fuente. `receiver_axis` pasa a `assumed` = centro del sensor, usable como referencia y marcado como supuesto en la salida (alias `equals: "sensor_center"` en el JSON, [Decidido]). | *`receiver_axis` `unknown` y no usable* (versión anterior): el ROA pide suponerlo centrado. *Guardar la posición de cada sesión en el JSON*: es un dato de sesión, no de la cámara. *Referencia = centro del sensor aunque haya offset del C-SPAD* **[Propuesta, 16/12/2026]**: los ecos se reciben en el C-SPAD, así que la referencia debe seguir su centro (D17, §4.4). | [Decidido] (30/11/2026); la alternativa del offset, **[Propuesta]** |
 | D16 | **Validez [Decidido, ROA 30/11/2026].** Los valores son **provisionales** hasta que el ROA calibre con el sistema óptico nuevo (no se sabe cuánto variará a lo largo del año). Cada valor lleva fecha de medida (`measured_on`) y fuente (`source`), cada cámara su `validity`, y §10.3 explica el formato para que el ROA rellene el JSON. | *Dar los valores por definitivos*: contradice al ROA. *Sin fecha*: no se sabría qué valor es de cuándo. | [Decidido] |
+| D17 | **C-SPAD con offset [Requisito (ROA, 16/12/2026); la forma es Propuesta].** Campo de 73″ × 73″ y recuadro centrado por defecto con un offset configurable en Az/El (el C-SPAD nunca está del todo centrado en el diafragma). **[Propuesta]** (1) Bloque `cspad` del SFEL en el JSON: `field_arcsec` = [73, 73] y `offset_arcsec` = { `daz_cos_el`, `del` }, en unidades del cielo, respecto a `receiver_axis`. (2) Centro del C-SPAD en píxeles = `receiver_axis` + el offset convertido con la inversa de px → arcsec (§4.4; ejemplo numérico incluido). (2 bis) Funciones de §11: `sky_to_px` (la inversa) y `deviation_between` (desvío entre dos puntos), que usa también la salida del haz. (3) El offset del JSON es el valor de partida; la sesión puede cambiarlo sin guardarlo (como el punto manual, D3). (4) `receiver_axis` como referencia pasa a ser el centro del C-SPAD; con offset 0, 0 no cambia nada. | *Offset en píxeles*: dependería de la escala y del giro, y no se leería en unidades del cielo, como el desvío. *Guardar el offset de cada sesión en el JSON*: es un dato de sesión. *Referencia = centro del sensor aunque haya offset*: ver D15. *Un nuevo punto de referencia `cspad_center` además de `receiver_axis`*: dos nombres para casi lo mismo, y los ecos se reciben en el C-SPAD. | [Propuesta] (la forma); Requisito (ROA, 16/12/2026) (campo y offset) |
 | — | `frame_center` como nombre reservado, derivado y seleccionable (§4.2). Es la referencia por defecto en modo `Missing`, y la salida indica siempre la referencia usada (§4.3). | *Solo `sensor_center`*: sin calibración no se conoce el sensor. | [Decidido] (2026-11-24) |
 | — | Bin ≠ 1 y color/monocromo incoherente cuentan como `Mismatch`. | *Dejarlos pasar con aviso*: el mismo riesgo de calibración equivocada. | [Decidido] (2026-11-24) |
 | — | `field_stop` como valor medido, con su fuente y su dispersión (~3″ entre sesiones), no como constante. | *Constante en el código*: la dispersión del §2 la contradice. | [Decidido] (2026-11-24) |
