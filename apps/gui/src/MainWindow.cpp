@@ -31,6 +31,7 @@
 #include <QRadioButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace
@@ -471,8 +472,9 @@ void MainWindow::setupUi()
     m_spinPeriodoMs->setSingleStep(10);
     m_spinPeriodoMs->setValue(160);
     m_spinPeriodoMs->setSuffix(QStringLiteral(" ms"));
-    m_spinPeriodoMs->setFixedWidth(98);
-    m_spinPeriodoMs->setToolTip(QStringLiteral("Periodo entre fotogramas en Realtime (285 ms RASA, 240 ms SFEL; editable con sesión detenida)"));
+    m_spinPeriodoMs->setButtonSymbols(QAbstractSpinBox::PlusMinus);
+    m_spinPeriodoMs->setFixedWidth(104);
+    m_spinPeriodoMs->setToolTip(QStringLiteral("Periodo entre fotogramas en Realtime (285 ms RASA, 240 ms SFEL)"));
     row1->addWidget(m_spinPeriodoMs);
 
     row1->addWidget(new QLabel(QStringLiteral("Modo:"), topBar));
@@ -516,7 +518,8 @@ void MainWindow::setupUi()
         sp->setSingleStep(1.0);
         sp->setDecimals(1);
         sp->setSuffix(QStringLiteral("\""));
-        sp->setFixedWidth(92);
+        sp->setButtonSymbols(QAbstractSpinBox::PlusMinus);
+        sp->setFixedWidth(96);
         return sp;
     };
 
@@ -642,6 +645,20 @@ void MainWindow::setupUi()
     connect(m_canvas, &OverlayCanvasWidget::manualReferencePicked, this, &MainWindow::onManualRefPicked);
     connect(m_chkMonturaTransito, &QCheckBox::toggled, this, &MainWindow::onMountTransitToggled);
     connect(m_chkAutoStretch, &QCheckBox::toggled, this, &MainWindow::onAutoStretchToggled);
+    m_periodDebounceTimer = new QTimer(this);
+    m_periodDebounceTimer->setSingleShot(true);
+    m_periodDebounceTimer->setInterval(350);
+    connect(m_periodDebounceTimer, &QTimer::timeout, this, [this]() {
+        if (m_sessionActive) {
+            onStartClicked();
+        }
+    });
+    connect(m_spinPeriodoMs, qOverload<int>(&QSpinBox::valueChanged), this, [this](int) {
+        if (m_sessionActive) {
+            m_periodDebounceTimer->start();
+        }
+    });
+
     connect(m_spinCspadAz, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &MainWindow::onCspadOffsetChanged);
     connect(m_spinCspadEl, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &MainWindow::onCspadOffsetChanged);
     connect(btnAcerca, &QPushButton::clicked, this, &MainWindow::onAboutClicked);
@@ -782,6 +799,9 @@ bool MainWindow::startSyntheticDemoSession()
 
 void MainWindow::onStartClicked()
 {
+    if (m_periodDebounceTimer) {
+        m_periodDebounceTimer->stop();
+    }
     m_configWarnings.clear();
     m_canvas->clearTrajectory();
 
@@ -816,6 +836,9 @@ void MainWindow::onStartClicked()
 
 void MainWindow::onStopClicked()
 {
+    if (m_periodDebounceTimer) {
+        m_periodDebounceTimer->stop();
+    }
     m_controller->stop();
     updateSessionControls(false);
 }
@@ -933,7 +956,7 @@ void MainWindow::updateSessionControls(bool running)
     m_comboFuente->setEnabled(!running);
     m_comboRitmo->setEnabled(!running);
     m_btnExaminar->setEnabled(!running && m_comboFuente->currentIndex() == 1);
-    m_spinPeriodoMs->setEnabled(!running);
+    m_spinPeriodoMs->setEnabled(true);
     m_spinBeamAimAz->setEnabled(!running);
     m_spinBeamAimEl->setEnabled(!running);
 }
@@ -1204,7 +1227,11 @@ void MainWindow::applyDarkStyle()
         "QWidget { background-color: #121212; color: #E0E0E0; font-family: 'Segoe UI', Arial, sans-serif; font-size: 13px; }"
         "QGroupBox { border: 1px solid #2C2C2C; border-radius: 6px; margin-top: 14px; padding-top: 8px; font-weight: bold; color: #90CAF9; }"
         "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 6px; }"
-        "QComboBox, QDoubleSpinBox, QSpinBox { background-color: #1E1E1E; border: 1px solid #3A3A3A; border-radius: 4px; padding: 3px 8px; color: #FFFFFF; }"
+        "QComboBox { background-color: #1E1E1E; border: 1px solid #3A3A3A; border-radius: 4px; padding: 3px 8px; color: #FFFFFF; }"
+        "QDoubleSpinBox, QSpinBox { background-color: #1E1E1E; border: 1px solid #3A3A3A; border-radius: 4px; padding: 3px 22px 3px 6px; color: #FFFFFF; }"
+        "QDoubleSpinBox::up-button, QSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 20px; background-color: #2A2A2A; border-left: 1px solid #3A3A3A; border-bottom: 1px solid #3A3A3A; border-top-right-radius: 4px; }"
+        "QDoubleSpinBox::down-button, QSpinBox::down-button { subcontrol-origin: border; subcontrol-position: bottom right; width: 20px; background-color: #2A2A2A; border-left: 1px solid #3A3A3A; border-bottom-right-radius: 4px; }"
+        "QDoubleSpinBox::up-button:hover, QSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover, QSpinBox::down-button:hover { background-color: #3A3A3A; }"
         "QComboBox:disabled, QDoubleSpinBox:disabled, QSpinBox:disabled { color: #757575; border-color: #2A2A2A; }"
         "QPushButton { background-color: #1E1E1E; color: #E0E0E0; border: 1px solid #424242; border-radius: 4px; padding: 5px 10px; font-weight: bold; }"
         "QPushButton:hover { background-color: #2C2C2C; border-color: #90CAF9; }"

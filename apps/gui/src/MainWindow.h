@@ -24,6 +24,7 @@ class QPointF;
 class QPushButton;
 class QRadioButton;
 class QSpinBox;
+class QTimer;
 class OverlayCanvasWidget;
 
 /// Ventana principal de la consola de seguimiento (Parte B de la issue 22; interfaz_qt.md §2).
@@ -125,5 +126,6 @@ private:
     QString m_pngDirectory;
     std::optional<std::pair<double, double>> m_manualRefPx;
     QStringList m_configWarnings;
+    QTimer* m_periodDebounceTimer = nullptr;
     bool m_sessionActive = false;
 };
