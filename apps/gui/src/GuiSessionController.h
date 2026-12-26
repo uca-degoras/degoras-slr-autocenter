@@ -13,6 +13,7 @@
 // QT INCLUDES
 #include <QImage>
 #include <QObject>
+#include <QSize>
 #include <QString>
 
 // PROJECT INCLUDES

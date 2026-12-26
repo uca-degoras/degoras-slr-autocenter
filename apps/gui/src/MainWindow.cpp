@@ -807,7 +807,7 @@ bool MainWindow::startSyntheticDemoSession()
 {
     degoras::calibration::CalibrationSet calSet;
     const QString calPath = defaultCalibrationJsonPath();
-    auto loadRes = degoras::calibration::CalibrationSet::load_file(calPath.toStdString());
+    auto loadRes = degoras::calibration::CalibrationSet::load_file(QFile::encodeName(calPath).toStdString());
     for (const auto& w : loadRes.warnings) {
         onConfigurationWarning(QString::fromStdString("Calibración [" + w.where + "]: " + w.message));
     }

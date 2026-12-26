@@ -1,6 +1,7 @@
 #pragma once
 
 // C++ INCLUDES
+#include <cstdint>
 #include <optional>
 
 // QT INCLUDES
