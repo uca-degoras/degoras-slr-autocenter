@@ -119,6 +119,37 @@ void row_calibration_withheld()
     }
 }
 
+// Fila de InvalidOptions (24/12/2026): píxeles, arcsec retenidos y CalibrationWithheld.
+void row_invalid_options()
+{
+    FrameResult r = nominal();
+    withhold_arcsec(r, cal::CalibrationState::InvalidOptions);
+    const json j = serialize(r);
+    CHECK(j["input_status"] == "Ok" && j["track_state"] == "Tracking");
+    CHECK(j["calibration_state"] == "InvalidOptions");
+    const json& v = j["vector"];
+    CHECK(v["dx_px"].is_number() && v["dy_px"].is_number());
+    CHECK(v["dAzCosEl_arcsec"].is_null() && v["dEl_arcsec"].is_null() && v["dAz_arcsec"].is_null());
+    CHECK(v["daz_reason"] == "CalibrationWithheld");
+    CHECK(j["warnings"].empty());
+}
+
+// Fila de InvalidInput (24/12/2026): arcsec a null y motivo InvalidInput; el estado de la calibración no cambia.
+void row_invalid_input()
+{
+    FrameResult r = nominal();
+    r.vector->dAzCosEl_arcsec.reset();
+    r.vector->dEl_arcsec.reset();
+    r.vector->dAz_arcsec.reset();
+    r.vector->daz_reason = cal::DazReason::InvalidInput;
+    const json j = serialize(r);
+    CHECK(j["calibration_state"] == "Ready");
+    const json& v = j["vector"];
+    CHECK(v["dAzCosEl_arcsec"].is_null() && v["dEl_arcsec"].is_null() && v["dAz_arcsec"].is_null());
+    CHECK(v["daz_reason"] == "InvalidInput");
+    CHECK(j["warnings"].empty());
+}
+
 // Fila 6: modo Beam, offset (0, 0), sin calibración.
 void row_beam_no_calibration()
 {
@@ -294,6 +325,8 @@ int main()
     row_elevation_unknown();
     row_near_zenith();
     row_calibration_withheld();
+    row_invalid_options();
+    row_invalid_input();
     row_beam_no_calibration();
     row_mismatch_accepted();
     row_held_vector();

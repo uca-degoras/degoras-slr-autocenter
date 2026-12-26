@@ -155,7 +155,7 @@ struct VectorOutput {
     std::optional<double> dAzCosEl_arcsec;  // Desvío horizontal proyectado en el cielo (dAz * cos(El))
     std::optional<double> dEl_arcsec;       // Desvío vertical en elevación (dEl > 0 es hacia arriba, fila de píxel decreciente)
     std::optional<double> dAz_arcsec;       // Giro real del eje acimutal del telescopio (dAzCosEl / cos(El)); vacío si no se puede calcular
-    calibration::DazReason daz_reason;      // Explica por qué falta dAz_arcsec (None, ElevationUnavailable, NearZenith o CalibrationWithheld)
+    calibration::DazReason daz_reason;      // Explica por qué falta dAz_arcsec (None, ElevationUnavailable, NearZenith, CalibrationWithheld o InvalidInput)
     bool arcsec_unreliable = false;         // true cuando se publican arcsec bajo CalibrationState::MismatchAccepted (estados.md §8 fila 16)
 
     // Frescura y antigüedad del vector (viene de estados.md §7.1 y §11)
@@ -195,7 +195,7 @@ struct FrameResult {
     std::optional<tracking::Transition> transition; // Transición de estado ocurrida en este paso (vacío si no hubo cambio de estado)
 
     // 4. Estado de la calibración y punto de referencia usado (viene de calibracion.md, issue 3)
-    calibration::CalibrationState calibration_state;    // Ready, Missing, Mismatch, MismatchAccepted o ReferenceUnusable
+    calibration::CalibrationState calibration_state;    // Ready, Missing, Mismatch, MismatchAccepted, ReferenceUnusable o InvalidOptions
     bool calibration_provisional = true;                // true mientras el ROA no dé la calibración definitiva del nuevo sistema óptico
     ReferenceOutput reference;                          // Referencia usada (y pedida si hubo ReferenceUnusable)
 
@@ -214,6 +214,11 @@ struct FrameResult {
 
 } // namespace result
 ```
+
+**Valores de `calibration` añadidos **[Decidido, 24/12/2026]**** (los define `calibracion.md` §11; el estado de §12):
+
+- **`CalibrationState::InvalidOptions`:** opciones de enlace imposibles (`reduction_k < 1`, el «error de configuración» de `calibracion.md` §13). Los arcsec se retienen y se publican solo píxeles, como en `Missing` y `Mismatch` (`daz_reason: "CalibrationWithheld"`). `accept_mismatch` no lo salva (`calibracion.md` §12).
+- **`DazReason::InvalidInput`:** el centroide o el resultado de la conversión no son finitos (`calibracion.md` §11): no hay dAz y los ángulos en arcsec no se publican. No cambia el estado de la calibración.
 
 **Notas sobre `laser_beam` [Propuesta]** (Requisito (ROA, 16/12/2026): la punta del cono marca la posición del láser y la corrección la lleva al punto de apuntado):
 
@@ -255,6 +260,8 @@ struct FrameResult {
 | **Elevación desconocida** (`dAz` no calculable) | `"Ok"` | `"Tracking"` | Presente | `dAzCosEl_arcsec` y `dEl_arcsec` presentes; `dAz_arcsec: null` y `daz_reason: "ElevationUnavailable"`. |
 | **Cerca del cénit** (`cos(El) ≈ 0`) | `"Ok"` | `"Tracking"` | Presente | `dAzCosEl_arcsec` y `dEl_arcsec` presentes; `dAz_arcsec: null` y `daz_reason: "NearZenith"`. |
 | **Calibración `Missing`, `Mismatch` o `ReferenceUnusable`** | `"Ok"` | `"Tracking"` | Presente | Desvío en píxeles (`dx_px`, `dy_px`) relleno; ángulos en arcsec a `null` y `daz_reason: "CalibrationWithheld"`. En `ReferenceUnusable` mide respecto a `frame_center` e indica `requested_name`. |
+| **Calibración `InvalidOptions`** **[Decidido, 24/12/2026]** | `"Ok"` | `"Tracking"` | Presente | Desvío en píxeles (`dx_px`, `dy_px`) relleno; ángulos en arcsec a `null` y `daz_reason: "CalibrationWithheld"`; `calibration_state: "InvalidOptions"` (`calibracion.md` §12). |
+| **Centroide o resultado no finitos** **[Decidido, 24/12/2026]** | `"Ok"` | `"Tracking"` | Presente | Ángulos en arcsec a `null` y `daz_reason: "InvalidInput"`; el estado de la calibración no cambia (`calibracion.md` §11). |
 | **Modo `Beam`, offset (0, 0), sin calibración** | `"Ok"` | Cualquiera de `"Tracking"`, `"Unstable"` o `"Lost"` | Según el estado | `laser_beam.correction` se publica solo en píxeles (`dx_px`, `dy_px`); ángulos en arcsec a `null` y `daz_reason: "CalibrationWithheld"`; `correction_reason: "None"`. El punto de apuntado es la posición del objeto. Con offset distinto de (0, 0), `correction: null` y `correction_reason: "NoCalibration"`. |
 | **Calibración `MismatchAccepted`** | `"Ok"` | `"Tracking"` | Presente | Publica los ángulos en arcsec pero marca `arcsec_unreliable: true` y registra aviso en `warnings`. |
 | **Pérdida temporal o maniobra de montura** | `"Ok"` | `"Unstable"` o `"Lost"` | Presente (`"Held"`) | Mantiene siempre congelado el último vector válido incrementando `age_frames` y `age_s` desde `source_frame_index`. Por defecto `stale: false` (no caduca salvo que se configure `stale_after_s`/`stale_after_frames`, **Requisito (ROA, 05/12)**). |
