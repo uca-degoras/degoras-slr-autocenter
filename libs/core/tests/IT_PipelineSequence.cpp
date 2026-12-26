@@ -244,6 +244,34 @@ void test_change_reference_without_reset()
     CHECK(r.vector->source_frame_index == 2);
 }
 
+/// Un `reduction_k` distinto no se puede aplicar en caliente (estados.md §9.2): el siguiente resultado avisa de que
+/// requiere reinicio, una sola vez; con el mismo valor no hay aviso.
+void test_reduction_k_change_warns()
+{
+    auto series = series_585();
+    core::PipelineConfig cfg;
+    auto detector = std::make_unique<core::ScriptedDetector>();
+    core::ScriptedDetector* det = detector.get();
+    cfg.source = std::make_unique<fs::MemoryFrameSource>(memory_frames(8, series));
+    cfg.detector = std::move(detector);
+    cfg.calibration = load_calibration();
+    cfg.params = test_params();
+    core::Pipeline p(std::move(cfg));
+    CHECK(p.open().ok);
+    for (std::uint64_t k = 0; k < 8; ++k) det->set_at(k, p.bound().ref_x_px + 10.0, p.bound().ref_y_px);
+    for (int k = 0; k < 3; ++k) (void)p.step();
+
+    p.set_bind_options({});   // mismo reduction_k
+    CHECK(!has_warning(p.step(), "reinicio"));
+    calibration::BindOptions opt;
+    opt.reduction_k = 2;
+    p.set_bind_options(opt);
+    const result::FrameResult r = p.step();
+    CHECK(has_warning(r, "reduction_k") && has_warning(r, "requiere reinicio"));
+    CHECK(r.counters.resets == 0);   // el aviso no reinicia nada por sí solo
+    CHECK(!has_warning(p.step(), "requiere reinicio"));   // se publica una vez
+}
+
 /// Una serie nueva (segundo open) reinicia a Searching con ResetReason::NewSeries (estados.md §9.1).
 void test_new_series_resets()
 {
@@ -292,6 +320,7 @@ int main()
     test_far_from_center();
     test_with_elevation();
     test_change_reference_without_reset();
+    test_reduction_k_change_warns();
     test_new_series_resets();
     test_cost();
     std::puts("IT_PipelineSequence: OK");

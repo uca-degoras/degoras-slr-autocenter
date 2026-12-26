@@ -74,8 +74,9 @@ public:
     void request_reset(tracking::ResetReason reason) noexcept;
 
     /// Cambio de referencia o de valores de calibración sin reinicio (estados.md §9.2): vuelve a enlazar y recalcula el
-    /// desvío del vector retenido, que se pasa a la máquina con `rebind`. No sirve para cambios de geometría (`reduction_k`
-    /// distinto): eso es un reinicio.
+    /// desvío del vector retenido, que se pasa a la máquina con `rebind`; el último resultado conservado (base del de
+    /// fallo) se pone al día con la vinculación nueva. No sirve para cambios de geometría (`reduction_k` distinto): eso es
+    /// un reinicio, y el siguiente resultado lleva un aviso que lo dice.
     void set_bind_options(const calibration::BindOptions& options) noexcept;
 
     /// Fotograma del último paso (nulo si no hubo imagen: `Corrupt`, `Timeout`, fin de serie...). Lo usa `Session` para
@@ -104,8 +105,10 @@ private:
     std::shared_ptr<const frame_source::SeriesInfo> series_;
     bool opened_ = false;
     bool ever_opened_ = false;
+    bool open_failed_ = false;                 // el último `open()` falló: `step()` no vuelve a abrir, publica `Fatal`
     bool failed_ = false;                      // una excepción interna dejó el pipeline en Failed (arquitectura.md §7)
     std::vector<std::string> open_warnings_;   // avisos de open(), se publican con el primer resultado
+    std::vector<std::string> notices_;         // avisos de órdenes (p. ej. `set_bind_options`), con el siguiente resultado
     std::optional<tracking::ResetReason> pending_reset_;
     std::optional<result::FrameResult> last_;  // último resultado: base del resultado de fallo
     std::uint64_t last_index_ = 0;

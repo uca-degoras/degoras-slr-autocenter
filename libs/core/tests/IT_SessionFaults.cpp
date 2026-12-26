@@ -79,6 +79,7 @@ void test_open_failure()
     auto series = series_585();
     auto src = std::make_unique<ScriptedSource>(series);
     src->refuse_open_ = true;
+    const ScriptedSource* raw = src.get();
     MemConfig m = memory_config(1, series);
     m.config.source = std::move(src);
     auto sink = std::make_shared<core::CollectingSink>();
@@ -87,6 +88,7 @@ void test_open_failure()
     session.join();
     CHECK(session.state() == tracking::SessionState::Failed);
     CHECK(!sink->snapshot().empty() && has_warning(sink->snapshot().back()->result, "apertura"));
+    CHECK(raw->opens == 1);   // `run()` abre; el primer `step()` publica el Fatal sin volver a abrir
 }
 
 /// Un sumidero que lanza es una excepción que escapa del paso: la barrera la recoge, la sesión queda Failed con aviso y

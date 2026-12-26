@@ -37,17 +37,13 @@ bool Session::start() noexcept
     {
         // No se pudo crear el hilo (recursos del sistema): sesión Failed, sin excepción hacia fuera.
         record_failure(std::string("no se pudo crear el hilo de procesado: ") + e.what());
-        state_.store(tracking::SessionState::Failed);
-        finished_.store(true);
-        done_cv_.notify_all();
+        mark_finished(tracking::SessionState::Failed);
         return false;
     }
     catch (...)
     {
         record_failure("no se pudo crear el hilo de procesado");
-        state_.store(tracking::SessionState::Failed);
-        finished_.store(true);
-        done_cv_.notify_all();
+        mark_finished(tracking::SessionState::Failed);
         return false;
     }
 }
@@ -208,14 +204,22 @@ void Session::run() noexcept
         }
         catch (...) {}
     }
+    mark_finished(std::nullopt);
+}
+
+/// Marca la sesión como terminada **bajo el mutex** y avisa: así `wait_finished` (que comprueba `finished_` con el mismo
+/// mutex) no pierde el aviso entre su comprobación y su espera.
+void Session::mark_finished(std::optional<tracking::SessionState> state) noexcept
+{
     try
     {
-        // Se marca terminado bajo el mutex para que wait_finished no pierda el aviso.
         std::lock_guard<std::mutex> lock(mutex_);
+        if (state) state_.store(*state);
         finished_.store(true);
     }
     catch (...)
     {
+        if (state) state_.store(*state);
         finished_.store(true);
     }
     done_cv_.notify_all();

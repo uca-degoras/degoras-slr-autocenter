@@ -69,7 +69,7 @@ void row1()
     Rig u = make(U);
     u.go();
     CHECK(u.last.state == U && u.last.counters.stable_count == 1 && u.last.counters.unstable_elapsed_frames == 1);
-    CHECK(u.last.vector->freshness == Freshness::Held && u.last.unstable_causes == 0);
+    CHECK(u.last.vector->freshness == Freshness::Held && u.last.unstable_causes == kSettling);
     u.go();
     CHECK(u.last.counters.stable_count == 2);
     u.go();
@@ -84,7 +84,7 @@ void row1()
     h.go();
     CHECK(h.last.counters.holdoff_remaining == 0 && h.last.counters.stable_count == 0 && h.last.unstable_causes == kSettling);
     h.go();
-    CHECK(h.last.counters.stable_count == 1 && h.last.unstable_causes == 0);
+    CHECK(h.last.counters.stable_count == 1 && h.last.unstable_causes == kSettling);
     h.go();
     CHECK(h.last.state == U && h.last.counters.stable_count == 2);
     h.go();
@@ -704,7 +704,7 @@ void row21()
     Rig v = make(U);
     v.go();
     v.go(lk);
-    CHECK(v.last.counters.stable_count == 2 && v.last.unstable_causes == 0 && v.last.mount_link_lost);
+    CHECK(v.last.counters.stable_count == 2 && v.last.unstable_causes == kSettling && v.last.mount_link_lost);
     // Defensa: un `Active` con el corte marcado se trata como inactiva.
     Opt both = lk;
     both.mount = MountSignalStatus::Active;

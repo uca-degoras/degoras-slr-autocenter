@@ -79,6 +79,7 @@ private:
     void deliver(const std::shared_ptr<const FrameOutput>& out);
     void drain_commands();
     void record_failure(const std::string& message);
+    void mark_finished(std::optional<tracking::SessionState> state) noexcept;
 
     Pipeline pipeline_;
     std::shared_ptr<ResultSink> sink_;

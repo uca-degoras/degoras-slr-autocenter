@@ -3,10 +3,12 @@
 /// contratos no fijan va marcado como SUPUESTO.
 
 // C++ INCLUDES
+#include <algorithm>    // std::remove_if
 #include <chrono>       // std::chrono
 #include <cmath>        // std::isfinite
 #include <cstdio>       // std::snprintf
 #include <exception>    // std::exception
+#include <string>       // std::to_string
 
 // PROJECT INCLUDES
 #include "degoras/core/pipeline.hpp"
@@ -75,14 +77,26 @@ bool series_matches(const frame_source::Frame& f, const frame_source::SeriesInfo
     return true;
 }
 
-result::VectorOutput make_vector(const tracking::TrackedVector& v, bool unreliable)
+/// Avisos del estado de la calibración que acompañan a cada resultado.
+void append_calibration_warnings(const calibration::BoundCalibration& bound, std::vector<std::string>& out)
 {
-    result::VectorOutput out;
-    const calibration::Deviation& d = v.deviation;
+    // «Nunca se oculta un problema en silencio» (contrato_salida.md §2): el estado de la calibración se explica en cada
+    // resultado mientras no sea `Ready`. SUPUESTO: el contrato no dice cada cuánto.
+    if (bound.state != calibration::CalibrationState::Ready)
+        for (const auto& why : bound.reasons) out.push_back("calibración: " + why);
+    for (const auto& w : bound.warnings) out.push_back("calibración: " + w);
+    if (bound.state == calibration::CalibrationState::MismatchAccepted)
+        out.push_back("calibración: arcsec no fiables (discrepancia aceptada)");
+}
+
+/// Copia el desvío (píxeles y cielo) al vector de salida.
+void set_deviation(result::VectorOutput& out, const calibration::Deviation& d, bool unreliable)
+{
     out.dx_px = d.dx_px;
     out.dy_px = d.dy_px;
-    out.centroid_x_px = v.centroid_x_px;
-    out.centroid_y_px = v.centroid_y_px;
+    out.dAzCosEl_arcsec.reset();
+    out.dEl_arcsec.reset();
+    out.dAz_arcsec.reset();
     if (d.sky)
     {
         out.dAzCosEl_arcsec = d.sky->dAzCosEl_arcsec;
@@ -95,6 +109,14 @@ result::VectorOutput make_vector(const tracking::TrackedVector& v, bool unreliab
         out.daz_reason = calibration::DazReason::CalibrationWithheld;   // solo píxeles (contrato_salida.md §4)
     }
     out.arcsec_unreliable = unreliable && d.sky.has_value();
+}
+
+result::VectorOutput make_vector(const tracking::TrackedVector& v, bool unreliable)
+{
+    result::VectorOutput out;
+    set_deviation(out, v.deviation, unreliable);
+    out.centroid_x_px = v.centroid_x_px;
+    out.centroid_y_px = v.centroid_y_px;
     out.freshness = v.freshness;
     out.source_frame_index = v.source_frame_index;
     out.age_frames = v.age_frames;
@@ -120,6 +142,9 @@ frame_source::OpenResult Pipeline::open() noexcept
     try
     {
         open_warnings_.clear();
+        // Mientras no se confirme la apertura, el intento cuenta como fallido: `step()` no lo repite (un `open()` explícito
+        // sí, es una serie nueva).
+        open_failed_ = true;
         if (!cfg_.source)
         {
             open_warnings_.push_back("pipeline: no hay fuente de fotogramas");
@@ -145,6 +170,7 @@ frame_source::OpenResult Pipeline::open() noexcept
         if (ever_opened_) pending_reset_ = tracking::ResetReason::NewSeries;
         ever_opened_ = true;
         opened_ = true;
+        open_failed_ = false;
         failed_ = false;
         last_mount_ = {};
         last_laser_ = tracking::LaserFiringStatus::NotConfigured;
@@ -155,6 +181,7 @@ frame_source::OpenResult Pipeline::open() noexcept
     catch (...)
     {
         opened_ = false;
+        open_failed_ = true;
         return {false, "excepción interna al abrir la serie", {}};
     }
 }
@@ -173,14 +200,44 @@ void Pipeline::set_bind_options(const calibration::BindOptions& options) noexcep
 {
     try
     {
+        // Un `reduction_k` distinto cambia la geometría de los píxeles (estados.md §9.2): no se puede aplicar en caliente.
+        if (options.reduction_k != cfg_.bind_options.reduction_k)
+            notices_.push_back("calibración: reduction_k distinto (" + std::to_string(cfg_.bind_options.reduction_k) +
+                               " → " + std::to_string(options.reduction_k) + "): requiere reinicio de la serie");
         cfg_.bind_options = options;
         if (!opened_ || !series_) return;
         bound_ = calibration::bind(cfg_.calibration, *series_, options);
-        // §9.2: el llamante (aquí, el pipeline) recalcula el desvío del vector retenido desde su centroide.
-        if (last_ && last_->vector)
+        const bool have_vector = last_ && last_->vector;
+        std::optional<calibration::Deviation> dev;
+        if (have_vector)
         {
-            machine_.rebind(calibration::to_deviation(bound_, last_->vector->centroid_x_px, last_->vector->centroid_y_px,
-                                                      cfg_.elevation, options));
+            dev = calibration::to_deviation(bound_, last_->vector->centroid_x_px, last_->vector->centroid_y_px,
+                                            cfg_.elevation, options);
+            // §9.2: el llamante (aquí, el pipeline) recalcula el desvío del vector retenido desde su centroide.
+            machine_.rebind(*dev);
+        }
+        // El último resultado es la base del de fallo (`failure_result`): se pone al día con la vinculación nueva para no
+        // publicar una referencia o un desvío de la anterior.
+        if (last_)
+        {
+            last_->calibration_state = bound_.state;
+            last_->calibration_provisional = bound_.provisional;
+            last_->reference.name = bound_.reference_name;
+            last_->reference.requested_name = bound_.reference_requested;
+            last_->reference.status = bound_.reference_status;
+            last_->reference.origin = bound_.reference_origin;
+            last_->reference.x_px = bound_.ref_x_px;
+            last_->reference.y_px = bound_.ref_y_px;
+            const auto stale_text = [](const std::string& w)
+            { return w.rfind("calibración:", 0) == 0 || w.rfind("desvío lejos del centro", 0) == 0; };
+            last_->warnings.erase(std::remove_if(last_->warnings.begin(), last_->warnings.end(), stale_text),
+                                  last_->warnings.end());
+            append_calibration_warnings(bound_, last_->warnings);
+            if (have_vector)
+            {
+                set_deviation(*last_->vector, *dev, bound_.state == calibration::CalibrationState::MismatchAccepted);
+                result::mark_far_from_center(*last_->vector, last_->warnings, *dev, cfg_.far_from_center_threshold_arcsec);
+            }
         }
     }
     catch (...) {}
@@ -228,11 +285,13 @@ FrameResult Pipeline::step_impl()
     if (failed_) return failure_result("pipeline detenido tras un error interno");
 
     // Apertura perezosa (SUPUESTO). Si falla, se alimenta a la máquina con un `Fatal`: sesión `Failed`, estado conservado.
+    // Si `open()` ya se intentó y falló (p. ej. lo hizo `Session::run`), no se vuelve a llamar a `source->open()`: se
+    // publica el `Fatal` con los avisos guardados.
     bool open_failed = false;
     if (!opened_)
     {
-        const frame_source::OpenResult o = open();
-        open_failed = !o.ok;
+        if (!open_failed_) open();
+        open_failed = !opened_;
     }
 
     // Paso 1: lectura.
@@ -257,6 +316,8 @@ FrameResult Pipeline::step_impl()
 
     for (const auto& w : open_warnings_) warnings.push_back(w);
     open_warnings_.clear();
+    for (auto& w : notices_) warnings.push_back(std::move(w));
+    notices_.clear();
     if (!rr.message.empty() && !ok) warnings.push_back("fuente: " + rr.message);
     for (const auto& w : rr.warnings) warnings.push_back("fuente: " + w);
 
@@ -367,13 +428,7 @@ FrameResult Pipeline::step_impl()
     r.jump_check = sr.jump_check;
     r.warnings = sr.warnings;
     for (auto& w : warnings) r.warnings.push_back(std::move(w));
-    // «Nunca se oculta un problema en silencio» (contrato_salida.md §2): el estado de la calibración se explica en cada
-    // resultado mientras no sea `Ready`. SUPUESTO: el contrato no dice cada cuánto.
-    if (bound_.state != calibration::CalibrationState::Ready)
-        for (const auto& why : bound_.reasons) r.warnings.push_back("calibración: " + why);
-    for (const auto& w : bound_.warnings) r.warnings.push_back("calibración: " + w);
-    if (bound_.state == calibration::CalibrationState::MismatchAccepted)
-        r.warnings.push_back("calibración: arcsec no fiables (discrepancia aceptada)");
+    append_calibration_warnings(bound_, r.warnings);
 
     if (sr.vector)
     {

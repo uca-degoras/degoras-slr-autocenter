@@ -280,10 +280,84 @@ void test_held_without_expiry()
     CHECK(u.last.vector->stale);
 }
 
+/// `Unstable` nunca va sin causa: `Settling` cubre también el recuento de `settle_frames` (tras el holdoff y al entrar por
+/// una causa de imagen), incluidos los fallos de ese tramo [Decidido, 26/12/2026]. El banco ya comprueba la máscara no
+/// vacía en cada paso; aquí se fija además cuál es.
+void test_unstable_never_without_cause()
+{
+    // Entrada por emborronamiento: la entrada lleva Blur; los S fotogramas siguientes (S = 3) llevan Settling.
+    Rig b = make(U);
+    CHECK(b.last.unstable_causes == kBlur);
+    b.go();
+    CHECK(b.last.state == U && b.last.unstable_causes == kSettling && b.last.counters.stable_count == 1);
+    b.go();
+    CHECK(b.last.state == U && b.last.unstable_causes == kSettling && b.last.counters.stable_count == 2);
+    b.go();   // el tercero estable devuelve a Tracking
+    CHECK(b.last.state == T && b.last.unstable_causes == 0);
+
+    // Un fallo dentro del recuento (sin candidata) tampoco deja la máscara vacía; y una causa de imagen se suma o manda.
+    Rig f = make(U);
+    f.go();
+    f.go(none());
+    CHECK(f.last.state == U && f.last.unstable_causes == kSettling && f.last.counters.stable_count == 0 && f.last.counters.miss_count == 1);
+    f.go(at_px(120));
+    CHECK(f.last.state == U && f.last.unstable_causes == kJump);
+
+    // Tras la señal: holdoff (Settling) y luego el recuento de S (Settling), sin ningún paso vacío (holdoff 2, S 3).
+    Rig s = make(T);
+    s.go(signal(true));
+    CHECK(s.last.state == U && s.last.unstable_causes == kSignal);
+    int unstable_steps = 0;
+    for (int k = 0; k < 20 && s.last.state == U; ++k)
+    {
+        s.go();
+        if (s.last.state == U) { ++unstable_steps; CHECK(s.last.unstable_causes == kSettling); }
+    }
+    CHECK(s.last.state == T && unstable_steps == 5);   // desactivación + holdoff 2 + 2 estables; el 3.º estable ya es Tracking
+}
+
+/// Caducidad con los dos límites definidos: `stale` si se supera cualquiera de los dos (O) [Decidido, 26/12/2026].
+void test_stale_either_limit()
+{
+    const auto base = std::chrono::system_clock::time_point(std::chrono::seconds(1793215080));
+    auto stamp = [&](double s)
+    {
+        frame_source::FrameTime ft;
+        ft.utc = base + std::chrono::duration_cast<std::chrono::system_clock::duration>(std::chrono::duration<double>(s));
+        ft.quality = frame_source::TimeQuality::Measured;
+        return ft;
+    };
+    // Dos límites: 10 fotogramas y 1,0 s. `period` es el tiempo entre fotogramas; `lost_steps` los fallos tras Lost.
+    auto run = [&](double period, int extra_steps)
+    {
+        Params p = test_params();
+        p.stale_after_frames = 10;
+        p.stale_after_s = 1.0;
+        Rig r(p);
+        double now = 0.0;
+        for (int i = 0; i < 3; ++i) { Opt o; o.time = stamp(now); r.go(o); now += period; }
+        CHECK(r.last.state == T);
+        for (int i = 0; i < 4 + extra_steps; ++i) { Opt o = none(); o.time = stamp(now); r.go(o); now += period; }
+        CHECK(r.last.state == L && r.last.vector);
+        return *r.last.vector;
+    };
+    // Ninguno superado: 4 fallos + 2 pasos, 0,1 s por fotograma → 0,6 s y 6 fotogramas.
+    auto v = run(0.1, 2);
+    CHECK(v.age_frames == 6 && v.age_s && *v.age_s < 1.0 && !v.stale);
+    // Solo se supera el de fotogramas (11 fotogramas, 0,011 s): caduca.
+    v = run(0.001, 8);
+    CHECK(v.age_frames == 12 && v.age_s && *v.age_s < 1.0 && v.stale);
+    // Solo se supera el de tiempo (6 fotogramas, 3 s): caduca.
+    v = run(0.5, 2);
+    CHECK(v.age_frames == 6 && v.age_s && *v.age_s > 1.0 && v.stale);
+}
+
 }   // namespace
 
 int main()
 {
+    test_unstable_never_without_cause();
+    test_stale_either_limit();
     test_exact_indices();
     test_unstable_timeout();
     test_resets();

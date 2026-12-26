@@ -129,6 +129,37 @@ void test_fatal_and_open_failure()
     }
 }
 
+/// Si `open()` falla, la fuente se abre exactamente una vez: ni `step()` ni los pasos siguientes la reabren; un `open()`
+/// explícito (serie nueva) sí lo intenta de nuevo.
+void test_open_called_once_when_it_fails()
+{
+    {
+        Bench b(series_585());
+        b.source->refuse_open_ = true;
+        core::Pipeline& p = b.start();
+        CHECK(!p.open().ok && b.source->opens == 1);
+        for (int k = 0; k < 3; ++k)
+        {
+            const result::FrameResult r = p.step();
+            CHECK(r.session_state == tracking::SessionState::Failed && r.input_status == tracking::InputStatus::Failed);
+            if (k == 0) CHECK(has_warning(r, "no se pudo abrir") && has_warning(r, "apertura rechazada"));
+        }
+        CHECK(b.source->opens == 1);
+        b.source->refuse_open_ = false;
+        CHECK(p.open().ok && b.source->opens == 2);
+    }
+    {
+        // Apertura perezosa: el primer `step()` abre una sola vez aunque falle.
+        Bench b(series_585());
+        b.source->refuse_open_ = true;
+        core::Pipeline& p = b.start();
+        const result::FrameResult r = p.step();
+        CHECK(r.session_state == tracking::SessionState::Failed && has_warning(r, "no se pudo abrir"));
+        (void)p.step();
+        CHECK(b.source->opens == 1);
+    }
+}
+
 /// Fotogramas descartados (Realtime): un salto de índice suma a `dropped` y no son fallos (estados.md §8 fila 9).
 void test_dropped_frames()
 {
@@ -398,6 +429,7 @@ int main()
     test_mount_signal_mid_sequence();
     test_unreadable_and_end();
     test_fatal_and_open_failure();
+    test_open_called_once_when_it_fails();
     test_dropped_frames();
     test_series_inconsistent();
     test_detector_faults();

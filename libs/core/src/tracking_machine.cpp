@@ -342,7 +342,10 @@ void TrackingMachine::unstable_step(const Frame& f)
 
     counters_.unstable_elapsed_frames += f.clock_delta;
     const bool settling = counters_.holdoff_remaining > 0;
-    causes_ = static_cast<std::uint8_t>((settling ? kSettling : 0) | (f.usable ? f.image_mask : 0));
+    // `Unstable` nunca va sin causa: sin señal activa, `Settling` cubre el holdoff y también el recuento de `settle_frames`
+    // (fotogramas estables o fallos), en todo fotograma que no traiga ya una causa de imagen [Decidido, 26/12/2026].
+    const std::uint8_t image = f.usable ? f.image_mask : 0;
+    causes_ = static_cast<std::uint8_t>(((settling || image == 0) ? kSettling : 0) | image);
 
     if (settling)
     {
@@ -491,9 +494,13 @@ StepResult TrackingMachine::build_result(bool link_lost, InputStatus input) cons
             {
                 v.age_s = static_cast<double>(v.age_frames) * *params_.frame_period_s;
             }
-            // `stale` solo si hay edad máxima configurada (requisito ROA 05/12); por defecto, siempre false.
-            if (params_.stale_after_s && v.age_s) v.stale = *v.age_s > *params_.stale_after_s;
-            else if (params_.stale_after_frames) v.stale = v.age_frames > static_cast<std::uint64_t>(*params_.stale_after_frames);
+            // `stale` solo si hay edad máxima configurada (requisito ROA 05/12); por defecto, siempre false. Con los dos
+            // límites definidos caduca el que se supere primero (O) [Decidido, 26/12/2026]. Sin `age_s` (hora desconocida y
+            // sin periodo) solo puede juzgar el de fotogramas.
+            const bool by_time = params_.stale_after_s && v.age_s && *v.age_s > *params_.stale_after_s;
+            const bool by_frames = params_.stale_after_frames &&
+                                   v.age_frames > static_cast<std::uint64_t>(*params_.stale_after_frames);
+            v.stale = by_time || by_frames;
         }
         r.vector = std::move(v);
     }

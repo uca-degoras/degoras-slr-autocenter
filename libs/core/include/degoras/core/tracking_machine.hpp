@@ -32,8 +32,8 @@ struct Params
     int max_gap_for_jump = 2;                     // G (§5.2)
     double jump_threshold_arcsec = 5.0;           // J (§4.5)
     double confirm_radius_arcsec = 5.0;           // por defecto igual que J (§4.5)
-    std::optional<int> stale_after_frames;        // vacío = no caduca (requisito ROA 05/12; §7.1)
-    std::optional<double> stale_after_s;          // vacío = no caduca
+    std::optional<int> stale_after_frames;        // vacío = no caduca por fotogramas (requisito ROA 05/12; §7.1)
+    std::optional<double> stale_after_s;          // vacío = no caduca por tiempo; con los dos definidos, caduca el primero (O)
     std::optional<double> jump_threshold_px;      // solo sin escala utilizable (§4.5, §4.6)
     std::optional<double> confirm_radius_px;
     /// SUPUESTO: §7.1 usa «el periodo configurado» para derivar age_s cuando la hora es Unknown, pero §11 no lo incluye

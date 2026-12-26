@@ -156,6 +156,7 @@ public:
         if (r.jump_check == JumpCheck::Disabled) CHECK(!r.warnings.empty());
         // El estado Unstable lleva su máscara; los demás, no. Lost lleva causa; los demás, no.
         if (r.state != TrackState::Unstable) CHECK(r.unstable_causes == 0);
+        if (r.state == TrackState::Unstable) CHECK(r.unstable_causes != 0);   // nunca sin causa [Decidido, 26/12/2026]
         if (r.state != TrackState::Lost) CHECK(r.lost_cause == LostCause::None);
         if (r.state == TrackState::Lost) CHECK(r.lost_cause != LostCause::None);
         // Solo hay transición si cambia el estado o hay un reinicio, y solo las de la tabla de §8.
