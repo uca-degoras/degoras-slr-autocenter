@@ -1,73 +1,62 @@
 #pragma once
 
+// C++ INCLUDES
+#include <optional>
+
+// QT INCLUDES
 #include <QImage>
 #include <QPointF>
 #include <QVector>
 #include <QWidget>
 
-enum class DemoMode {
-    Satellite,
-    Stars,
-    Beam
-};
+// PROJECT INCLUDES
+#include "SessionOverlayGeometry.h"
+#include "degoras/result/frame_result.hpp"
 
 class OverlayCanvasWidget : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit OverlayCanvasWidget(QWidget *parent = nullptr);
+    explicit OverlayCanvasWidget(QWidget* parent = nullptr);
 
-    void setDemoMode(DemoMode mode);
-    void setReferenceMode(const QString &refName);
-    void setManualReferenceFromWidgetPos(const QPointF &widgetPos);
+    /// Recibe el fotograma real (`QImage`), su tamaño original en píxeles de fotograma (para mapear
+    /// el overlay aunque la vista previa esté submuestreada) y su `FrameResult`.
+    void setFrameOutput(
+        const QImage& image,
+        const degoras::result::FrameResult& result,
+        const QSize& sourceFrameSize = {});
+
+    /// Recibe la geometría estática de calibración de la sesión (escala, giro, field_stop, C-SPAD).
+    void setOverlayGeometry(const degoras::gui::SessionOverlayGeometry& geometry);
+
+    /// Limpia la trayectoria acumulada (al reiniciar o iniciar una nueva serie).
+    void clearTrajectory();
+
+    /// Activa/desactiva la selección por clic sobre la imagen para fijar referencia manual.
     void setManualClickEnabled(bool enabled);
 
-    void setCspadOffsetArcsec(double dAzArcsec, double dElArcsec);
-    void setBeamAimOffsetArcsec(double dAzArcsec, double dElArcsec);
-
 signals:
-    void manualReferencePicked(const QPointF &imageCoords);
+    void manualReferencePicked(const QPointF& imageCoords);
 
 protected:
-    void paintEvent(QPaintEvent *event) override;
-    void mousePressEvent(QMouseEvent *event) override;
+    void paintEvent(QPaintEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
 
 private:
-    void buildSyntheticSkyImage();
+    static constexpr int kMaxTrajectoryPoints = 2000;
+
     QRectF computeTargetImageRect() const;
-    QPointF imageToWidget(const QPointF &imgPt, const QRectF &targetRect) const;
-    QPointF widgetToImage(const QPointF &widPt, const QRectF &targetRect) const;
-    QPointF arcsecOffsetToImagePx(double dazArcsec, double delArcsec) const;
-    void drawArrow(QPainter &p, const QPointF &from, const QPointF &to, const QColor &color) const;
+    QPointF imageToWidget(const QPointF& imgPt, const QRectF& targetRect) const;
+    QPointF widgetToImage(const QPointF& widPt, const QRectF& targetRect) const;
+    void drawArrow(QPainter& p, const QPointF& from, const QPointF& to, const QColor& color) const;
+    static double chooseNiceScaleArcsec(double scaleArcsecPerPx, double pxScale);
 
     QImage m_frameImage;
-    DemoMode m_mode = DemoMode::Satellite;
-    QString m_referenceName = QStringLiteral("sensor_center");
-    bool m_manualClickEnabled = false;
-
-    // Coordenadas de prueba en píxeles del sensor (resolución sintética 1280x854)
-    QPointF m_sensorCenter{640.0, 427.0};
-    QPointF m_fieldStopCenter{648.0, 422.0};
-    double m_fieldStopRadiusPx = 260.0;
-
-    // Campo efectivo del C-SPAD: 73" x 73" con offset configurable en Az/El
-    double m_cspadSizeArcsec = 73.0;
-    double m_cspadOffsetAzArcsec = 0.0;
-    double m_cspadOffsetElArcsec = 0.0;
-
-    QPointF m_manualRef{665.0, 410.0};
-
-    QPointF m_targetCentroid{618.0, 441.0};
-    // Punta del cono del haz láser (antes m_beamCentroid)
-    QPointF m_beamTip{665.0, 410.0};
-    // Offset configurable en Az/El sobre la posición del objeto para el punto de apuntado
-    double m_beamAimOffsetAzArcsec = 0.0;
-    double m_beamAimOffsetElArcsec = 0.0;
-
+    QSize m_sourceFrameSize;
+    std::optional<degoras::result::FrameResult> m_result;
+    degoras::gui::SessionOverlayGeometry m_geometry;
     QVector<QPointF> m_trajectory;
-    QVector<QPointF> m_fieldStars;
-
-    double m_scaleArcsecPerPx = 1.9325; // RASA-8 provisional
-    double m_rollDeg = -0.76;
+    std::optional<std::uint64_t> m_lastTrajectoryFrame;
+    bool m_manualClickEnabled = false;
 };
