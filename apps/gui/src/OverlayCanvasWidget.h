@@ -13,6 +13,7 @@
 #include "SessionOverlayGeometry.h"
 #include "degoras/result/frame_result.hpp"
 
+/// Visor de imagen y overlay vectorial del ROA (Parte B de la issue 22; interfaz_qt.md §3).
 class OverlayCanvasWidget : public QWidget
 {
     Q_OBJECT

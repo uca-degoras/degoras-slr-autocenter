@@ -34,6 +34,7 @@ target_link_libraries(degoras_gui_core
         degoras::core
 )
 
+# Parte B (issue 22): presentación visual Qt Widgets (ventana principal, controles y overlay ROA).
 add_executable(degoras_gui
     src/main.cpp
     src/MainWindow.h

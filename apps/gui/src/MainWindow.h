@@ -26,6 +26,7 @@ class QRadioButton;
 class QSpinBox;
 class OverlayCanvasWidget;
 
+/// Ventana principal de la consola de seguimiento (Parte B de la issue 22; interfaz_qt.md §2).
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
