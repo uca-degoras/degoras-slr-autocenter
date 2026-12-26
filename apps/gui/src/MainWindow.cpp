@@ -217,8 +217,17 @@ void drawGaussianSpot(dpot::common::Frame& img, double cx, double cy, double sig
 class SyntheticSkyFrameSource final : public frame_source::FrameSource
 {
 public:
-    SyntheticSkyFrameSource(int width, int height, std::uint64_t totalFrames, degoras::tracking::Mode mode)
-        : m_width(width), m_height(height), m_totalFrames(totalFrames), m_mode(mode)
+    SyntheticSkyFrameSource(
+        int width,
+        int height,
+        std::uint64_t totalFrames,
+        degoras::tracking::Mode mode,
+        std::chrono::milliseconds framePeriod)
+        : m_width(width),
+          m_height(height),
+          m_totalFrames(totalFrames),
+          m_mode(mode),
+          m_framePeriod(framePeriod)
     {
     }
 
@@ -240,7 +249,7 @@ public:
         info->bin = 1;
         info->acquisition_flip = frame_source::FlipMode::None;
         info->colour_format = "RAW16";
-        info->frame_period = std::chrono::milliseconds(160);
+        info->frame_period = m_framePeriod;
         info->is_live = false;
 
         m_series = std::move(info);
@@ -308,10 +317,10 @@ public:
         frame->pixel_format = m_series->sensor_pattern;
         frame->bits_per_sample = 16;
         frame->white_level = 65535;
-        frame->time.utc = m_startUtc + std::chrono::milliseconds(160 * static_cast<long long>(idx));
+        frame->time.utc = m_startUtc + m_framePeriod * static_cast<long long>(idx);
         frame->time.quality = frame_source::TimeQuality::Estimated;
         frame->time.basis = frame_source::TimeBasis::SessionFolder;
-        frame->time.since_series_start = std::chrono::milliseconds(160 * static_cast<long long>(idx));
+        frame->time.since_series_start = m_framePeriod * static_cast<long long>(idx);
         frame->series = m_series;
 
         ++m_stats.delivered;
@@ -330,6 +339,7 @@ private:
     int m_height;
     std::uint64_t m_totalFrames;
     degoras::tracking::Mode m_mode;
+    std::chrono::milliseconds m_framePeriod;
     std::shared_ptr<const frame_source::SeriesInfo> m_series;
     std::chrono::system_clock::time_point m_startUtc{};
     std::uint64_t m_index = 0;
@@ -458,11 +468,11 @@ void MainWindow::setupUi()
     row1->addWidget(new QLabel(QStringLiteral("Periodo:"), topBar));
     m_spinPeriodoMs = new QSpinBox(topBar);
     m_spinPeriodoMs->setRange(10, 5000);
-    m_spinPeriodoMs->setSingleStep(5);
-    m_spinPeriodoMs->setValue(285);
+    m_spinPeriodoMs->setSingleStep(10);
+    m_spinPeriodoMs->setValue(160);
     m_spinPeriodoMs->setSuffix(QStringLiteral(" ms"));
-    m_spinPeriodoMs->setToolTip(QStringLiteral("Periodo entre fotogramas para series PNG (285 ms RASA, 240 ms SFEL)"));
-    m_spinPeriodoMs->setEnabled(false);
+    m_spinPeriodoMs->setFixedWidth(98);
+    m_spinPeriodoMs->setToolTip(QStringLiteral("Periodo entre fotogramas en Realtime (285 ms RASA, 240 ms SFEL; editable con sesión detenida)"));
     row1->addWidget(m_spinPeriodoMs);
 
     row1->addWidget(new QLabel(QStringLiteral("Modo:"), topBar));
@@ -695,9 +705,13 @@ void MainWindow::onSourceTypeChanged(int index)
 {
     const bool isPng = (index == 1);
     m_btnExaminar->setEnabled(isPng);
-    m_spinPeriodoMs->setEnabled(isPng);
-    if (isPng && m_pngDirectory.isEmpty()) {
-        m_btnExaminar->setText(QStringLiteral("Examinar PNG..."));
+    if (!isPng) {
+        m_spinPeriodoMs->setValue(160);
+    } else {
+        if (m_pngDirectory.isEmpty()) {
+            m_btnExaminar->setText(QStringLiteral("Examinar PNG..."));
+            m_spinPeriodoMs->setValue(285);
+        }
     }
 }
 
@@ -740,7 +754,8 @@ bool MainWindow::startSyntheticDemoSession()
     }
 
     const auto mode = selectedMode();
-    auto rawSource = std::make_unique<SyntheticSkyFrameSource>(1200, 1040, 210, mode);
+    const auto periodMs = std::chrono::milliseconds(m_spinPeriodoMs->value());
+    auto rawSource = std::make_unique<SyntheticSkyFrameSource>(1200, 1040, 210, mode, periodMs);
     auto pacedSource = std::make_unique<frame_source::PacedSource>(
         std::move(rawSource), selectedPaceMode(), 1.0);
 
@@ -918,7 +933,7 @@ void MainWindow::updateSessionControls(bool running)
     m_comboFuente->setEnabled(!running);
     m_comboRitmo->setEnabled(!running);
     m_btnExaminar->setEnabled(!running && m_comboFuente->currentIndex() == 1);
-    m_spinPeriodoMs->setEnabled(!running && m_comboFuente->currentIndex() == 1);
+    m_spinPeriodoMs->setEnabled(!running);
     m_spinBeamAimAz->setEnabled(!running);
     m_spinBeamAimEl->setEnabled(!running);
 }
@@ -1190,6 +1205,7 @@ void MainWindow::applyDarkStyle()
         "QGroupBox { border: 1px solid #2C2C2C; border-radius: 6px; margin-top: 14px; padding-top: 8px; font-weight: bold; color: #90CAF9; }"
         "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 6px; }"
         "QComboBox, QDoubleSpinBox, QSpinBox { background-color: #1E1E1E; border: 1px solid #3A3A3A; border-radius: 4px; padding: 3px 8px; color: #FFFFFF; }"
+        "QComboBox:disabled, QDoubleSpinBox:disabled, QSpinBox:disabled { color: #757575; border-color: #2A2A2A; }"
         "QPushButton { background-color: #1E1E1E; color: #E0E0E0; border: 1px solid #424242; border-radius: 4px; padding: 5px 10px; font-weight: bold; }"
         "QPushButton:hover { background-color: #2C2C2C; border-color: #90CAF9; }"
         "QPushButton:disabled { color: #616161; border-color: #2A2A2A; }"
