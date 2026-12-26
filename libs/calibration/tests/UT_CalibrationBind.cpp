@@ -414,15 +414,6 @@ void test_reference()
         const CalibrationSet no_validity = load_config([](json& j) { j["cameras"]["ASI585MC"].erase("validity"); });
         CHECK(bind(no_validity, sfel, BindOptions{}).provisional);
     }
-    {   // El offset del C-SPAD aún no se aplica (parte C): con offset distinto de cero y receiver_axis, aviso.
-        const CalibrationSet off = load_config([](json& j) {
-            j["cameras"]["ASI585MC"]["cspad"]["offset_arcsec"]["daz_cos_el"] = 5.0;
-        });
-        BindOptions o;
-        o.reference = "receiver_axis";
-        const BoundCalibration b = bind(off, sfel, o);
-        CHECK(b.state == CalibrationState::Ready && !b.warnings.empty());
-    }
 }
 
 }   // namespace

@@ -1,6 +1,6 @@
 # Sesión en su hilo y tiempo por fotograma (parte C)
 
-- **Fecha:** 2026-12-25 · **Autor:** Juan (equipo de imagen y apuntado) · **Issue:** 18 (#42)
+- **Fecha:** 2026-12-24 · **Autor:** Juan (equipo de imagen y apuntado) · **Issue:** 18 (#42)
 - **Pregunta:** ¿Cuánto añade `core::Session` (hilo de procesado, entrega al sumidero y barrera de excepciones) al tiempo por fotograma, y para en un tiempo acotado cuando se pide la parada, también con la espera del ritmo `Realtime`?
 - **Alcance:** la medida con el detector de prueba es **el coste de la infraestructura** (hilo, pipeline, máquina, resultado), no el del seguimiento real. El presupuesto de ~100 ms por fotograma **se valida con detectores reales** en las issues 19, 20 y 26.
 - **Resultado esperado:** microsegundos por fotograma frente a los ~100 ms del presupuesto (contexto §5); parada en milisegundos, porque `request_stop()` despierta la espera de la fuente en trozos cortos (`fuente_fotogramas.md` §4).

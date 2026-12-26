@@ -1,6 +1,6 @@
 # Pipeline por fotograma (parte B)
 
-- **Fecha:** 2026-12-25 · **Autor:** Juan (equipo de imagen y apuntado) · **Issue:** 18 (#42)
+- **Fecha:** 2026-12-24 · **Autor:** Juan (equipo de imagen y apuntado) · **Issue:** 18 (#42)
 - **Pregunta:** ¿Reproduce `core::Pipeline` el flujo de un fotograma de `docs/diseno/arquitectura.md` §4 (lectura, detección, conversión con `calibration`, señales externas, máquina de estados y `FrameResult`) sin lanzar nunca y con un coste propio despreciable frente a los ~100 ms por fotograma?
 - **Resultado esperado:** estados, vectores en píxeles y en arcsec y `FrameResult` iguales a los calculados a mano para una secuencia conocida; coste de microsegundos por paso, porque el pipeline solo suma conversiones de coordenadas y copias de estructuras pequeñas.
 
