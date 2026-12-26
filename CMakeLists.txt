@@ -12,8 +12,11 @@ include(CTest) # Llama a enable_testing() y define BUILD_TESTING, que usan las l
 # Librería del ROA, sin modificar. Define sus tests (UT_*, IT_*, FA_*) con add_test.
 add_subdirectory(libs/dpot)
 
-# Pototypes de tests
-add_subdirectory(prototypes/bench)
+# Prototypes de tests
+option(DEGORAS_BUILD_BENCH "Compilar los benchmarks de prototypes/bench" OFF)
+if(DEGORAS_BUILD_BENCH)
+    add_subdirectory(prototypes/bench)
+endif()
 
 # Módulos del proyecto.
 add_subdirectory(libs/frame_source)

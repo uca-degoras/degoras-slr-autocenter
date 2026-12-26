@@ -77,12 +77,16 @@ Una vez listo el entorno, con la base de estrellas y la carpeta images en su sit
 
 Para el tiempo de plate solving:
 
-1. Compilar y ejecutar el ctests al menos una vez (Como se muestra areriba). Así se cree el índice
-2. Ejecutar
+1. Compilar y ejecutar el ctests al menos una vez (Como se muestra areriba). Así se crea el índice.
+2. Activar el script auxiliar con
+
+        -DEGORAS_BUILD_BENCH=ON
+
+3. Ejecutar
 
         cmake --build --preset clang64-rel --target BM_SolveRasa
 
-3. Lanzar el ejecutable con el número de repeticiones deseadas como argumento
+4. Lanzar el ejecutable con el número de repeticiones deseadas como argumento
    
    clang
         
