@@ -27,10 +27,12 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QStyleOptionSpinBox>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -387,6 +389,52 @@ public:
     }
 };
 
+template <typename BaseSpinBox>
+class TriangleSpinBox final : public BaseSpinBox
+{
+public:
+    using BaseSpinBox::BaseSpinBox;
+
+protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        BaseSpinBox::paintEvent(event);
+
+        QStyleOptionSpinBox opt;
+        this->initStyleOption(&opt);
+        const QRect upRect =
+            this->style()->subControlRect(QStyle::CC_SpinBox, &opt, QStyle::SC_SpinBoxUp, this);
+        const QRect downRect =
+            this->style()->subControlRect(QStyle::CC_SpinBox, &opt, QStyle::SC_SpinBoxDown, this);
+
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(Qt::NoPen);
+        p.setBrush(this->isEnabled() ? QColor("#E0E0E0") : QColor("#616161"));
+
+        auto drawTriangle = [&p](const QRect& r, bool up) {
+            if (!r.isValid()) {
+                return;
+            }
+            const QPointF c = QRectF(r).center();
+            QPolygonF tri;
+            if (up) {
+                tri << QPointF(c.x(), c.y() - 2.6)
+                    << QPointF(c.x() - 4.2, c.y() + 2.4)
+                    << QPointF(c.x() + 4.2, c.y() + 2.4);
+            } else {
+                tri << QPointF(c.x(), c.y() + 2.6)
+                    << QPointF(c.x() - 4.2, c.y() - 2.4)
+                    << QPointF(c.x() + 4.2, c.y() - 2.4);
+            }
+            p.drawPolygon(tri);
+        };
+
+        drawTriangle(upRect, true);
+        drawTriangle(downRect, false);
+    }
+};
+
 } // namespace
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -467,12 +515,12 @@ void MainWindow::setupUi()
     row1->addWidget(m_comboRitmo);
 
     row1->addWidget(new QLabel(QStringLiteral("Periodo:"), topBar));
-    m_spinPeriodoMs = new QSpinBox(topBar);
+    m_spinPeriodoMs = new TriangleSpinBox<QSpinBox>(topBar);
     m_spinPeriodoMs->setRange(10, 5000);
     m_spinPeriodoMs->setSingleStep(10);
     m_spinPeriodoMs->setValue(160);
     m_spinPeriodoMs->setSuffix(QStringLiteral(" ms"));
-    m_spinPeriodoMs->setButtonSymbols(QAbstractSpinBox::PlusMinus);
+    m_spinPeriodoMs->setButtonSymbols(QAbstractSpinBox::UpDownArrows);
     m_spinPeriodoMs->setFixedWidth(104);
     m_spinPeriodoMs->setToolTip(QStringLiteral("Periodo entre fotogramas en Realtime (285 ms RASA, 240 ms SFEL)"));
     row1->addWidget(m_spinPeriodoMs);
@@ -513,12 +561,12 @@ void MainWindow::setupUi()
     row2->addWidget(m_chkAutoStretch);
 
     auto makeOffsetSpin = [topBar]() {
-        auto* sp = new QDoubleSpinBox(topBar);
+        auto* sp = new TriangleSpinBox<QDoubleSpinBox>(topBar);
         sp->setRange(-300.0, 300.0);
         sp->setSingleStep(1.0);
         sp->setDecimals(1);
         sp->setSuffix(QStringLiteral("\""));
-        sp->setButtonSymbols(QAbstractSpinBox::PlusMinus);
+        sp->setButtonSymbols(QAbstractSpinBox::UpDownArrows);
         sp->setFixedWidth(96);
         return sp;
     };
@@ -1232,6 +1280,7 @@ void MainWindow::applyDarkStyle()
         "QDoubleSpinBox::up-button, QSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 20px; background-color: #2A2A2A; border-left: 1px solid #3A3A3A; border-bottom: 1px solid #3A3A3A; border-top-right-radius: 4px; }"
         "QDoubleSpinBox::down-button, QSpinBox::down-button { subcontrol-origin: border; subcontrol-position: bottom right; width: 20px; background-color: #2A2A2A; border-left: 1px solid #3A3A3A; border-bottom-right-radius: 4px; }"
         "QDoubleSpinBox::up-button:hover, QSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover, QSpinBox::down-button:hover { background-color: #3A3A3A; }"
+        "QDoubleSpinBox::up-arrow, QSpinBox::up-arrow, QDoubleSpinBox::down-arrow, QSpinBox::down-arrow { image: none; width: 0px; height: 0px; border: none; }"
         "QComboBox:disabled, QDoubleSpinBox:disabled, QSpinBox:disabled { color: #757575; border-color: #2A2A2A; }"
         "QPushButton { background-color: #1E1E1E; color: #E0E0E0; border: 1px solid #424242; border-radius: 4px; padding: 5px 10px; font-weight: bold; }"
         "QPushButton:hover { background-color: #2C2C2C; border-color: #90CAF9; }"
