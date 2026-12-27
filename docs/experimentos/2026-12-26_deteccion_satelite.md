@@ -11,19 +11,19 @@
 |---|---|---|---|---|
 | 585MC | `colores` | **Elegido** | 90 % de detección sin falsas alarmas en sintéticas | E1 |
 | 585MC | `luminancia` | Referencia | Menos detección (75 %) y con falsas alarmas (5 %). En fotos reales da casi lo mismo que `colores` | E1, E4 |
-| RASA | `orientado`, SNR 7 en el haz | **Elegido, en desarrollo** | En sintéticas (casi sin estrellas visibles, apartado 8), más detección y menos falsas alarmas que `actual`. Tiene dos fallos conocidos en fotos reales | E3, E5 |
+| RASA | `orientado`, SNR 7 en el haz | **Elegido, en desarrollo** | En sintéticas antiguas (casi sin estrellas visibles, apartado 8), más detección y menos falsas alarmas que `actual`, con el umbral elegido sobre las mismas series que lo puntúan. Tiene dos fallos conocidos en fotos reales, donde no se puede medir el acierto | E3 (fallos: E5) |
 | RASA | `actual` (`satelite_estatico.py`) | Base y referencia | `orientado` es este mismo detector con un paso previo | E1 a E5 |
-| RASA | `resta` | Descartado | Rinde casi igual que `actual` | E1, E2 |
+| RASA | `resta` | Descartado | No mejora de forma clara a `actual`: 9 puntos más de detección y 1,7 % de falsas alarmas en E1; la misma detección y el triple de falsas alarmas en E2 | E1, E2 |
 | RASA | `dog`, `adaptado` | Descartados por ahora | 18 % y 25 % de falsas alarmas. No se les probó el umbral dentro del haz | E2 |
 | RASA | `hessiano` | Descartado | 0 % de detección con el satélite descentrado | E2 |
-| RASA | `combinado` | Descartado | Usa `hessiano` dentro del haz | E1, E2 |
+| RASA | `combinado` | Descartado sin medir del todo | Usa `hessiano`, que falla descentrado (E2), pero solo dentro del haz y con otro umbral; `combinado` nunca se midió descentrado | E1 |
 | RASA | `antiguo` (movimiento relativo al campo) y prototipos anteriores | Descartados y borrados | Falsos positivos. Están en el historial de git, commit `c885f4f` | — |
 
 **«Elegido» no significa resuelto.** En fotos reales no hay posición verdadera, así que la elección de la RASA se apoya
 en sintéticas.
 
-**Atención:** la revisión del 27/12 encontró fallos que afectan a esta tabla y a las cifras de la RASA. Quedan sin
-corregir, entre ellos que las sintéticas casi no tienen estrellas: ver el [apartado 8](#8-problemas-conocidos-revisión-del-2712).
+**Atención:** las cifras de la RASA se obtuvieron con sintéticas casi sin estrellas visibles. El generador ya está
+corregido, pero las pruebas no se han repetido: ver el [apartado 8](#8-problemas-conocidos-revisión-del-2712).
 
 ## 2. Ficheros
 
@@ -39,7 +39,8 @@ En `prototypes/python/prototipo_satelite/`:
 | `pruebas/` | Scripts que reproducen este documento. Incluye métodos **que no se usan** |
 
 En `pruebas/`, `deteccion_convoluciones.py` (`resta`, `dog`, `hessiano`, `adaptado`) y `rasa_combinado.py`
-(`combinado`) contienen los métodos descartados. Se conservan solo para poder repetir E1 y E2.
+(`combinado`) contienen los métodos descartados. Se conservan para repetir E1 y E2, y también hacen falta para E3 y E5:
+`menu_satelites.py`, del que dependen esos scripts, los importa.
 
 ## 3. Preparación
 
@@ -59,7 +60,12 @@ En los comandos, `<PINF>` es esa carpeta y `<SUELTOS>` la de los vídeos sueltos
 fotogramas.
 
 **Generador.** `$P/generar_sinteticas_new.py` es una copia de `prototypes/python/generar_sinteticas.py` con la opción
-`--field-vel` añadida (las estrellas se mueven, como cuando la montura sigue al satélite).
+`--field-vel` añadida (las estrellas se mueven, como cuando la montura sigue al satélite). Desde el 27/12 admite además
+estrellas con brillo en ley de potencias (`--star-peak-min`, `--star-alpha`) y un haz cuya punta sigue al satélite
+(`--beam-tip-offset`).
+
+**Resultados guardados.** Los scripts que continúan al relanzarse guardan una huella del código y de las opciones
+(`pruebas/huella.py`); si han cambiado, se paran y piden una salida nueva.
 
 **Píxeles calientes.** `$P/calientes_rasa.json` (366 píxeles) se usa en las pasadas sobre fotos reales. Las sintéticas
 no usan mapa.
@@ -69,7 +75,7 @@ no usan mapa.
 Ejemplo de una serie de la RASA (haz cerca, SNR 10, semilla 102):
 
 ```
-python prototypes/python/prototipo_satelite/pruebas/generar_sinteticas_new.py --camera RASA --satellite-pos 3060 2110 --satellite-snr 10 --num-frames 30 --seed 102 --satellite-vel 0.4 -0.2 --num-stars 1991 --field-vel -52 36 --star-trail-px 22 --saturate --laser-beam --beam-style cone --beam-tip 3070 2155 --beam-angle 90 --laser-snr 75 --out-dir salida
+python prototypes/python/prototipo_satelite/pruebas/generar_sinteticas_new.py --camera RASA --satellite-pos 3060 2110 --satellite-snr 10 --num-frames 30 --seed 102 --satellite-vel 0.4 -0.2 --num-stars 1991 --field-vel -52 36 --star-trail-px 22 --star-peak-min 1.0 --saturate --laser-beam --beam-style cone --beam-tip 3070 2155 --beam-angle 90 --laser-snr 75 --out-dir salida
 ```
 
 | Variante | Cambio |
@@ -77,6 +83,16 @@ python prototypes/python/prototipo_satelite/pruebas/generar_sinteticas_new.py --
 | Sin satélite (mide falsas alarmas) | `--satellite-snr 0` |
 | Sin haz | quitar desde `--laser-beam` hasta `--laser-snr 75` |
 | Haz cerca / dentro / lejos | punta del haz en el satélite + (10, 45) / (0, −150) / (640, 45) |
+| Haz en la punta | `--beam-tip-offset 0 0` en lugar de `--beam-tip`: la punta sigue al satélite |
+
+**Estrellas de la RASA.** El brillo se ajustó a las series reales en seguimiento de una copia parcial (estrellas medidas
+a 5σ sobre el fondo): en las seis series de satélite, `posiciones_brillantes` encuentra entre 10 y 120 manchas por
+fotograma y el pico mediano sobre el fondo va de 20 a 60 ADU (156 en ETALON2). En la sintética sin haz o con el haz
+en la punta salen unas 30 a 40 manchas y unos 32 ADU. Las brillantes de la sintética tienen más flujo que las reales y
+todos los trazos son iguales y rectos. `--saturate` satura de verdad una estrella.
+
+**Las tablas de E1 a E3 y E7 se obtuvieron con las sintéticas anteriores** (sin estrellas visibles y sin la posición
+`punta`). Para repetirlas tal cual hay que usar el código del commit `fd16b05`; con el actual salen otras series.
 
 La verdad de cada fotograma queda en `salida/ground_truth.json`. En la 585MC se usa `--camera 585MC`,
 `--satellite-pos 1968 1140`, `--satellite-vel 2 -1`, `--num-stars 0` y `--laser-snr 60`; los desplazamientos del haz
@@ -102,7 +118,8 @@ fotogramas.
 python prototypes/python/prototipo_satelite/pruebas/bateria_sinteticas.py <carpeta_salida> --procesos 9
 ```
 
-Semillas 102, 1 y 2. Genera `tabla_sinteticas.xlsx` y continúa si se relanza.
+Semillas 102, 1 y 2. Genera `tabla_sinteticas.xlsx` y continúa si se relanza. Con el código actual son 585 series, porque
+se ha añadido el haz en la punta.
 
 | Cámara y método | Detección | Falsas alarmas |
 |---|---|---|
@@ -164,16 +181,17 @@ visibles (apartado 8): las falsas alarmas no incluyen las que causarían las est
 | Dentro, SNR 15 | 25 % | 92 % |
 | Dentro, SNR 10 o menos | no detecta | no detecta |
 
-El valor 7 se eligió sobre estas mismas series.
+El valor 7 se eligió sobre estas mismas series, así que su 70,7 % / 0,1 % es optimista. Ningún otro método recibió un
+umbral dentro del haz.
 
 ### E4. Fotos reales, todos los métodos
 
 ```
-python prototypes/python/prototipo_satelite/pruebas/detecciones_reales.py <PINF> <SUELTOS> <salida>
+python prototypes/python/prototipo_satelite/pruebas/detecciones_reales.py <PINF> <SUELTOS> <salida> --calientes prototypes/python/prototipo_satelite/pruebas/calientes_rasa_71.json
 ```
 
-86 series. Se hizo con el mapa antiguo de 71 píxeles (`$P/calientes_rasa_71.json`); para repetirlo igual hay que
-copiarlo sobre `calientes_rasa.json`. No hay posición verdadera.
+86 series. Se hizo con el mapa antiguo de 71 píxeles. No hay posición verdadera. En la RASA se pasaron `actual`, `resta`,
+`dog`, `hessiano` y `combinado`: **faltan `orientado` y `adaptado`**.
 
 Revisión visual de Francisco Ramón Sáez:
 
@@ -198,7 +216,11 @@ estas cifras no son las del script actual en las series con el haz lejos de la z
 |---|---|---|
 | Fotogramas confirmados | 3.352 | 5.133 |
 
-**Confirmar más no es acertar más.** Fallos y dudas de `orientado` encontrados:
+Estos totales **incluyen las series de estrellas** y se sumaron sin script. El informe que genera ahora el comando
+(`reporte_reales.md`) trae los totales separados en satélites y estrellas.
+
+**Confirmar más no es acertar más,** y sin posición verdadera estas cifras no dicen nada del acierto en sintéticas ni
+en fotos. Fallos y dudas de `orientado` encontrados:
 
 - **STAR_ALTAIR `19_18_39Z`: se equivoca y `actual` acierta.** El resplandor de la estrella se toma por haz, la resta
   la deforma, se descarta por alargada y el detector se engancha a otro punto en (3110, 2054).
@@ -208,13 +230,14 @@ estas cifras no son las del script actual en las series con el haz lejos de la z
 ### E6. Mapa de píxeles calientes
 
 ```
-python prototypes/python/prototipo_satelite/pruebas/mapa_calientes_todo.py <PINF> <SUELTOS>
+cp prototypes/python/prototipo_satelite/pruebas/calientes_rasa_71.json <mapa>
+python prototypes/python/prototipo_satelite/pruebas/mapa_calientes_todo.py <PINF> <SUELTOS> --salida <mapa>
 ```
 
 El mapa anterior (71 píxeles) solo leía PNG. Había un píxel en (3065, 2008) que solo destaca en los vídeos y que
-`actual` confirmaba como satélite en 396 fotogramas. Al construir el mapa también con FIT y AVI se añadieron 295
-píxeles sueltos y esas confirmaciones pasaron a 0. El script **suma** al mapa que ya hay. No se ha comprobado con una
-toma oscura.
+`actual` confirmaba como satélite en 396 fotogramas (**cifra sin script: no se puede repetir con un comando**). Al construir el mapa también con FIT y AVI se añadieron 295
+píxeles sueltos y esas confirmaciones pasaron a 0. El script **suma** al mapa que se le pasa en `--salida` (por
+defecto, el de 366); por eso se parte de una copia del de 71. No se ha comprobado con una toma oscura.
 
 ### E7. Error de centroide, saturación y coste
 
@@ -298,7 +321,8 @@ python prototypes/python/prototipo_satelite/test_satelite_estatico.py
 
 - Sin posiciones reales no se puede medir el acierto ni el error de centroide en fotos reales.
 - Las sintéticas no tienen nubes, píxeles calientes, maniobras ni cambios de seeing, y su haz es más regular que el
-  real. En las de E1 a E3 las estrellas no llegan a medirse, así que **la detección de maniobras no está probada**.
+  real. En las de E1 a E3 las estrellas no llegan a medirse; las actuales sí lo permiten, pero **la detección de maniobras no
+  está probada** todavía.
 - Por probar: publicar `ventana` en lugar de `cog` en la 585MC y en la RASA saturada (E7).
 - Por probar: restar el haz solo cuando la zona brillante es alargada (caso ALTAIR).
 - Sin solución todavía: un objeto en la punta del haz (caso TERRASARX).
@@ -320,35 +344,21 @@ calibrar las estrellas sintéticas con las de las fotos reales y repetir E1 a E3
   fotograma de las 19 series reales de una copia parcial local no cambia nada. No se ha repetido E5.
 - **La corrección de E1 por E2 afirmaba más de lo demostrado.** Se ha reescrito la nota de E1.
 
-### Graves, sin corregir
+- **Las sintéticas de la RASA casi no tenían estrellas visibles** y `--saturate` no saturaba. El generador ya lo hace
+  (apartado 4) y el desplazamiento del campo sale (−52, 36), el que se le pide. **E1 a E3 no se han repetido.** Con
+  estrellas visibles, sin el arreglo del haz lejos aparecen campos falsos como (−5, −6) con cielo brillante; con
+  `posiciones_sin_haz` salen bien en las dos series probadas (SNR 10, semillas 102 y 2, 6 fotogramas, `--sky-bg 45`;
+  comprobación puntual sin script).
+- **Reproducibilidad:** E4 ya no necesita pisar el mapa (`--calientes`); E6 documenta `--salida` sobre una copia; al
+  cambiar código u opciones ya no se reutilizan resultados guardados.
+- **Opción 8 del menú:** admite la carpeta `CapObj` y da un error si no encuentra series.
+- **Menú y batería** puntúan ya la 585MC con 10 px, 30 fotogramas y desde el 12.
+- **Conclusiones más débiles de lo escrito** (`resta`, `combinado`, umbral de `orientado`, E4 y E5): reescritas en el
+  apartado 1 y en cada prueba. No se han hecho las medidas que faltan.
 
-- **Las sintéticas de la RASA casi no tienen estrellas visibles.** El trazo de 22 px reparte el flujo y
-  `posiciones_brillantes` no encuentra ninguna mancha, tampoco con 5000 estrellas. `--saturate` no llega a saturar.
-  Por tanto, E1 a E3 no miden falsas alarmas por estrellas, «campo denso» no prueba un campo denso y el arreglo del haz
-  lejos no está probado con estrellas (solo a mano en HY2B y LAGEOS2).
+### Sin corregir
 
-### Reproducibilidad (sin corregir)
-
-- **E4 pisa el mapa nuevo:** antes de copiar el mapa de 71 píxeles sobre `calientes_rasa.json`, guardar una copia.
-- **E6 no se repite con el comando dado:** suma al mapa que ya tiene 366 píxeles. Hay que pasar `--salida` con una copia
-  del de 71. La cifra de 396 confirmaciones no tiene script.
-- **Al relanzar en la misma salida se reutilizan resultados antiguos** aunque cambien el código, `--sin-arreglo` o
-  `--algoritmos`. Usar una salida nueva en cada prueba.
-
-### Conclusiones más débiles de lo escrito
-
-- `resta` no rinde «casi igual» que `actual`: en E1 detecta 9 puntos más y en E2 tiene el triple de falsas alarmas. En
-  las [pruebas del 23/12](2026-12-23_pruebas_satelite_estatico.md) era la mejor opción.
-- `combinado` nunca se midió con el satélite descentrado, y usa `hessiano` solo dentro del haz y con otro umbral.
-- Solo `orientado` recibió umbral dentro del haz, elegido sobre las mismas series que lo puntúan.
-- E4 no incluye todos los métodos: faltan `orientado` y `adaptado`.
-- Los totales de E5 incluyen series de estrellas y ningún script los calcula.
-- E5 son fotos reales sin posición verdadera: no respalda la afirmación sobre sintéticas de la tabla del apartado 1.
-
-### Menores
-
-- Opción 8 del menú: con la ruta por defecto no encuentra las series y añade 0 píxeles sin dar error (deducido del
-  código).
-- El menú puntúa la 585MC con 15 px y 10 fotogramas; la batería, con 10 px y 30.
-- `deteccion_convoluciones.py` y `rasa_combinado.py` también hacen falta para E3 y E5.
+- La cifra de 396 confirmaciones de E6 no tiene script.
+- `combinado` no se ha medido con el satélite descentrado; `adaptado`, `dog` y `resta` no han recibido umbral dentro del
+  haz.
 - `satelite_orientado.py` y `satelite_585.py` no tienen tests unitarios.

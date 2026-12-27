@@ -180,6 +180,15 @@ def informe(salida: Path) -> None:
             disp = f"{np.median([math.dist(p, m) for p in ps]):.1f}"
         nombre = serie.replace("__", " / ")
         out.append(f"| {camara} | {nombre} | {alg} | {len(v)} | {len(ps)} | {pos} | {disp} |\n")
+    totales = defaultdict(lambda: [0, 0, 0])  # (cámara, algoritmo, estrella) -> series, fotogramas, confirmados
+    for (camara, serie, alg), v in g.items():
+        n = totales[camara, alg, "STAR_" in serie]
+        n[0] += 1
+        n[1] += len(v)
+        n[2] += sum(e == "confirmado" for e, _, _ in v)
+    out.append("\n## Totales\n\n| Cámara | Algoritmo | Series de | Series | Fotogramas | Confirmados |\n|---|---|---|---|---|---|\n")
+    for (camara, alg, estrella), (series, fotos, conf) in sorted(totales.items()):
+        out.append(f"| {camara} | {alg} | {'estrellas' if estrella else 'satélites'} | {series} | {fotos} | {conf} |\n")
     (salida / "reporte_reales.md").write_text("".join(out), encoding="utf-8")
 
 
