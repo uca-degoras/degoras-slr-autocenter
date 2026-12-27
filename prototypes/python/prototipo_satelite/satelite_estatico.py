@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import sys
 import time
 from collections import deque
 from dataclasses import asdict, dataclass, field, replace
@@ -138,6 +139,72 @@ def listar_png(carpeta: Path) -> list[Path]:
     return sorted(p for p in carpeta.iterdir() if p.suffix.lower() == ".png")
 
 
+def listar_series(carpeta: Path) -> list[list[Path]]:
+    """Series de una carpeta: sus PNG juntos, sus FIT juntos y cada AVI por separado."""
+    ficheros = sorted(p for p in carpeta.iterdir() if p.is_file())
+    series = [[p for p in ficheros if p.suffix.lower() in ext] for ext in ((".png",), (".fit", ".fits"))]
+    series += [[p] for p in ficheros if p.suffix.lower() == ".avi"]
+    return [s for s in series if s]
+
+
+def elegir_serie(ruta: Path) -> list[Path]:
+    """Ficheros a procesar de una ruta: un fichero suelto o la primera serie de una carpeta."""
+    if ruta.is_file():
+        return [ruta]
+    series = listar_series(ruta)
+    if not series:
+        return []
+    for otra in series[1:]:
+        print(f"Aviso: no se procesa {otra[0].name} ({len(otra)} ficheros); pásalo como ruta.", file=sys.stderr)
+    return series[0]
+
+
+def leer_imagen(ruta: Path) -> np.ndarray:
+    """PNG o FIT como imagen 2D en escala 0-255."""
+    if ruta.suffix.lower() == ".png":
+        return leer_png(ruta)
+    from astropy.io import fits
+
+    return fits.getdata(ruta).astype(np.float32) / 256.0  # los FIT son de 16 bits
+
+
+def leer_fotogramas(rutas: list[Path]):
+    """(nombre, imagen) de una serie de PNG o FIT, o de vídeos AVI."""
+    for ruta in rutas:
+        if ruta.suffix.lower() != ".avi":
+            yield ruta.name, leer_imagen(ruta)
+            continue
+        import cv2
+
+        video = cv2.VideoCapture(str(ruta))
+        i = 0
+        while True:
+            ok, img = video.read()
+            if not ok:
+                break
+            yield f"{ruta.stem}_f{i:05d}", img[:, :, 0] if img.ndim == 3 else img
+            i += 1
+        video.release()
+
+
+def primero_y_ultimo(rutas: list[Path]) -> list[np.ndarray]:
+    """Primer y último fotograma de una serie, sin leer el vídeo entero."""
+    if rutas[0].suffix.lower() != ".avi":
+        return [leer_imagen(rutas[0]), leer_imagen(rutas[-1])]
+    import cv2
+
+    video = cv2.VideoCapture(str(rutas[0]))
+    total = int(video.get(cv2.CAP_PROP_FRAME_COUNT))
+    imagenes = []
+    for i in (0, max(0, total - 2)):
+        video.set(cv2.CAP_PROP_POS_FRAMES, i)
+        ok, img = video.read()
+        if ok:
+            imagenes.append(img[:, :, 0] if img.ndim == 3 else img)
+    video.release()
+    return imagenes
+
+
 #Me quedo con un 1000x1000 suponiendo que el satelite esta mas o menos centrado
 def recortar_roi(img: np.ndarray, cfg: Config) -> tuple[np.ndarray, int, int]:
     """Devuelve (recorte, x0, y0): x_completa = x_recorte + x0."""
@@ -163,24 +230,33 @@ def picos_aislados(img: np.ndarray, cfg: Config) -> set[tuple[int, int]]:
     return set(zip(xs.tolist(), ys.tolist()))
 
 
-def construir_mapa_calientes(raiz: Path, cfg: Config) -> list[tuple[int, int]]:
+def construir_mapa_calientes(raiz: Path, cfg: Config,
+                             extra: dict[str, list[list[Path]]] | None = None) -> list[tuple[int, int]]:
     """Un píxel es caliente si brilla en el mismo sitio en >= N OBJETIVOS distintos.
 
-    raiz es la carpeta CapObj: raiz/<objetivo>/<sesión>/*.PNG. Se cuenta por objetivo
-    y no por serie porque dos series de la misma estrella comparten campo estelar.
+    raiz es la carpeta de la cámara: raiz/<objetivo>/<sesión>/ con PNG, FIT o AVI. 'extra'
+    añade series que están fuera de ese árbol, como {objetivo: [ficheros de cada serie]}.
+    Se cuenta por objetivo y no por serie porque dos series de la misma estrella comparten
+    campo estelar.
     """
-    votos: dict[tuple[int, int], int] = {}
+    por_objetivo: dict[str, list[list[Path]]] = {}
     for objetivo in sorted(p for p in raiz.iterdir() if p.is_dir()):
-        del_objetivo: set[tuple[int, int]] = set()
         for sesion in sorted(p for p in objetivo.iterdir() if p.is_dir()):
-            fotos = listar_png(sesion)
-            if not fotos:
-                continue
-            # Caliente dentro de la sesión = presente en el primer y en el último fotograma.
-            roi0, x0, y0 = recortar_roi(leer_png(fotos[0]), cfg)
-            roi1, _, _ = recortar_roi(leer_png(fotos[-1]), cfg)
-            comunes = picos_aislados(roi0, cfg) & picos_aislados(roi1, cfg)
-            del_objetivo |= {(x + x0, y + y0) for x, y in comunes}
+            por_objetivo.setdefault(objetivo.name, []).extend(listar_series(sesion))
+    for nombre, series in (extra or {}).items():
+        por_objetivo.setdefault(nombre, []).extend(series)
+
+    votos: dict[tuple[int, int], int] = {}
+    for series in por_objetivo.values():
+        del_objetivo: set[tuple[int, int]] = set()
+        for serie in series:
+            # Caliente dentro de la serie = presente en el primer y en el último fotograma.
+            picos = []
+            for img in primero_y_ultimo(serie):
+                roi, x0, y0 = recortar_roi(img, cfg)
+                picos.append({(x + x0, y + y0) for x, y in picos_aislados(roi, cfg)})
+            if len(picos) == 2:
+                del_objetivo |= picos[0] & picos[1]
         for p in del_objetivo:
             votos[p] = votos.get(p, 0) + 1
     return sorted(p for p, n in votos.items() if n >= cfg.min_objetivos_caliente)
@@ -622,7 +698,7 @@ def main() -> None:
     m = sub.add_parser("mapa", help="construir el mapa de píxeles calientes")
     m.add_argument("raiz", type=Path, help="carpeta CapObj de la cámara")
     m.add_argument("--salida", type=Path, required=True)
-    d = sub.add_parser("detectar", help="procesar una serie de PNG")
+    d = sub.add_parser("detectar", help="procesar una serie (PNG, FIT o AVI)")
     d.add_argument("serie", type=Path)
     d.add_argument("--calientes", type=Path)
     d.add_argument("--json", type=Path, help="volcar los resultados a este fichero")
@@ -642,8 +718,8 @@ def main() -> None:
         calientes = [tuple(p) for p in json.loads(args.calientes.read_text(encoding="utf-8"))]
     det = DetectorSatelite(cfg, calientes)
     resultados = []
-    for ruta in listar_png(args.serie):
-        r = det.procesar(leer_png(ruta), ruta.name)
+    for nombre_foto, img in leer_fotogramas(elegir_serie(args.serie)):
+        r = det.procesar(img, nombre_foto)
         resultados.append(r)
         pos = "-" if r.x is None else (
             f"({r.x:8.2f},{r.y:8.2f}) dAz={r.d_az_cos_el_arcsec:+7.1f}\" dEl={r.d_el_arcsec:+7.1f}\" "

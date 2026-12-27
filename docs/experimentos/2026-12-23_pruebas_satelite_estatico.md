@@ -87,7 +87,7 @@ haz láser en cono con la punta en (3070, 2155) y estrellas que se desplazan.
 Generación (PowerShell). La opción `--field-vel`, que mueve las estrellas, está en `generar_sinteticas_new.py`:
 
 ```powershell
-$G = "prototypes/python/generador_sinteticas/generar_sinteticas_new.py"
+$G = "prototypes/python/prototipo_satelite/pruebas/generar_sinteticas_new.py"
 $D = "data/sinteticas_6248"
 $C = "--camera","RASA","--satellite-pos","3060","2110","--laser-beam","--beam-tip","3070","2155","--beam-angle","90"
 python $G @C --num-frames 12 --num-stars 2986 --field-vel 60 -22 --satellite-snr 2.6 --satellite-vel 2.5 -1.8 --laser-snr 90 --beam-jitter 2.5 --saturate --seed 101 --out-dir $D/01_rasa_tenue_campo_denso_laser
@@ -209,12 +209,134 @@ Series con haz del apartado 4:
 | 10 | 4/33 | 33/33 | 33/33 |
 | 15 | 23/33 | 33/33 | 33/33 |
 
-Sin falsos positivos y con un error similar (0,8–1,0 px). Falta probarlo con el satélite dentro del haz, con las fotos
-reales y con las pruebas automáticas.
+Con un error similar (0,8–1,0 px). Estas series no incluían un control sin satélite: el apartado 7 muestra que la
+caja de radio 10 sí da falsos positivos.
+
+## 7. Comparación según la posición del haz (no está en el código)
+
+- **Fecha:** 2026-12-24
+- **Imágenes usadas:** sintéticos 6248×4176 de `generar_sinteticas_new.py`, 30 fotogramas por serie, semillas 102, 1
+  y 2. Satélite en (3060, 2110) moviéndose (0,4, −0,2) px por fotograma; 1991 estrellas con `--field-vel -52 36`,
+  `--star-trail-px 22` y `--saturate`. Haz en cono (`--laser-snr 75 --beam-angle 90`).
+- **Posición del haz:** *sin haz*; *cerca*, punta en (3070, 2155), 45 px por debajo del satélite; *dentro*, punta en
+  (3060, 1960), con el satélite en el eje del cono 150 px más abajo.
+- **Se evalúan** los fotogramas 20 a 29 de cada serie: 30 por casilla. Acierto: confirmado con error de 3 px como
+  máximo. **F** = fotogramas con un falso positivo (confirma algo a más de 10 px del satélite, o sin haber satélite).
+- **Métodos:** *actual* (el código tal cual); *resta 30* y *resta 10* (restar la media local con esa caja de radio);
+  *resta 10 + 10* (además, mediana de 10 fotogramas en vez de 5).
+
+Aciertos de 30:
+
+| Haz | SNR | Actual | Resta 30 | Resta 10 | Resta 10 + 10 |
+|---|---|---|---|---|---|
+| sin haz | sin satélite | 0 | 0 | 0 | 0 |
+| sin haz | 4 | 4 | 4 | 4 | 0 |
+| sin haz | 6 | 21 | 25 | 21 | 12 |
+| sin haz | 8 | 30 | 30 | 30 | 23 |
+| sin haz | 10 y 15 | 30 | 30 | 30 | 30 |
+| cerca | sin satélite | 0 | 0 | 0 · **27 F** | 0 · **13 F** |
+| cerca | 4 | 0 | 0 | 0 · **27 F** | 0 · **13 F** |
+| cerca | 6 | 0 | 9 | 14 · **10 F** | 0 · **16 F** |
+| cerca | 8 | 0 | 29 | 30 | 26 |
+| cerca | 10 | 0 | 30 | 30 | 30 |
+| cerca | 15 | 24 | 30 | 30 | 30 |
+| dentro | sin satélite | 0 | 0 · **5 F** | 0 · **24 F** | 0 · **19 F** |
+| dentro | 4 a 10 | 0 | 0 · **5 F** | 0 · **24 F** | 0 · **19-20 F** |
+| dentro | 15 | 0 | 0 · **5 F** | 30 | 18 |
+
+Con mediana de 20 fotogramas no hubo **ningún acierto** en ningún caso.
+
+**Conclusiones:**
+
+- **Resta 30** es la mejor opción: con el haz cerca pasa de 0 a 29-30 aciertos con SNR 8-10, sin falsos. Con el
+  satélite dentro del haz no lo detecta y además da algún falso positivo.
+- **Resta 10** no vale: confirma la punta del cono como si fuera el satélite.
+- **Más fotogramas empeora:** el satélite se mueve y la mediana lo emborrona (error de unos 2 px con 10, nada con 20).
+  No se ha probado con un satélite completamente quieto.
+
+**Fotos reales** (apartado 5): con *resta 30* se confirman las mismas series que con el código actual. Con *resta 10*
+aparecen o cambian detecciones en BEACONC, LAGEOS2 19:43:17 y TERRASARX, algo por debajo del centro; probablemente
+son la punta del haz.
+
+**Fallo encontrado en el código actual:** con el haz lejos de la columna central (punta en (3700, 2155)) no se detecta
+nada, ni con SNR 15. El cálculo del movimiento de las estrellas toma trozos del haz por estrellas, da saltos, y el
+detector cree que la montura maniobra (estado `inestable`).
+
+Estas pruebas se hicieron con scripts temporales que no están en el repositorio. En este apartado el haz está en todos
+los fotogramas, así que las cifras no son directamente comparables con las del apartado 4.
 
 ## Lo que no se ha probado
 
 - La cámara receptora 585MC (17 series en `CopiaParcialDisco/Rx`).
 - Series reales largas: la copia local solo tiene 5 fotogramas de cada una.
 - Precisión sobre fotos reales: no hay posiciones de referencia.
-- Satélite dentro del haz o superpuesto a una estrella.
+- Satélite superpuesto a una estrella.
+
+## 8. Batería sintética ampliada (26/12)
+
+468 series de 30 fotogramas (18 puntuados por serie). Las imágenes, el Excel y la descripción de cómo se generaron
+no están en el repositorio. Cómo repetirlo: [2026-12-26_deteccion_satelite.md](2026-12-26_deteccion_satelite.md).
+
+SNR mínimo probado con el que cada algoritmo detecta al menos el 95 % de los fotogramas:
+
+| Cámara y algoritmo | Sin haz | Haz lejos | Haz cerca | Dentro del haz | Falsos positivos |
+|---|---|---|---|---|---|
+| RASA `actual` | 8 | nunca | 20 | nunca | ninguno |
+| RASA `resta` | 8 | nunca | 10 | nunca | pocos (solo dentro del haz) |
+| RASA `dog` | 10 | nunca | 10 | 15 | muchos cerca y dentro |
+| RASA `hessiano` | 10 | nunca | 6 | 8 | muchos sin satélite |
+| RASA `combinado` | 8 | 8 | 20 | 8 | muchos con el haz cerca |
+| 585MC colores | 0,5 | 0,5 | 0,5 | 2 | ninguno |
+| 585MC luminancia | 0,5 | 0,5 | 0,5 | nunca | crecen dentro del haz |
+
+`resta`, `dog`, `hessiano`, `combinado` y el detector de la 585MC son prototipos que no están en este documento como
+código del detector `satelite_estatico.py`. Las sintéticas de la 585MC favorecen a la separación por colores (sin
+estrellas y con colores ideales).
+
+**Aviso (26/12): las cifras de la RASA de esta tabla tienen un sesgo.** El satélite estaba en el centro de
+búsqueda y, entre varios candidatos, el programa elige el más cercano al centro. En una segunda prueba con el satélite
+sorteado hasta 150 px del centro (60 series, solo 3 por celda, con el arreglo del haz lejos de `pruebas/`),
+`hessiano` no detectó ningún fotograma y dio un 59 % de falsas alarmas. Por tanto, sus resultados de la tabla no son
+válidos; `combinado`, que lo usa dentro del haz, no se ha repetido. Los dos kernels nuevos de esa prueba:
+
+| Algoritmo | Detección | Falsas alarmas |
+|---|---|---|
+| `actual` | 54 % | 2 % |
+| `resta` | 54 % | 6 % |
+| `dog` | 59 % | 18 % |
+| `hessiano` | 0 % | 59 % |
+| `adaptado` (gaussiana menos media local) | 65 % | 25 % |
+| `orientado` (resta el haz a lo largo de su eje) | 70 % | 13 % |
+
+`orientado` es el mejor con el haz cerca del satélite (91 % con SNR 8, donde `actual` no detecta), pero sin satélite da
+un 52 % de falsas alarmas. Con el satélite dentro del haz ninguno es fiable.
+
+**Umbral dentro del haz para `orientado`.** Se exigió a las manchas de dentro del haz una SNR mínima mayor que la
+general (5). Con 80 series nuevas (otras semillas, 4 por celda):
+
+| SNR mínima dentro del haz | Detección | Falsas alarmas |
+|---|---|---|
+| 5 (sin cambio) | 65 % | 16 % |
+| 7 | 71 % | 0,1 % |
+| 9 | 66 % | 0 % |
+| 12 | 65 % | 0 % |
+
+Con 7, haz cerca: 92 % de detección desde SNR 8. Satélite dentro del haz: solo se detecta con SNR 15 (92 %). El valor se
+eligió sobre estas mismas series y no se ha probado en fotos reales.
+
+## 9. Fotos y vídeos reales completos: revisión visual (26/12)
+
+86 series (17.443 fotogramas) de las dos cámaras. No hay posición verdadera: lo que sigue es la revisión a ojo de
+Francisco Ramón Sáez sobre las imágenes con las detecciones marcadas.
+
+- **STARLETTE:** el satélite es tan tenue que la mayoría de las veces tampoco se localiza a ojo. El algoritmo lo marca
+  a veces como candidato y alguna vez lo confirma. Se considera al borde del límite de detección.
+- **TANDEMX:** lo marca bien, pero en el campo aparece un segundo objeto blanco brillante. Probablemente sea
+  TerraSAR-X, que vuela en formación con él (sin comprobar).
+- **PAZ:** el único caso sin detección es cuando el satélite sale como una línea, supuestamente porque se movió la
+  cámara. No medir ahí es lo correcto.
+- **585MC, colores frente a luminancia:** dan casi lo mismo en todas las series reales. La mejora de separar por colores
+  solo se ha visto en sintéticas.
+- **RASA:** ningún algoritmo resulta fiable: o no ven el satélite o marcan cosas que no lo son. La posición (3065, 2008)
+  se confirma inmóvil en ETALON2 y en PAZ; probablemente es un defecto del sensor que no está en el mapa de píxeles
+  calientes.

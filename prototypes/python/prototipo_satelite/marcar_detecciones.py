@@ -1,37 +1,33 @@
 """
 PRUEBA (prototipo en Python) - Issue #27.
 
-Ejecuta un detector sobre una o varias series de PNG y guarda una copia de cada fotograma
-con las detecciones marcadas. No modifica los originales.
+Ejecuta satelite_estatico.py sobre una o varias series (PNG, FIT o AVI) y guarda una copia de
+los fotogramas con las detecciones marcadas. No modifica los originales.
 
 Colores:
   VERDE    elegido como satélite (círculo doble)
-  AMARILLO otros candidatos (nuevo: manchas compactas; antiguo: clasificados como estrella)
-  ROJO     nuevo: manchas extendidas (haz, trozos de haz...); antiguo: marcados como láser
-  AZUL     solo método nuevo: zona en la que busca
-  CIAN     solo método nuevo: posición retenida (no medida en este fotograma)
+  AMARILLO otros candidatos (manchas compactas)
+  ROJO     manchas extendidas (haz, trozos de haz...)
+  AZUL     zona en la que busca
+  CIAN     posición retenida (no medida en este fotograma)
 
 Uso (desde la raíz del repositorio):
-  python prototypes/python/prototipo_satelite/marcar_detecciones.py <carpeta> --metodo nuevo
-  python prototypes/python/prototipo_satelite/marcar_detecciones.py <carpeta> --metodo antiguo
+  python prototypes/python/prototipo_satelite/marcar_detecciones.py <carpeta>
 
 <carpeta> puede ser una serie o una raíz con muchas series; se replica su estructura en
-output/detecciones/<metodo>/.
+output/detecciones/.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from satelite_estatico import Config, DetectorSatelite, leer_png, listar_png
-
-sys.path.append(str(Path(__file__).resolve().parent / "cacota"))
+from satelite_estatico import Config, DetectorSatelite, leer_fotogramas, leer_imagen, listar_series, primero_y_ultimo
 
 VERDE, AMARILLO, ROJO, AZUL, CIAN = (0, 255, 0), (255, 220, 0), (255, 40, 40), (60, 140, 255), (0, 255, 255)
 
@@ -41,8 +37,23 @@ def camara_de(fotos: list[Path]) -> str:
     txt = fotos[0].with_name(fotos[0].name + ".txt")
     if txt.is_file():
         return "585MC" if "585" in txt.read_text(errors="replace").splitlines()[0] else "RASA"
-    with Image.open(fotos[0]) as im:
-        return "585MC" if im.width == 3840 else "RASA"
+    return "585MC" if primero_y_ultimo(fotos)[0].shape[1] == 3840 else "RASA"
+
+
+def salida_de(nombre: str) -> str:
+    """Los PNG conservan su nombre; FIT y fotogramas de vídeo se guardan como PNG."""
+    return nombre if nombre.lower().endswith(".png") else f"{Path(nombre).stem}.png"
+
+
+def fotogramas_a_marcar(fotos: list[Path]):
+    """(nombre, imagen, guardar). De los vídeos solo se guarda 1 imagen de cada 10."""
+    cada = 10 if fotos[0].suffix.lower() == ".avi" else 1
+    for i, (nombre, img) in enumerate(leer_fotogramas(fotos)):
+        yield nombre, img, i % cada == 0
+
+
+def a_8_bits(img: np.ndarray) -> np.ndarray:
+    return img if img.dtype == np.uint8 else np.clip(img, 0, 255).astype(np.uint8)
 
 
 class Lienzo:
@@ -78,16 +89,16 @@ class Lienzo:
 def marcar_nuevo(fotos, camara, calientes, args, destino: Path) -> str | None:
     if camara != "RASA":
         return "omitida: el método nuevo no admite la 585MC"
-    with Image.open(fotos[0]) as im:
-        if im.size != (6248, 4176):
-            return f"omitida: el método nuevo necesita 6248x4176 y es {im.width}x{im.height}"
+    alto, ancho = primero_y_ultimo(fotos)[0].shape
+    if (ancho, alto) != (6248, 4176):
+        return f"omitida: el método nuevo necesita 6248x4176 y es {ancho}x{alto}"
     cfg = Config()
     det = DetectorSatelite(cfg, calientes)
-    elegidos = 0
-    for ruta in fotos:
-        img = leer_png(ruta)
-        r = det.procesar(img, ruta.name)
-        lz = Lienzo(img, args.realce, args.reducir)
+    elegidos = total = 0
+    for nombre, img, guardar in fotogramas_a_marcar(fotos):
+        r = det.procesar(img, nombre)
+        total += 1
+        lz = Lienzo(a_8_bits(img), args.realce, args.reducir)
         cx, cy = cfg.centro_busqueda
         s = cfg.semilado_roi
         lz.rectangulo(cx - s, cy - s, cx + s, cy + s, AZUL)
@@ -103,44 +114,17 @@ def marcar_nuevo(fotos, camara, calientes, args, destino: Path) -> str | None:
             lz.satelite(r.x, r.y, f"{r.estado} snr={r.snr:.1f}")
         elif r.x is not None:
             lz.circulo(r.x, r.y, 45, CIAN)
-        lz.rotulo(f"{ruta.name} | {r.estado} | detecciones={n} | haz={'si' if r.haz_visto else 'no'}")
-        lz.im.save(destino / ruta.name, compress_level=3)
-    return f"{elegidos}/{len(fotos)} fotogramas con satélite elegido"
-
-
-def marcar_antiguo(fotos, camara, calientes, args, destino: Path) -> str | None:
-    from deteccion_satelite import coord_asociacion, ejecutar_pipeline_secuencia
-
-    resultados = ejecutar_pipeline_secuencia(
-        fotos, camara=camara, confirmar=args.confirmar, suavizar_rasa=args.confirmar)
-    factor = 2 if camara == "585MC" else 1  # la 585MC se procesa en superpíxeles 2x2
-    elegidos = 0
-    for ruta, r in zip(fotos, resultados):
-        lz = Lienzo(leer_png(ruta), args.realce, args.reducir)
-        sat = None
-        for c in r.candidatos:
-            x, y = coord_asociacion(c)
-            x0, y0, x1, y1 = c.bbox_proc
-            radio = max(x1 - x0, y1 - y0) * factor / 2 + 8
-            if c.clase == "satelite":
-                sat = (x, y)
-            else:
-                lz.circulo(x, y, radio, ROJO if c.clase == "laser" else AMARILLO)
-        if sat is not None:  # al final, para que quede por encima
-            elegidos += 1
-            lz.satelite(*sat, "satelite")
-        lz.rotulo(f"{ruta.name} | antiguo | detecciones={len(r.candidatos)}")
-        lz.im.save(destino / ruta.name, compress_level=3)
-    return f"{elegidos}/{len(fotos)} fotogramas con satélite elegido"
+        lz.rotulo(f"{nombre} | {r.estado} | detecciones={n} | haz={'si' if r.haz_visto else 'no'}")
+        if guardar:
+            lz.im.save(destino / salida_de(nombre), compress_level=3)
+    return f"{elegidos}/{total} fotogramas con satélite elegido"
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Copia las series de PNG con las detecciones marcadas.")
+    ap = argparse.ArgumentParser(description="Copia las series (PNG, FIT o AVI) con las detecciones marcadas.")
     ap.add_argument("entrada", type=Path, help="serie o carpeta raíz con series")
-    ap.add_argument("--metodo", choices=["nuevo", "antiguo"], default="nuevo")
-    ap.add_argument("--salida", type=Path, help="por defecto output/detecciones/<metodo>")
+    ap.add_argument("--salida", type=Path, help="por defecto output/detecciones")
     ap.add_argument("--calientes", type=Path, help="mapa de píxeles calientes (método nuevo)")
-    ap.add_argument("--confirmar", action="store_true", help="método antiguo: --confirmar --suavizar-rasa")
     ap.add_argument("--realce", action="store_true", help="aumentar el contraste para ver objetos tenues")
     ap.add_argument("--reducir", type=int, default=1, help="guardar a 1/N del tamaño (ficheros más pequeños)")
     args = ap.parse_args()
@@ -148,7 +132,7 @@ def main() -> None:
     entrada = args.entrada.resolve()
     if not entrada.is_dir():
         ap.error(f"no existe la carpeta {args.entrada}")
-    salida = (args.salida or Path("output/detecciones") / args.metodo).resolve()
+    salida = (args.salida or Path("output/detecciones")).resolve()
     if salida == entrada or entrada in salida.parents:
         ap.error("la salida no puede estar dentro de la entrada: se pisarían los originales")
 
@@ -156,19 +140,20 @@ def main() -> None:
     if args.calientes:
         calientes = [tuple(p) for p in json.loads(args.calientes.read_text(encoding="utf-8"))]
 
-    carpetas = [c for c in [entrada, *sorted(p for p in entrada.rglob("*") if p.is_dir())] if listar_png(c)]
+    carpetas = [c for c in [entrada, *sorted(p for p in entrada.rglob("*") if p.is_dir())] if listar_series(c)]
     if not carpetas:
-        ap.error("no hay ningún PNG en esa carpeta")
-    marcar = marcar_nuevo if args.metodo == "nuevo" else marcar_antiguo
+        ap.error("no hay ningún PNG, FIT ni AVI en esa carpeta")
+    marcar = marcar_nuevo
     for carpeta in carpetas:
         relativa = carpeta.relative_to(entrada) if carpeta != entrada else Path(entrada.name)
-        destino = salida / relativa
-        fotos = listar_png(carpeta)
-        destino.mkdir(parents=True, exist_ok=True)
-        resumen = marcar(fotos, camara_de(fotos), calientes, args, destino)
-        print(f"{relativa}: {resumen}", flush=True)
-        if resumen.startswith("omitida"):
-            destino.rmdir() if not any(destino.iterdir()) else None
+        for fotos in listar_series(carpeta):
+            es_video = fotos[0].suffix.lower() == ".avi"
+            destino = salida / relativa / fotos[0].stem if es_video else salida / relativa
+            destino.mkdir(parents=True, exist_ok=True)
+            resumen = marcar(fotos, camara_de(fotos), calientes, args, destino)
+            print(f"{destino.relative_to(salida)} ({fotos[0].suffix[1:]}): {resumen}", flush=True)
+            if resumen.startswith("omitida") and not any(destino.iterdir()):
+                destino.rmdir()
     print(f"Guardado en {salida}")
 
 
