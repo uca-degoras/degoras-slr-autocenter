@@ -53,7 +53,7 @@ def clasificar(confirmado: bool, p, verdad, tol: float):
     return ("FN" if verdad else "VN"), None
 
 
-def una_serie(tarea):
+def una_serie(tarea, buscar_estrellas=None):
     camara, tipo, haz, snr, semilla, temporal = tarea
     clave = f"{camara}|{tipo}|{haz}|{snr:g}|{semilla}"
     carpeta = Path(temporal) / clave.replace("|", "_").replace(" ", "-")
@@ -61,7 +61,7 @@ def una_serie(tarea):
     subprocess.run([sys.executable, str(menu.GENERADOR), *args, "--out-dir", str(carpeta)],
                    check=True, capture_output=True)
     verdad = json.loads((carpeta / "ground_truth.json").read_text(encoding="utf-8"))["frames"]
-    ejecutor = menu.Ejecutor(camara, PLAN[camara]["algoritmos"], False)
+    ejecutor = menu.Ejecutor(camara, PLAN[camara]["algoritmos"], False, buscar_estrellas=buscar_estrellas)
     filas = []
     for i, (_, img) in enumerate(menu.fotogramas_de(carpeta)):
         marcas = ejecutor.procesar(img)

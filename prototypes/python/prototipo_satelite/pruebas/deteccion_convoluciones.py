@@ -69,23 +69,20 @@ def filtrar(img: np.ndarray, metodo: str) -> np.ndarray:
     return img
 
 
-def usar_metodo(metodo: str) -> None:
-    """Sustituye sat.detectar por una versión que filtra antes. 'actual' la restaura."""
-    if metodo == "actual":
-        sat.detectar = _detectar_original
-        return
-
+def funcion_deteccion(metodo: str, k_haz: float | None = None):
+    """Función para DetectorSatelite(detectar_manchas=...). Sin k_haz, rige el global K_HAZ."""
     def detectar(img, cfg, x0=0, y0=0, fondo=None):
-        if cfg.min_area >= 100:  # pasada del haz (usa un área mínima grande)
+        if metodo == "actual":
             return _detectar_original(img, cfg, x0, y0, fondo)
         if metodo == "adaptado":  # ya va suavizado por el propio filtro
             cfg = replace(cfg, sigma_suavizado=0.0)
         manchas = _detectar_original(filtrar(img, metodo), cfg, x0, y0, None)
-        if metodo == "orientado" and K_HAZ is not None:
-            manchas = quitar_manchas_flojas(img, manchas, x0, y0, K_HAZ)
+        umbral = K_HAZ if k_haz is None else k_haz
+        if metodo == "orientado" and umbral is not None:
+            manchas = quitar_manchas_flojas(img, manchas, x0, y0, umbral)
         return manchas
 
-    sat.detectar = detectar
+    return detectar
 
 
 def main() -> None:
@@ -95,11 +92,10 @@ def main() -> None:
     ap.add_argument("--calientes", type=Path)
     args = ap.parse_args()
 
-    usar_metodo(args.metodo)
     calientes = []
     if args.calientes:
         calientes = [tuple(p) for p in json.loads(args.calientes.read_text(encoding="utf-8"))]
-    det = sat.DetectorSatelite(sat.Config(), calientes)
+    det = sat.DetectorSatelite(sat.Config(), calientes, funcion_deteccion(args.metodo))
     for nombre_foto, img in sat.leer_fotogramas(sat.elegir_serie(args.serie)):
         r = det.procesar(img, nombre_foto)
         pos = "-" if r.x is None else f"({r.x:8.2f},{r.y:8.2f}) snr={r.snr or 0:5.1f}"

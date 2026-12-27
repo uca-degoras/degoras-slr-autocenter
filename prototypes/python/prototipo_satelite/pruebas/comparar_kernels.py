@@ -34,8 +34,6 @@ SEMILLAS = (102, 1, 2)
 
 def una(tarea):
     haz, snr, semilla, con_arreglo, temporal = tarea
-    if con_arreglo:
-        sat.posiciones_brillantes = arreglo.posiciones_sin_haz
     rng = np.random.default_rng([semilla, int(snr * 10), bat.POSICIONES.index(haz)])
     r, a = 150 * math.sqrt(rng.uniform()), rng.uniform(0, 2 * math.pi)
     x, y = 3060 + r * math.cos(a), 2110 + r * math.sin(a)
@@ -49,7 +47,8 @@ def una(tarea):
     subprocess.run([sys.executable, str(menu.GENERADOR), *orden, "--out-dir", str(carpeta)],
                    check=True, capture_output=True)
     verdad = json.loads((carpeta / "ground_truth.json").read_text(encoding="utf-8"))["frames"]
-    ejecutor = menu.Ejecutor("RASA", ALGORITMOS, False)
+    ejecutor = menu.Ejecutor("RASA", ALGORITMOS, False,
+                             buscar_estrellas=arreglo.posiciones_sin_haz if con_arreglo else None)
     filas = []
     for i, (_, img) in enumerate(menu.fotogramas_de(carpeta)):
         marcas = ejecutor.procesar(img)

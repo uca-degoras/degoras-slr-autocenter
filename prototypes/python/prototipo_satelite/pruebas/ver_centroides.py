@@ -117,7 +117,7 @@ def dibujar_caso(camara: str, titulo: str, det, r, bruto, verdad) -> Image.Image
 def correr(camara: str, det, imagenes):
     """(resultado, bruto) del fotograma FOTOGRAMA."""
     for i, (_, img) in enumerate(imagenes):
-        _, r = cc.ejecutar(camara, "orientado" if camara == "RASA" else "colores", det, img)
+        _, r = cc.ejecutar(det, img)
         if i == FOTOGRAMA:
             return r, img
     return None, None

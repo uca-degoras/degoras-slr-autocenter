@@ -22,17 +22,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bateria_sinteticas as bat  # noqa: E402
 from satelite_orientado import posiciones_sin_haz  # noqa: E402  (también lo usan los otros scripts)
 
-menu, sat = bat.menu, bat.menu.sat
-_original = sat.posiciones_brillantes
 
 
 def una(tarea):
     version, haz, snr, semilla, temporal = tarea
-    sat.posiciones_brillantes = posiciones_sin_haz if version == "arreglado" else _original
     bat.PLAN["RASA"]["algoritmos"] = ["actual"]
     carpeta = Path(temporal) / version
     carpeta.mkdir(exist_ok=True)
-    _, filas = bat.una_serie(("RASA", "normal", haz, snr, semilla, str(carpeta)))
+    _, filas = bat.una_serie(("RASA", "normal", haz, snr, semilla, str(carpeta)),
+                             posiciones_sin_haz if version == "arreglado" else None)
     return version, haz, snr, filas
 
 

@@ -149,11 +149,18 @@ def buscar_haz(rgb: np.ndarray, campo: np.ndarray, cfg: Config585) -> tuple[np.n
     return haz, (float(cx * ESCALA), float(cy * ESCALA))
 
 
+def sin_haz(rgb: np.ndarray, campo: np.ndarray, cfg: Config585) -> tuple[np.ndarray, None]:
+    """Sustituto de buscar_haz que nunca ve haz (método 'luminancia')."""
+    return np.zeros(campo.shape, bool), None
+
+
 class Detector585:
     """Procesa los fotogramas en orden. Causal."""
 
-    def __init__(self, cfg: Config585 | None = None, regiones_haz: list[tuple[float, float, float]] | None = None):
+    def __init__(self, cfg: Config585 | None = None, regiones_haz: list[tuple[float, float, float]] | None = None,
+                 localizar_haz=None):
         self.cfg = cfg or Config585()
+        self.localizar_haz = localizar_haz or buscar_haz
         self.regiones = regiones_haz or []  # (x, y, radio) en píxeles reales
         self.planos: deque = deque(maxlen=self.cfg.n_mediana)
         self.brutos: deque = deque(maxlen=self.cfg.n_mediana)
@@ -174,7 +181,7 @@ class Detector585:
         rgb = np.median(np.stack(self.planos), axis=0).astype(np.float32)
         campo = mascara_campo(rgb.shape[1:], cfg)
 
-        haz, centro_haz = buscar_haz(rgb, campo, cfg)
+        haz, centro_haz = self.localizar_haz(rgb, campo, cfg)
         res.haz_visto, res.haz_xy = centro_haz is not None, centro_haz
         yy, xx = np.mgrid[:rgb.shape[1], :rgb.shape[2]]
         for x, y, r in self.regiones:

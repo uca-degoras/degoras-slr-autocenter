@@ -22,7 +22,6 @@ import rasa_sin_haz_en_campo as arreglo  # noqa: E402
 from rasa_combinado import mascara_haz  # noqa: E402
 
 menu, sat, conv = dr.menu, dr.sat, dr.menu.conv
-ORIGINAL = sat.posiciones_brillantes
 N = 30
 GUARDAR = 6  # imágenes por serie, repartidas a partir del fotograma 8
 ELEGIDAS = ("ETALON2__2026-10-28_18_11_17Z__png", "LAGEOS2__2026-10-28_19_42_57Z__png",
@@ -34,7 +33,9 @@ ELEGIDAS = ("ETALON2__2026-10-28_18_11_17Z__png", "LAGEOS2__2026-10-28_19_42_57Z
 def procesar(tarea):
     serie, salida = tarea
     conv.K_HAZ = 7
-    dets = {a: menu.Ejecutor("RASA", [a], usar_calientes=True) for a in ("actual", "orientado")}
+    dets = {a: menu.Ejecutor("RASA", [a], usar_calientes=True,
+                             buscar_estrellas=arreglo.posiciones_sin_haz if a == "orientado" else None)
+            for a in ("actual", "orientado")}
     total = min(N, len(serie["rutas"])) if serie["tipo"] != "avi" else N
     guardar = set(np.linspace(min(8, total - 1), total - 1, GUARDAR).astype(int).tolist())
     nombre = "_".join((serie["partes"][0], serie["partes"][-1], serie["tipo"]))
@@ -47,7 +48,6 @@ def procesar(tarea):
         con_haz += mascara_haz(sat.recortar_roi(img, sat.Config())[0].astype(np.float32)).sum() >= 3000
         paneles = []
         for a, ejecutor in dets.items():
-            sat.posiciones_brillantes = arreglo.posiciones_sin_haz if a == "orientado" else ORIGINAL
             estado, p = ejecutor.procesar(img)[a]
             marcas[a].append(p if estado == "confirmado" else None)
             if base:

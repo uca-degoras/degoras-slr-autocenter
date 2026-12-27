@@ -81,7 +81,7 @@ def serie(tarea):
     nombre = f"{carpeta.parent.name}_{carpeta.name}"
     (salida / nombre).mkdir(parents=True, exist_ok=True)
     cfg = sat.Config()
-    dets = {m: sat.DetectorSatelite(sat.Config(), calientes) for m in conv.METODOS}
+    dets = {m: sat.DetectorSatelite(sat.Config(), calientes, conv.funcion_deteccion(m)) for m in conv.METODOS}
     rois: deque = deque(maxlen=cfg.n_mediana)
     filas = []
     rutas = sat.elegir_serie(carpeta)
@@ -89,14 +89,12 @@ def serie(tarea):
     for i, (nombre_foto, img) in enumerate(sat.leer_fotogramas(rutas)):
         marcas, haz = {}, False
         for m, det in dets.items():
-            conv.usar_metodo(m)
             r = det.procesar(img, nombre_foto)
             haz = haz or (m == "actual" and r.haz_visto)
             if r.x is None or not r.medida_nueva:
                 marcas[m] = (r.estado, None)
             else:
                 marcas[m] = ("confirmado" if r.estado == "siguiendo" else "candidato", (r.x, r.y))
-        conv.usar_metodo("actual")
         roi, x0, y0 = sat.recortar_roi(img, cfg)
         rois.append(sat.corregir_calientes(roi, x0, y0, calientes))
         marcas["zonas"] = ("buscando", None)

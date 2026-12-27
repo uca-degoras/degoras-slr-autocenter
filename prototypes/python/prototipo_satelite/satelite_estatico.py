@@ -527,10 +527,17 @@ def desplazamiento_campo(a: np.ndarray, b: np.ndarray, maximo: float = 400.0) ->
 # ==============================================================================
 
 class DetectorSatelite:
-    """Procesa los fotogramas en orden. Causal: solo usa el actual y los anteriores."""
+    """Procesa los fotogramas en orden. Causal: solo usa el actual y los anteriores.
 
-    def __init__(self, cfg: Config | None = None, calientes: list[tuple[int, int]] | None = None):
+    Las variantes del método se pasan como funciones: detectar_manchas (firma de detectar) para
+    las manchas de la imagen quieta y buscar_estrellas (firma de posiciones_brillantes).
+    """
+
+    def __init__(self, cfg: Config | None = None, calientes: list[tuple[int, int]] | None = None,
+                 detectar_manchas=None, buscar_estrellas=None):
         self.cfg = cfg or Config()
+        self.detectar_manchas = detectar_manchas or detectar
+        self.buscar_estrellas = buscar_estrellas or posiciones_brillantes
         self.calientes = calientes or []
         self.rois: deque = deque(maxlen=self.cfg.n_mediana)
         self.brillantes_previas: np.ndarray | None = None
@@ -559,7 +566,7 @@ class DetectorSatelite:
         self.rois.append((roi, roi_bruta.copy()))
         marca("recorte_y_calientes")
 
-        brillantes = posiciones_brillantes(img, cfg)
+        brillantes = self.buscar_estrellas(img, cfg)
         if self.brillantes_previas is not None:
             res.desplazamiento_campo = desplazamiento_campo(self.brillantes_previas, brillantes)
         self.brillantes_previas = brillantes
@@ -592,7 +599,7 @@ class DetectorSatelite:
         marca("mediana")
 
         fondo, _ = fondo_y_ruido(quieta, cfg.tam_celda)
-        componentes = detectar(quieta, cfg, x0, y0, fondo)
+        componentes = self.detectar_manchas(quieta, cfg, x0, y0, fondo)
         clasificar(componentes, cfg)
         res.haz_visto = detectar_haz(quieta, cfg)
         self.ultima_imagen = (quieta, x0, y0, componentes)

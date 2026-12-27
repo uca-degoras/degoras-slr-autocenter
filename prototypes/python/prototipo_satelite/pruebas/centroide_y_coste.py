@@ -54,24 +54,15 @@ def generar(camara: str, haz: str, snr: float, semilla: int, carpeta: Path) -> N
                    check=True, capture_output=True)
 
 
-def ejecutar(camara: str, metodo: str, det, img):
+def ejecutar(det, img):
     """Procesa un fotograma y devuelve (confirmado, resultado)."""
-    if camara == "RASA":
-        r = det.procesar(img)
-    else:
-        original = s585.buscar_haz
-        if metodo == "luminancia":
-            s585.buscar_haz = lambda rgb, campo, cfg: (campo & False, None)
-        try:
-            r = det.procesar(img)
-        finally:
-            s585.buscar_haz = original
+    r = det.procesar(img)
     return r.estado == "siguiendo" and r.medida_nueva, r
 
 
 def detector(camara: str, metodo: str):
     if camara == "585MC":
-        return s585.Detector585()
+        return s585.Detector585(localizar_haz=s585.sin_haz if metodo == "luminancia" else None)
     return (so.DetectorOrientado if metodo == "orientado" else sat.DetectorSatelite)(sat.Config(), [])
 
 
@@ -85,7 +76,7 @@ def una(tarea):
     filas = []
     for i, (_, img) in enumerate(menu.fotogramas_de(carpeta)):
         for metodo, det in dets.items():
-            confirmado, r = ejecutar(camara, metodo, det, img)
+            confirmado, r = ejecutar(det, img)
             s = verdad[i].get("satellite")
             if i < DESDE or not confirmado or not s:
                 continue
@@ -115,7 +106,7 @@ def coste(temporal: str) -> list[str]:
                 det, ms = detector(camara, metodo), []
                 for i, img in enumerate(series[haz]):
                     t = time.perf_counter()
-                    ejecutar(camara, metodo, det, img)
+                    ejecutar(det, img)
                     if i >= DESDE:
                         ms.append((time.perf_counter() - t) * 1000)
                 celdas.append(f"{np.median(ms):.0f}")

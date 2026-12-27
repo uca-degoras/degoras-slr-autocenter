@@ -149,39 +149,28 @@ def leer_calientes():
 class Ejecutor:
     """Pasa cada fotograma por los algoritmos elegidos y devuelve {nombre: (estado, posición)}."""
 
-    def __init__(self, camara: str, algoritmos: list[str], usar_calientes: bool, k_haz: float = 7.0):
+    def __init__(self, camara: str, algoritmos: list[str], usar_calientes: bool, k_haz: float = 7.0,
+                 buscar_estrellas=None):
         calientes = leer_calientes() if usar_calientes else []
         self.camara = camara
         self.dets = {}
         for a in algoritmos:
             if camara == "585MC":
-                self.dets[a] = s585.Detector585()
+                self.dets[a] = s585.Detector585(localizar_haz=s585.sin_haz if a == "luminancia" else None)
             elif a == "combinado":
                 self.dets[a] = rc.DetectorCombinado(k_haz, calientes=calientes)
             else:
-                self.dets[a] = sat.DetectorSatelite(sat.Config(), calientes)
+                self.dets[a] = sat.DetectorSatelite(sat.Config(), calientes, conv.funcion_deteccion(a),
+                                                    buscar_estrellas)
 
     def procesar(self, img) -> dict:
         marcas = {}
         for nombre, det in self.dets.items():
-            if self.camara == "585MC":
-                conv.usar_metodo("actual")
-                original = s585.buscar_haz
-                if nombre == "luminancia":
-                    s585.buscar_haz = lambda rgb, campo, cfg: (campo & False, None)
-                try:
-                    r = det.procesar(img)
-                finally:
-                    s585.buscar_haz = original
-                marcas[nombre] = self._marca(r)
-            elif nombre == "combinado":
-                conv.usar_metodo("actual")
+            if nombre == "combinado":
                 confirmado, p = det.procesar(img)
                 marcas[nombre] = ("buscando" if p is None else "confirmado" if confirmado else "candidato", p)
             else:
-                conv.usar_metodo(nombre)
                 marcas[nombre] = self._marca(det.procesar(img))
-        conv.usar_metodo("actual")
         return marcas
 
     @staticmethod

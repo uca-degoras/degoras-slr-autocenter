@@ -33,8 +33,6 @@ K_HAZ = 7.0  # SNR de pico mínima de una mancha dentro del haz (fuera rige Conf
 AREA_HAZ = 3000  # px a partir de los cuales una región brillante se considera haz
 MARGEN_HAZ = 15  # dilatación del haz al medir las estrellas, en bloques de 4 px de media resolución
 
-_detectar_original = sat.detectar
-
 
 def mascara_haz(img: np.ndarray) -> np.ndarray:
     """Zona grande que brilla por encima del cielo (media resolución, devuelve tamaño completo)."""
@@ -73,11 +71,9 @@ def quitar_manchas_flojas(img: np.ndarray, manchas: list, x0: int, y0: int, k_ha
 
 
 def detectar(img: np.ndarray, cfg: sat.Config, x0: int = 0, y0: int = 0, fondo: np.ndarray | None = None):
-    """Sustituto de satelite_estatico.detectar."""
-    if cfg.min_area >= 100:  # pasada que busca el haz: sin cambios
-        return _detectar_original(img, cfg, x0, y0, fondo)
+    """Variante de satelite_estatico.detectar para las manchas del satélite."""
     img = img.astype(np.float32)
-    manchas = _detectar_original(quitar_haz(img), cfg, x0, y0, None)
+    manchas = sat.detectar(quitar_haz(img), cfg, x0, y0, None)
     return quitar_manchas_flojas(img, manchas, x0, y0, K_HAZ)
 
 
@@ -109,15 +105,10 @@ def posiciones_sin_haz(img: np.ndarray, cfg: sat.Config, maximo: int = 120) -> n
 
 
 class DetectorOrientado(sat.DetectorSatelite):
-    """DetectorSatelite que usa la detección 'orientado' y el arreglo del haz lejos mientras procesa."""
+    """DetectorSatelite con la detección 'orientado' y el arreglo del haz lejos."""
 
-    def procesar(self, *args, **kwargs):
-        anteriores = sat.detectar, sat.posiciones_brillantes
-        sat.detectar, sat.posiciones_brillantes = detectar, posiciones_sin_haz
-        try:
-            return super().procesar(*args, **kwargs)
-        finally:
-            sat.detectar, sat.posiciones_brillantes = anteriores
+    def __init__(self, cfg: sat.Config | None = None, calientes: list[tuple[int, int]] | None = None):
+        super().__init__(cfg, calientes, detectar_manchas=detectar, buscar_estrellas=posiciones_sin_haz)
 
 
 def main() -> None:
