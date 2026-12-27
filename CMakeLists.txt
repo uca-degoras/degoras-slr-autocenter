@@ -25,6 +25,9 @@ add_subdirectory(libs/result)
 # Señales externas: señal de montura y laser_firing
 add_subdirectory(libs/mount_signal)
 
+# Núcleo: máquina de estados, pipeline por fotograma y sesión
+add_subdirectory(libs/core)
+
 # Interfaz gráfica Qt Widgets (Qt aislado en apps/gui).
 option(DEGORAS_BUILD_GUI "Compilar la interfaz gráfica Qt 6 (apps/gui)" ON)
 if(DEGORAS_BUILD_GUI)
