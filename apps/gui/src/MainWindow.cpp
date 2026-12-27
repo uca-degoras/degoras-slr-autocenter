@@ -129,7 +129,7 @@ QString laserFiringName(degoras::tracking::LaserFiringStatus st)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Simulación en vivo sobre core::Session (permite probar todos los estados, modos y overlays sin archivos PNG)
+// Muestra sintética para probar la interfaz sin ficheros PNG: genera fotogramas y detecciones conocidas para ejercitar estados, modos y overlays. No es el simulador (issue 23, libs/simulator) ni detecta nada: el detector conoce de antemano dónde pinta el objetivo.
 
 struct SimTargetState
 {
@@ -217,10 +217,10 @@ void drawGaussianSpot(dpot::common::Frame& img, double cx, double cy, double sig
     }
 }
 
-class SyntheticSkyFrameSource final : public frame_source::FrameSource
+class GuiDemoFrameSource final : public frame_source::FrameSource
 {
 public:
-    SyntheticSkyFrameSource(
+    GuiDemoFrameSource(
         int width,
         int height,
         std::uint64_t totalFrames,
@@ -351,7 +351,7 @@ private:
     frame_source::SourceStats m_stats{};
 };
 
-class SyntheticSkyDetector final : public degoras::core::TargetDetector
+class GuiDemoDetector final : public degoras::core::TargetDetector
 {
 public:
     degoras::core::DetectionOutcome detect(
@@ -497,7 +497,7 @@ void MainWindow::setupUi()
     row1->addWidget(new QLabel(QStringLiteral("Fuente:"), topBar));
     m_comboFuente = new QComboBox(topBar);
     m_comboFuente->addItems({
-        QStringLiteral("Simulación en vivo (SFEL ASI585MC)"),
+        QStringLiteral("Muestra Sintética"),
         QStringLiteral("Carpeta PNG (ASICap)")
     });
     row1->addWidget(m_comboFuente);
@@ -803,7 +803,7 @@ void MainWindow::onBrowsePngClicked()
     }
 }
 
-bool MainWindow::startSyntheticDemoSession()
+bool MainWindow::startGuiDemoSession()
 {
     degoras::calibration::CalibrationSet calSet;
     const QString calPath = defaultCalibrationJsonPath();
@@ -820,7 +820,7 @@ bool MainWindow::startSyntheticDemoSession()
 
     const auto mode = selectedMode();
     const auto periodMs = std::chrono::milliseconds(m_spinPeriodoMs->value());
-    auto rawSource = std::make_unique<SyntheticSkyFrameSource>(1200, 1040, 210, mode, periodMs);
+    auto rawSource = std::make_unique<GuiDemoFrameSource>(1200, 1040, 210, mode, periodMs);
     auto pacedSource = std::make_unique<frame_source::PacedSource>(
         std::move(rawSource), selectedPaceMode(), 1.0);
 
@@ -833,7 +833,7 @@ bool MainWindow::startSyntheticDemoSession()
     cfg.source = std::move(pacedSource);
     cfg.calibration = std::move(calSet);
     cfg.bind_options = currentBindOptions();
-    cfg.detector = std::make_unique<SyntheticSkyDetector>();
+    cfg.detector = std::make_unique<GuiDemoDetector>();
     cfg.mount = std::move(manualMount.signal);
     cfg.mode = selectedMode();
     cfg.params = degoras::tracking::Params::defaults(cfg.mode);
@@ -855,7 +855,7 @@ void MainWindow::onStartClicked()
 
     bool started = false;
     if (m_comboFuente->currentIndex() == 0) {
-        started = startSyntheticDemoSession();
+        started = startGuiDemoSession();
     } else {
         if (m_pngDirectory.isEmpty()) {
             onBrowsePngClicked();

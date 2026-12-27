@@ -70,7 +70,7 @@ private:
     void updateCalibrationPanel(const degoras::result::FrameResult& result);
     void updateBottomBar(const degoras::result::FrameResult& result);
     void updateSessionControls(bool running);
-    bool startSyntheticDemoSession();
+    bool startGuiDemoSession();
     static QString defaultCalibrationJsonPath();
 
     degoras::gui::GuiSessionController* m_controller = nullptr;
