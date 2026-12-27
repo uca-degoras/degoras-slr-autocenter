@@ -216,11 +216,73 @@ El mapa anterior (71 píxeles) solo leía PNG. Había un píxel en (3065, 2008) 
 píxeles sueltos y esas confirmaciones pasaron a 0. El script **suma** al mapa que ya hay. No se ha comprobado con una
 toma oscura.
 
+### E7. Error de centroide, saturación y coste
+
+```
+python prototypes/python/prototipo_satelite/pruebas/centroide_y_coste.py <informe.md> --procesos 10
+```
+
+120 series de 20 fotogramas, semillas 1 a 3, satélite **quieto** en una posición subpíxel sorteada, con las cuatro
+posiciones del haz. Se miden los fotogramas 8 a 19 confirmados a menos de 3 px (RASA) o 15 px (585MC). El SNR más alto
+de cada cámara (80 y 60) satura el satélite. Las técnicas son centro de gravedad (`cog`), centroide en ventana
+(`ventana`, como `measureSpot` de `dpot`) y ajuste gaussiano (`gauss`). Están reimplementadas en Python: **no se ha
+ejecutado `dpot`**.
+
+Error mediano en píxeles reales, satélite sin saturar (entre paréntesis, percentil 95):
+
+| Cámara y método | Haz | `cog` | `ventana` | `gauss` |
+|---|---|---|---|---|
+| RASA `orientado` | sin | 0,31 (0,86) | 0,07 (0,18) | 0,07 (0,15) |
+| RASA `orientado` | lejos | 0,29 (0,72) | 0,08 (0,18) | 0,06 (0,16) |
+| RASA `orientado` | cerca | 0,18 (0,57) | 0,06 (0,13) | 0,06 (0,13) |
+| RASA `orientado` | dentro | 0,55 (0,86) | 0,14 (0,31) | 0,07 (0,15) |
+| 585MC `colores` | sin | 0,40 (1,28) | 0,24 (1,69) | 0,22 (1,41) |
+| 585MC `colores` | lejos | 0,49 (1,70) | 0,34 (1,30) | 0,32 (1,27) |
+| 585MC `colores` | cerca | 0,40 (1,79) | 0,26 (1,30) | 0,24 (1,21) |
+| 585MC `colores` | dentro | 0,71 (1,74) | 0,46 (1,73) | 0,57 (1,66) |
+
+Satélite saturado:
+
+| Cámara y método | Haz | `cog` | `ventana` | `gauss` |
+|---|---|---|---|---|
+| RASA `orientado` | sin | 0,05 | 0,02 | 0,02 |
+| RASA `orientado` | dentro | 0,33 | 0,05 | 0,08 |
+| 585MC `colores` | sin | 0,06 | 0,03 | 0,03 |
+| 585MC `colores` | dentro | 0,21 | 0,20 | 0,22 |
+
+- `actual` da los mismos errores que `orientado` donde ambos detectan. Con el haz lejos no detecta (no lleva el
+  arreglo), y dentro del haz solo si está saturado.
+- **`cog` es la peor técnica.** La 585MC la publica siempre y la RASA cuando hay saturación; en estas pruebas
+  `ventana` es mejor en los dos casos. **No se ha cambiado.** En arcsec el error de la 585MC es pequeño
+  (0,4 px = 0,03″); en la RASA saturada dentro del haz es de 0,33 px = 0,6″.
+- Estos errores no incluyen el **retraso de la mediana temporal**: con el satélite en movimiento, la posición publicada
+  va 2 fotogramas por detrás en la RASA y 1 en la 585MC. Con la velocidad de E1 a E3 son unos 0,9 px en la RASA
+  (calculado, no medido).
+
+**Saturación,** mirada en las imágenes en bruto:
+
+| Cámara | Fotogramas saturados marcados | Fotogramas sin saturar marcados |
+|---|---|---|
+| RASA | 240 de 240 | 0 de 712 |
+| 585MC | 252 de 252 | 0 de 977 |
+
+No se han probado casos al borde de la saturación.
+
+**Coste por fotograma** (un proceso, sin lectura de disco, Python):
+
+| Cámara y método | Sin haz | Con haz |
+|---|---|---|
+| RASA `actual` | 315 ms | 299 ms |
+| RASA `orientado` | 530 ms | 1146 ms |
+| 585MC `colores` | 1132 ms | 1110 ms |
+| 585MC `luminancia` | 1083 ms | 1086 ms |
+
+El objetivo de 100 ms es para la versión en C++, en la que no se ha medido nada.
+
 ### Comprobaciones puntuales sin script
 
 Se hicieron con scripts temporales y **no se pueden repetir con un comando**: que el arreglo del haz lejos no cambiaba
-el resultado en HY2B y LAGEOS2; las medidas de brillo y forma en TERRASARX, ALTAIR y (3065, 2008); y el tiempo de
-`orientado` en Python, unos 1,1 s por fotograma. No se ha medido nada en C++.
+el resultado en HY2B y LAGEOS2, y las medidas de brillo y forma en TERRASARX, ALTAIR y (3065, 2008).
 
 ## 6. Cómo usar los métodos elegidos
 
@@ -237,6 +299,7 @@ python prototypes/python/prototipo_satelite/test_satelite_estatico.py
 - Sin posiciones reales no se puede medir el acierto ni el error de centroide en fotos reales.
 - Las sintéticas no tienen nubes, píxeles calientes, maniobras ni cambios de seeing, y su haz es más regular que el
   real. En las de E1 a E3 las estrellas no llegan a medirse, así que **la detección de maniobras no está probada**.
+- Por probar: publicar `ventana` en lugar de `cog` en la 585MC y en la RASA saturada (E7).
 - Por probar: restar el haz solo cuando la zona brillante es alargada (caso ALTAIR).
 - Sin solución todavía: un objeto en la punta del haz (caso TERRASARX).
 - Preguntas para el ROA: [preguntas.md](../preguntas.md).
@@ -288,4 +351,4 @@ calibrar las estrellas sintéticas con las de las fotos reales y repetir E1 a E3
   código).
 - El menú puntúa la 585MC con 15 px y 10 fotogramas; la batería, con 10 px y 30.
 - `deteccion_convoluciones.py` y `rasa_combinado.py` también hacen falta para E3 y E5.
-- `satelite_orientado.py` y `satelite_585.py` no tienen tests.
+- `satelite_orientado.py` y `satelite_585.py` no tienen tests unitarios.

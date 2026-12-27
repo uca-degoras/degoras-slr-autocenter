@@ -83,6 +83,8 @@ class Resultado585:
     en_haz: bool = False
     haz_visto: bool = False
     haz_xy: tuple[float, float] | None = None
+    saturado: bool | None = None
+    centroides: dict = field(default_factory=dict)  # por técnica, en píxeles reales; se publica "cog"
     avisos: list[str] = field(default_factory=list)
 
 
@@ -98,6 +100,13 @@ def separar_bayer(raw: np.ndarray) -> np.ndarray:
         return p[:h, :w].reshape(h // BIN, BIN, w // BIN, BIN).mean(axis=(1, 3))
 
     return np.stack([agrupar(r), agrupar((g1 + g2) / 2), agrupar(b)])
+
+
+def esta_saturado(brutos, x: float, y: float, radio: int, umbral: int = 255, minimo: int = 4) -> bool:
+    """Se mira en los mosaicos EN BRUTO. Exige varios píxeles para no contar uno caliente suelto."""
+    ix, iy = int(round(x)), int(round(y))
+    return any(int((b[max(0, iy - radio):iy + radio + 1, max(0, ix - radio):ix + radio + 1] >= umbral).sum()) >= minimo
+               for b in brutos)
 
 
 def mascara_campo(forma: tuple[int, int], cfg: Config585) -> np.ndarray:
@@ -147,6 +156,7 @@ class Detector585:
         self.cfg = cfg or Config585()
         self.regiones = regiones_haz or []  # (x, y, radio) en píxeles reales
         self.planos: deque = deque(maxlen=self.cfg.n_mediana)
+        self.brutos: deque = deque(maxlen=self.cfg.n_mediana)
         self.posicion: tuple[float, float] | None = None
         self.aciertos = 0
         self.n = 0
@@ -157,6 +167,7 @@ class Detector585:
         res = Resultado585(fotograma=self.n, archivo=archivo)
         self.n += 1
         self.planos.append(separar_bayer(raw))
+        self.brutos.append(raw)
         if len(self.planos) < cfg.n_mediana:
             return res
 
@@ -206,12 +217,18 @@ class Detector585:
         self.aciertos += 1
         radio = max(4, int(math.ceil(0.6 * max(elegido.ancho, elegido.alto))))
         cx, cy = sat.centroide_cog(z, elegido.x, elegido.y, radio)
+        tecnicas = {"cog": (cx, cy),
+                    "ventana": sat.centroide_ventana(z, cx, cy, sigma=max(1.0, radio / 4)),
+                    "gauss": sat.centroide_gauss(z, cx, cy, radio=max(4, radio))}
+        # Centro del píxel de trabajo -> píxeles reales
+        res.centroides = {k: (u * ESCALA + (ESCALA - 1) / 2, v * ESCALA + (ESCALA - 1) / 2)
+                          for k, (u, v) in tecnicas.items()}
         res.estado = "siguiendo" if self.aciertos >= cfg.m_confirmar else "confirmando"
         res.medida_nueva = True
         res.en_haz = bool(haz[int(round(elegido.y)), int(round(elegido.x))])
         res.snr = elegido.snr
-        # Centro del píxel de trabajo -> píxeles reales
-        res.x, res.y = cx * ESCALA + (ESCALA - 1) / 2, cy * ESCALA + (ESCALA - 1) / 2
+        res.x, res.y = res.centroides["cog"]
+        res.saturado = esta_saturado(self.brutos, res.x, res.y, radio * ESCALA // 2)
         res.dx_arcsec = (res.x - (raw.shape[1] - 1) / 2) * cfg.escala_arcsec_px
         res.dy_arcsec = ((raw.shape[0] - 1) / 2 - res.y) * cfg.escala_arcsec_px
         return res
@@ -261,7 +278,7 @@ def main() -> None:
         r = det.procesar(img, nombre_foto)
         resultados.append(r)
         pos = "-" if r.x is None else (f"({r.x:7.1f},{r.y:7.1f}) dx={r.dx_arcsec:+6.1f}\" dy={r.dy_arcsec:+6.1f}\" "
-                                       f"snr={r.snr:5.1f} en_haz={r.en_haz}")
+                                       f"snr={r.snr:5.1f} en_haz={r.en_haz} sat={r.saturado}")
         hz = "-" if r.haz_xy is None else "({:.0f},{:.0f})".format(*r.haz_xy)
         print(f"f{r.fotograma:03d} {r.estado:11s} {pos} haz={hz}")
     if args.json:
