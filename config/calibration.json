@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "cameras": {
+    "ASI2600MM": {
+      "description": "RASA-8 + ASI2600MM Pro (apuntador)",
+      "sensor": {
+        "width_px": 6248, "height_px": 4176, "pixel_um": 3.76,
+        "pattern": { "value": "none", "status": "confirmed", "source": "contexto §2; .txt (Debayer Type = NONE)" }
+      },
+      "acquisition_flip": "horizontal",
+      "mirrored": false,
+      "arcsec_per_px": { "value": 1.9325, "sigma": 0.0003, "sigma_kind": "dispersion_1sigma", "status": "confirmed",
+                         "measured_on": "2026-10-28", "source": "calibración de Ángel Vera (ROA), series del 28/10/2026" },
+      "roll_deg":      { "value": -0.76, "sigma": 0.09, "sigma_kind": "dispersion_1sigma", "status": "confirmed",
+                         "measured_on": "2026-10-28", "source": "calibración de Ángel Vera (ROA), series del 28/10/2026" },
+      "validity": { "status": "provisional", "note": "Provisional hasta la calibración del ROA con el sistema óptico nuevo (respuesta de Ángel, 30/11/2026)" },
+      "default_reference": "sensor_center",
+      "reference_points": {}
+    },
+    "ASI585MC": {
+      "description": "SFEL-RX600 + ASI585MC Pro (receptor)",
+      "sensor": {
+        "width_px": 3840, "height_px": 2160, "pixel_um": 2.9,
+        "pattern": { "value": "RGGB", "status": "pending", "source": ".txt (Debayer Type = RGGB); falta la prueba de subplanos" }
+      },
+      "acquisition_flip": "none",
+      "mirrored": false,
+      "arcsec_per_px": { "value": 0.0758, "sigma": 0.0003, "sigma_kind": "budget", "status": "confirmed",
+                         "measured_on": "2026-10-28", "source": "calibración de Ángel Vera (ROA), series del 28/10/2026" },
+      "roll_deg":      { "value": 1.0, "sigma": 0.2, "sigma_kind": "budget", "status": "confirmed",
+                         "measured_on": "2026-10-28", "source": "calibración de Ángel Vera (ROA), series del 28/10/2026" },
+      "validity": { "status": "provisional", "note": "Provisional hasta la calibración del ROA con el sistema óptico nuevo (respuesta de Ángel, 30/11/2026)" },
+      "default_reference": "sensor_center",
+      "reference_points": {
+        "field_stop":    { "x_px": 1964.5, "y_px": 1159.7, "status": "measured", "measured_on": "2026-10-28",
+                           "source": "valor de partida: dpot_spot, sesión de Matar; la posición de cada sesión la mide fitFieldStop" },
+        "receiver_axis": { "equals": "sensor_center", "status": "assumed",
+                           "source": "supuesto del ROA (Ángel Vera, 30/11/2026): SPAD centrado" }
+      },
+      "cspad": {
+        "field_arcsec":  { "value": [73, 73], "sigma": null, "status": "confirmed", "measured_on": "2026-12-16",
+                           "source": "ROA (Jesús Relinque), 16/12/2026: valor comunicado, no medido por nosotros" },
+        "offset_arcsec": { "daz_cos_el": 0.0, "del": 0.0, "status": "assumed",
+                           "source": "centrado por defecto (ROA, 16/12/2026); respecto a receiver_axis, en unidades del cielo" }
+      }
+    }
+  }
+}
