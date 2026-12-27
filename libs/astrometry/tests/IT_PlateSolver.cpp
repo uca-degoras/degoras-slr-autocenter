@@ -1,7 +1,10 @@
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "degoras/astrometry/astrometry.hpp"
 #include "io/png_io.h"
@@ -18,6 +21,22 @@ using namespace degoras::astrometry;
 #define DPOT_IMAGES_DIR ""
 #endif
 
+namespace {
+
+fs::path findFirstPng(const fs::path& dir) {
+    std::vector<fs::path> pngs;
+    for (const auto& entry : fs::recursive_directory_iterator(dir)) {
+        if (entry.is_regular_file() &&
+            (entry.path().extension() == ".PNG" || entry.path().extension() == ".png")) {
+            pngs.push_back(entry.path());
+        }
+    }
+    std::sort(pngs.begin(), pngs.end());
+    return pngs.empty() ? fs::path{} : pngs.front();
+}
+
+} // namespace
+
 int main() {
     const fs::path db_dir(ASTAP_DATABASE_DIR);
     const fs::path images_dir(DPOT_IMAGES_DIR);
@@ -28,24 +47,17 @@ int main() {
         return 77;
     }
 
-    if (images_dir.empty() || !fs::exists(images_dir)) {
-        std::printf("SKIPPED: falta carpeta de imagenes en DPOT_IMAGES_DIR (%s)\n",
-                    images_dir.string().c_str());
+    // Serie concreta de la RASA-8 del 28/10/2026: MATAR
+    const fs::path matar_dir = images_dir / "RASA-8_ASI2600MMPRO" / "MATAR";
+    if (images_dir.empty() || !fs::exists(matar_dir)) {
+        std::printf("SKIPPED: falta carpeta de imagenes RASA/MATAR (%s)\n",
+                    matar_dir.string().c_str());
         return 77;
     }
 
-    // Buscar primer PNG disponible en DPOT_IMAGES_DIR
-    fs::path sample_png;
-    for (const auto& entry : fs::recursive_directory_iterator(images_dir)) {
-        if (entry.is_regular_file() &&
-            (entry.path().extension() == ".PNG" || entry.path().extension() == ".png")) {
-            sample_png = entry.path();
-            break;
-        }
-    }
-
+    const fs::path sample_png = findFirstPng(matar_dir);
     if (sample_png.empty()) {
-        std::printf("SKIPPED: no se encontraron imagenes PNG en %s\n", images_dir.string().c_str());
+        std::printf("SKIPPED: no se encontraron imagenes PNG en %s\n", matar_dir.string().c_str());
         return 77;
     }
 
@@ -66,38 +78,52 @@ int main() {
         return 1;
     }
 
+    // Coordenadas J2000 de Matar (eta Peg): RA = 22h 43m 00.1s (340.7505 deg), Dec = +30d 13m 16.5s (+30.2212 deg)
+    CatalogStar matar_j2000{};
+    matar_j2000.ra_icrs_deg = 340.7505;
+    matar_j2000.dec_icrs_deg = 30.2212;
+
     PlateSolveRequest req{};
     req.fov_height_deg = 2.25; // Campo vertical RASA en SFEL
+    req.hint_position = matar_j2000;
+    req.search_radius_deg = 5.0;
+    req.allow_blind = false;
+
     const PlateSolveOutcome res = plate_solver->solve(frame, req);
     if (res.status != AstroStatus::Ok) {
-        std::printf("FAIL: PlateSolver::solve fallo (%s)\n", res.message.c_str());
+        std::printf("FAIL: PlateSolver::solve (hinted MATAR) fallo (%s)\n", res.message.c_str());
         return 1;
     }
 
-    // Encadenar centro óptico hacia HorizontalSolver
-    HorizontalSolver hor_solver(dpot::pointing::sfelSite());
-    const EopSample eop0{61341.0, 0.144251, 0.318440, -0.0517904};
-    const EopSample eop1{61342.0, 0.142830, 0.318192, -0.0526037};
-    const dpot::common::UtcTime utc{2026, 10, 28, 19, 12, 0.0};
-
-    if (hor_solver.prepareFrame(utc, eop0, eop1) != AstroStatus::Ok) {
-        std::printf("FAIL: HorizontalSolver::prepareFrame fallo\n");
+    // Verificar escala frente a la calibrada (1.9325"/px)
+    const double scale = plate_solver->arcsecPerPixel();
+    if (std::abs(scale - 1.9325) > 0.05) {
+        std::printf("FAIL: escala fuera de tolerancia: %.4f \"/px (esperado ~1.9325)\n", scale);
         return 1;
     }
 
+    // Verificar que el centro del fotograma está cerca de las coordenadas J2000 de Matar
     const double cx = (frame.width - 1.0) * 0.5;
     const double cy = (frame.height - 1.0) * 0.5;
-    const HorizontalOutcome hor = plate_solver->pixelToHorizontal(cx, cy, hor_solver);
-    if (hor.status != AstroStatus::Ok) {
-        std::printf("FAIL: pixelToHorizontal fallo (%s)\n", hor.message);
+    const SkyPointOutcome center_sky = plate_solver->pixelToSky(cx, cy);
+    if (center_sky.status != AstroStatus::Ok) {
+        std::printf("FAIL: pixelToSky en el centro fallo (%s)\n", center_sky.message);
         return 1;
     }
 
-    std::printf("IT_PlateSolver: OK | %s -> Az=%.4f deg, El=%.4f deg (escala=%.3f \"/px, %.1f ms)\n",
+    const double dra = std::abs(center_sky.sky.ra_icrs_deg - matar_j2000.ra_icrs_deg);
+    const double ddec = std::abs(center_sky.sky.dec_icrs_deg - matar_j2000.dec_icrs_deg);
+    if (dra > 1.0 || ddec > 1.0) {
+        std::printf("FAIL: centro demasiado lejos de Matar (dRA=%.3f deg, dDec=%.3f deg)\n", dra, ddec);
+        return 1;
+    }
+
+    std::printf("IT_PlateSolver: OK | %s -> RA=%.4f deg, Dec=%.4f deg (escala=%.4f \"/px, solve=%.1f ms, total=%.1f ms)\n",
                 sample_png.filename().string().c_str(),
-                hor.coords.azimuth_deg,
-                hor.coords.elevation_deg,
-                plate_solver->arcsecPerPixel(),
+                center_sky.sky.ra_icrs_deg,
+                center_sky.sky.dec_icrs_deg,
+                scale,
+                res.metrics.solve_ms,
                 res.metrics.total_ms);
     return 0;
 }

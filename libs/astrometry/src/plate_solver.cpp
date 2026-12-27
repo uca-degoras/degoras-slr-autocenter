@@ -1,6 +1,7 @@
 #include "degoras/astrometry/plate_solver.hpp"
 
 #include <cmath>
+#include <new>
 #include <utility>
 
 #include "common/angles.h"
@@ -43,11 +44,22 @@ struct PlateSolver::Impl {
     std::unique_ptr<dpot::solve::Solver> solver;
     dpot::wcs::Wcs active_wcs{};
     bool has_wcs = false;
+    bool wcs_is_stale = false;
 };
 
-PlateSolver::PlateSolver() noexcept : impl_(std::make_unique<Impl>()) {}
+PlateSolver::PlateSolver(std::unique_ptr<Impl> impl) noexcept
+    : impl_(std::move(impl)) {}
 
 PlateSolver::~PlateSolver() = default;
+
+std::unique_ptr<PlateSolver> PlateSolver::createWithoutCatalog() noexcept {
+    try {
+        auto impl = std::make_unique<Impl>();
+        return std::unique_ptr<PlateSolver>(new PlateSolver(std::move(impl)));
+    } catch (...) {
+        return nullptr;
+    }
+}
 
 AstroStatus PlateSolver::open(
     const PlateSolverConfig& config,
@@ -83,9 +95,9 @@ AstroStatus PlateSolver::open(
             return mapDpotSolveStatus(st);
         }
 
-        std::unique_ptr<PlateSolver> instance(new PlateSolver());
-        instance->impl_->solver = std::move(raw_solver);
-        out = std::move(instance);
+        auto impl = std::make_unique<Impl>();
+        impl->solver = std::move(raw_solver);
+        out.reset(new PlateSolver(std::move(impl)));
         return AstroStatus::Ok;
     } catch (...) {
         if (error_message) {
@@ -100,15 +112,23 @@ PlateSolveOutcome PlateSolver::solve(
     const PlateSolveRequest& request) noexcept {
     PlateSolveOutcome outcome;
 
+    auto mark_stale_if_has_wcs = [this]() noexcept {
+        if (impl_ && impl_->has_wcs) {
+            impl_->wcs_is_stale = true;
+        }
+    };
+
     if (!impl_ || !impl_->solver) {
         outcome.status = AstroStatus::NoDatabase;
-        outcome.message = "PlateSolver no inicializado";
+        outcome.message = "PlateSolver no inicializado con base de datos estelar";
+        mark_stale_if_has_wcs();
         return outcome;
     }
 
     if (frame.width <= 0 || frame.height <= 0 || frame.px.empty()) {
         outcome.status = AstroStatus::BadInput;
         outcome.message = "Fotograma vacio o dimensiones invalidas";
+        mark_stale_if_has_wcs();
         return outcome;
     }
 
@@ -118,12 +138,19 @@ PlateSolveOutcome PlateSolver::solve(
         request.bin <= 0 || request.max_stars <= 0) {
         outcome.status = AstroStatus::BadInput;
         outcome.message = "Parametros invalidos en PlateSolveRequest";
+        mark_stale_if_has_wcs();
+        return outcome;
+    }
+
+    if (!request.hint_position.has_value() && !request.allow_blind) {
+        outcome.status = AstroStatus::BadInput;
+        outcome.message = "Resolucion a ciegas no permitida: indique hint_position o allow_blind = true";
+        mark_stale_if_has_wcs();
         return outcome;
     }
 
     try {
         dpot::solve::SolveRequest dpot_req;
-        dpot_req.radiusDeg = request.search_radius_deg;
         dpot_req.fovHeightDeg = request.fov_height_deg;
         dpot_req.bin = request.bin;
         dpot_req.maxStars = request.max_stars;
@@ -136,12 +163,17 @@ PlateSolveOutcome PlateSolver::solve(
                 hint.dec_icrs_deg < -90.0 || hint.dec_icrs_deg > 90.0) {
                 outcome.status = AstroStatus::BadInput;
                 outcome.message = "Posicion pista J2000 no finita o fuera de rango";
+                mark_stale_if_has_wcs();
                 return outcome;
             }
+            dpot_req.radiusDeg = request.search_radius_deg;
             dpot_req.position = dpot::common::RaDec{
                 hint.ra_icrs_deg * dpot::common::kDegToRad,
                 hint.dec_icrs_deg * dpot::common::kDegToRad
             };
+        } else {
+            // allow_blind == true: modo a ciegas explícito
+            dpot_req.radiusDeg = 180.0;
         }
 
         dpot::solve::SolveResult raw_res = impl_->solver->solve(frame, dpot_req);
@@ -161,10 +193,11 @@ PlateSolveOutcome PlateSolver::solve(
         if (outcome.status == AstroStatus::Ok && isValidWcsGeometry(raw_res.wcs)) {
             impl_->active_wcs = raw_res.wcs;
             impl_->has_wcs = true;
+            impl_->wcs_is_stale = false;
             outcome.wcs = raw_res.wcs;
             outcome.used_stars = std::move(raw_res.stars);
         } else {
-            impl_->has_wcs = false;
+            mark_stale_if_has_wcs();
             if (outcome.status == AstroStatus::Ok) {
                 outcome.status = AstroStatus::InternalError;
                 outcome.message = "WCS devuelto por solver con geometria no valida";
@@ -173,7 +206,7 @@ PlateSolveOutcome PlateSolver::solve(
 
         return outcome;
     } catch (...) {
-        impl_->has_wcs = false;
+        mark_stale_if_has_wcs();
         outcome.status = AstroStatus::InternalError;
         outcome.message = "Excepcion inesperada durante PlateSolver::solve";
         return outcome;
@@ -184,6 +217,7 @@ void PlateSolver::setWcs(const dpot::wcs::Wcs& wcs) noexcept {
     if (impl_ && isValidWcsGeometry(wcs)) {
         impl_->active_wcs = wcs;
         impl_->has_wcs = true;
+        impl_->wcs_is_stale = false;
     }
 }
 
@@ -191,11 +225,16 @@ void PlateSolver::clearWcs() noexcept {
     if (impl_) {
         impl_->active_wcs = dpot::wcs::Wcs{};
         impl_->has_wcs = false;
+        impl_->wcs_is_stale = false;
     }
 }
 
 bool PlateSolver::hasValidWcs() const noexcept {
     return impl_ && impl_->has_wcs;
+}
+
+bool PlateSolver::isWcsStale() const noexcept {
+    return impl_ && impl_->has_wcs && impl_->wcs_is_stale;
 }
 
 const dpot::wcs::Wcs& PlateSolver::currentWcs() const noexcept {

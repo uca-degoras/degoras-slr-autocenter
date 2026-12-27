@@ -22,8 +22,9 @@ struct PlateSolverConfig {
 };
 
 struct PlateSolveRequest {
-    std::optional<CatalogStar> hint_position; ///< Pista inicial J2000 (none = blind solve)
-    double search_radius_deg = 180.0;         ///< Radio de búsqueda alrededor de hint_position; 180 = blind
+    std::optional<CatalogStar> hint_position; ///< Pista inicial J2000 (obligatoria salvo allow_blind = true)
+    double search_radius_deg = 5.0;           ///< Radio de búsqueda alrededor de hint_position (acotado por defecto)
+    bool allow_blind = false;                 ///< Debe activarse explícitamente para resolver a ciegas
     double fov_height_deg = 0.0;              ///< Altura vertical del sensor en grados (RASA: 2.25). Obligatorio > 0
     int bin = 3;                              ///< Binning software previo a detección
     int max_stars = 200;                      ///< Número máximo de estrellas enviadas al solver
@@ -74,11 +75,15 @@ public:
         std::unique_ptr<PlateSolver>& out,
         std::string* error_message = nullptr) noexcept;
 
+    /// Crea una instancia sin base de datos estelar (útil para tests o solo transformaciones WCS).
+    [[nodiscard]] static std::unique_ptr<PlateSolver> createWithoutCatalog() noexcept;
+
     ~PlateSolver();
     PlateSolver(const PlateSolver&) = delete;
     PlateSolver& operator=(const PlateSolver&) = delete;
 
-    /// Resuelve astrométricamente un fotograma (modo blind o hinted) y actualiza el WCS activo.
+    /// Resuelve astrométricamente un fotograma (modo hinted por defecto; blind solo si allow_blind = true).
+    /// Si falla, conserva el último WCS válido (si lo había) y lo marca como antiguo (isWcsStale() == true).
     [[nodiscard]] PlateSolveOutcome solve(
         const dpot::common::Frame& frame,
         const PlateSolveRequest& request) noexcept;
@@ -88,6 +93,7 @@ public:
     void clearWcs() noexcept;
 
     [[nodiscard]] bool hasValidWcs() const noexcept;
+    [[nodiscard]] bool isWcsStale() const noexcept;
     [[nodiscard]] const dpot::wcs::Wcs& currentWcs() const noexcept;
 
     /// Escala de placa en arcsec/píxel de la solución WCS activa (0.0 si no hay WCS válido).
@@ -109,8 +115,8 @@ public:
         const HorizontalSolver& horizontal_solver) const noexcept;
 
 private:
-    PlateSolver() noexcept;
     struct Impl;
+    explicit PlateSolver(std::unique_ptr<Impl> impl) noexcept;
     std::unique_ptr<Impl> impl_;
 };
 
