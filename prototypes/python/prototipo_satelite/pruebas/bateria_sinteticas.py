@@ -27,7 +27,7 @@ import menu_satelites as menu  # noqa: E402
 FOTOGRAMAS = 30
 DESDE = 12  # 'combinado' necesita este arranque; todos se puntúan sobre los mismos
 SEMILLAS = (102, 1, 2)
-POSICIONES = ("sin", "lejos", "cerca", "dentro")
+POSICIONES = ("sin", "lejos", "cerca", "dentro", "punta")
 PLAN = {
     "RASA": {
         "algoritmos": menu.ALG_RASA, "tol": 3.0, "snr": (0, 4, 6, 8, 10, 15, 20),
@@ -145,7 +145,7 @@ def escribir_excel(filas, destino: Path) -> None:
         ["SNR 0", "Serie sin satélite (control de falsos positivos)."],
         ["SNR", "Pico del satélite dividido por el ruido del fondo, tal como lo define el generador."],
         ["Posición del haz", "sin: no hay haz; lejos: haz a un lado; cerca: punta junto al satélite; "
-                             "dentro: el satélite está bajo el haz."],
+                             "dentro: el satélite está bajo el haz; punta: la punta sigue al satélite."],
         ["Fotogramas puntuados", f"Del {DESDE} al {FOTOGRAMAS - 1} de cada serie de {FOTOGRAMAS}."],
         ["Semillas", ", ".join(map(str, SEMILLAS))],
     ]

@@ -79,6 +79,11 @@ def parsear():
                         help="Número de estrellas en el campo (por defecto: 40 RASA, 1 585MC)")
     parser.add_argument("--star-trail-px", type=float, default=0.0,
                         help="Longitud del trazo estelar por exposición en px (0 = puntuales)")
+    parser.add_argument("--star-peak-min", type=float, default=None,
+                        help="Si se indica, el brillo de las estrellas sigue una ley de potencias (muchas débiles, "
+                             "pocas brillantes) con este pico mínimo en ADU, medido sobre el trazo")
+    parser.add_argument("--star-alpha", type=float, default=1.1,
+                        help="Pendiente de la ley: N(pico > P) proporcional a P^-alpha")
     parser.add_argument("--star-trail-angle", type=float, default=None,
                         help="Ángulo del trazo estelar en grados (por defecto aleatorio según --seed)")
     parser.add_argument("--field-vel", type=float, nargs=2, metavar=("VX", "VY"), default=[0.0, 0.0],
@@ -98,6 +103,9 @@ def parsear():
                         help="SNR pico de referencia del haz láser sobre el ruido total de fondo (en 585MC se escala por 0.25)")
     parser.add_argument("--beam-tip", type=float, nargs=2, metavar=("X", "Y"), default=None,
                         help="Coordenadas (X Y) de la punta del haz en px (por defecto aleatoria según --seed)")
+    parser.add_argument("--beam-tip-offset", type=float, nargs=2, metavar=("DX", "DY"), default=None,
+                        help="La punta del haz sigue al satélite en cada fotograma, a (DX, DY) px de él "
+                             "(0 0 = en la punta). Tiene prioridad sobre --beam-tip")
     parser.add_argument("--beam-angle", type=float, default=None,
                         help="Ángulo del eje del haz desde la punta hacia la base en grados (+x=0, +y=90)")
     parser.add_argument("--beam-spread", type=float, default=0.24,
@@ -106,7 +114,8 @@ def parsear():
                         help="Fluctuación atmosférica de la punta entre fotogramas en px (0 = fijo)")
     parser.add_argument("--beam-prob", type=float, default=1.0,
                         help="Probabilidad [0..1] de que el haz esté visible en cada fotograma")
-    parser.add_argument("--saturate", action="store_true", help="Forzar saturación en estrella brillante")
+    parser.add_argument("--saturate", action="store_true",
+                        help="Saturar una estrella brillante (también si el flujo se reparte en un trazo)")
     parser.add_argument("--seed", type=int, default=42, help="Semilla fija para reproducibilidad")
     parser.add_argument("--prefix", type=str, default="2026-10-28-1924_4-CapObj",
                         help="Prefijo ASICap de salida (<prefijo>_NNNN.PNG y <prefijo>_NNNN.PNG.txt)")
@@ -425,9 +434,15 @@ def main():
             star_x[0] = rng.uniform(width * 0.1, width * 0.35)  # la saturada, visible al empezar
             star_y[0] = rng.uniform(height * 0.1, height * 0.35)
 
-    star_amp = rng.uniform(8.0, 65.0, size=num_stars) * read_noise
+    # Un trazo reparte el flujo: el pico baja en este factor respecto a una fuente puntual
+    reparto = max(1.0, args.star_trail_px / (np.sqrt(2.0 * np.pi) * sigma))
+    if args.star_peak_min is None:
+        star_amp = rng.uniform(8.0, 65.0, size=num_stars) * read_noise
+    else:
+        pico = args.star_peak_min * (1.0 - rng.uniform(size=num_stars)) ** (-1.0 / args.star_alpha)
+        star_amp = np.minimum(pico, 4.0 * max_adu) * reparto
     if args.saturate and num_stars > 0:
-        star_amp[0] = max_adu * 1.4
+        star_amp[0] = max_adu * 1.4 * reparto
 
     if args.star_trail_angle is not None:
         trail_angle_rad = np.deg2rad(args.star_trail_angle)
@@ -506,13 +521,13 @@ def main():
                 "id": s_i,
                 "x": round(float(frame_x[s_i]), 4),
                 "y": round(float(frame_y[s_i]), 4),
-                "saturated": bool(sky_bg + star_amp[s_i] >= max_adu),
+                "saturated": bool(sky_bg + star_amp[s_i] / reparto >= max_adu),
             })
 
         sat_info = None
+        sx = sat_x0 + idx * args.satellite_vel[0]
+        sy = sat_y0 + idx * args.satellite_vel[1]
         if args.satellite_snr > 0:
-            sx = sat_x0 + idx * args.satellite_vel[0]
-            sy = sat_y0 + idx * args.satellite_vel[1]
             render_gaussian_source(
                 objects_layer, sx, sy, sat_amp, sigma,
                 args.satellite_vel[0] * 0.5, args.satellite_vel[1] * 0.5
@@ -529,8 +544,12 @@ def main():
             jitter_y = rng.normal(0.0, args.beam_jitter) if args.beam_jitter > 0 else 0.0
             jitter_ang = rng.normal(0.0, 0.35) if args.beam_jitter > 0 else 0.0
 
-            tip_x = float(np.clip(base_tip_x + jitter_x, 5.0, width - 6.0))
-            tip_y = float(np.clip(base_tip_y + jitter_y, 5.0, height - 6.0))
+            if args.beam_tip_offset is not None:
+                centro_x, centro_y = sx + args.beam_tip_offset[0], sy + args.beam_tip_offset[1]
+            else:
+                centro_x, centro_y = base_tip_x, base_tip_y
+            tip_x = float(np.clip(centro_x + jitter_x, 5.0, width - 6.0))
+            tip_y = float(np.clip(centro_y + jitter_y, 5.0, height - 6.0))
             angle_deg = (base_angle_deg + jitter_ang) % 360.0
             angle_rad = float(np.deg2rad(angle_deg))
 

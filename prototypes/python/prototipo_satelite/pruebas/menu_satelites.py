@@ -40,9 +40,9 @@ ALG_585 = ["colores", "luminancia"]
 # cámara -> satélite (x, y), punta del haz relativa al satélite, tolerancia de acierto en px
 CAMARAS = {
     "RASA": {"sat": (3060, 2110), "tol": 3.0, "fotogramas": 30,
-             "haz": {"sin": None, "cerca": (10, 45), "dentro": (0, -150), "lejos": (640, 45)}},
+             "haz": {"sin": None, "cerca": (10, 45), "dentro": (0, -150), "lejos": (640, 45), "punta": (0, 0)}},
     "585MC": {"sat": (1968, 1140), "tol": 15.0, "fotogramas": 10,
-              "haz": {"sin": None, "cerca": (450, -200), "dentro": (0, -200), "lejos": (900, -200)}},
+              "haz": {"sin": None, "cerca": (450, -200), "dentro": (0, -200), "lejos": (900, -200), "punta": (0, 0)}},
 }
 
 
@@ -86,13 +86,15 @@ def argumentos_generador(camara: str, snr: float, haz: str, fotogramas: int, sem
     a = ["--camera", camara, "--satellite-pos", str(x), str(y), "--satellite-snr", str(snr),
          "--num-frames", str(fotogramas), "--seed", str(semilla)]
     if camara == "RASA":
-        a += "--satellite-vel 0.4 -0.2 --num-stars 1991 --field-vel -52 36 --star-trail-px 22 --saturate".split()
+        a += "--satellite-vel 0.4 -0.2 --num-stars 1991 --field-vel -52 36 --star-trail-px 22 --star-peak-min 1.0 --saturate".split()
     else:
         a += "--satellite-vel 2 -1 --num-stars 0".split()
     if c["haz"][haz] is not None:
         dx, dy = c["haz"][haz]
         a += ["--laser-beam", "--beam-style", "cone", "--beam-tip", str(x + dx), str(y + dy), "--beam-angle", "90",
               "--laser-snr", "75" if camara == "RASA" else "60"]
+        if haz == "punta":
+            a += ["--beam-tip-offset", "0", "0"]  # la punta sigue al satélite
     return a
 
 
