@@ -24,6 +24,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import huella  # noqa: E402
 import menu_satelites as menu  # noqa: E402
 
 sat = menu.sat
@@ -132,10 +133,10 @@ def nombre_serie(serie: dict) -> str:
 
 
 def procesar_serie(tarea):
-    serie, salida = tarea
+    serie, salida, mapa = tarea
     camara = camara_de(serie["cam"])
     algoritmos = menu.ALG_RASA if camara == "RASA" else menu.ALG_585
-    ejecutor = menu.Ejecutor(camara, algoritmos, usar_calientes=True)
+    ejecutor = menu.Ejecutor(camara, algoritmos, usar_calientes=True, mapa=mapa)
     rel = Path(serie["cam"], *serie["partes"])
     filas = []
     for i, (nombre, img) in enumerate(fotogramas(serie)):
@@ -188,6 +189,7 @@ def main() -> None:
     ap.add_argument("sueltos", type=Path)
     ap.add_argument("salida", type=Path)
     ap.add_argument("--procesos", type=int, default=8)
+    ap.add_argument("--calientes", type=Path, default=menu.CALIENTES, help="mapa de píxeles calientes de la RASA")
     ap.add_argument("--listar", action="store_true", help="solo enseñar las series encontradas")
     args = ap.parse_args()
 
@@ -197,13 +199,17 @@ def main() -> None:
             print(nombre_serie(s), len(s["rutas"]))
         print(len(series), "series")
         return
+    if not args.calientes.is_file():
+        ap.error(f"no existe el mapa {args.calientes}")
     (args.salida / "registro").mkdir(parents=True, exist_ok=True)
+    huella.comprobar(args.salida / "registro" / "huella", any((args.salida / "registro").glob("*.csv")),
+                     calientes=menu.leer_calientes(args.calientes))
     pendientes = [s for s in series if not (args.salida / "registro" / f"{nombre_serie(s)}.csv").exists()]
     pendientes.sort(key=lambda s: sum(p.stat().st_size for p in s["rutas"]), reverse=True)
     print(f"{len(pendientes)} series por hacer de {len(series)}", flush=True)
     fallos = []
     with ProcessPoolExecutor(args.procesos) as ex:
-        futuros = {ex.submit(procesar_serie, (s, args.salida)): s for s in pendientes}
+        futuros = {ex.submit(procesar_serie, (s, args.salida, args.calientes)): s for s in pendientes}
         for n, f in enumerate(as_completed(futuros), 1):
             try:
                 nombre, cuantos = f.result()

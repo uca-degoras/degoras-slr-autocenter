@@ -24,6 +24,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bateria_sinteticas as bat  # noqa: E402
+import huella  # noqa: E402
 import rasa_sin_haz_en_campo as arreglo  # noqa: E402
 
 menu, sat = bat.menu, bat.menu.sat
@@ -72,6 +73,7 @@ def main() -> None:
     cuenta = defaultdict(lambda: defaultdict(int))  # (alg, haz, snr) -> grupo -> n
     args.informe.parent.mkdir(parents=True, exist_ok=True)
     parcial = args.informe.with_suffix(".jsonl")  # una línea por serie: al relanzar, continúa
+    huella.comprobar(args.informe.with_suffix(".huella"), parcial.exists(), sin_arreglo=args.sin_arreglo)
     hechas = {}
     if parcial.exists():
         for linea in parcial.read_text(encoding="utf-8").splitlines():

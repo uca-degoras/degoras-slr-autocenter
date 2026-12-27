@@ -36,12 +36,14 @@ CALIENTES = AQUI / "calientes_rasa.json"
 
 ALG_RASA = ["actual", "resta", "dog", "hessiano", "combinado"]
 ALG_585 = ["colores", "luminancia"]
+FOTOGRAMAS = 30  # por serie sintética
+DESDE = 12  # se puntúa desde este fotograma ('combinado' necesita ese arranque)
 
 # cámara -> satélite (x, y), punta del haz relativa al satélite, tolerancia de acierto en px
 CAMARAS = {
-    "RASA": {"sat": (3060, 2110), "tol": 3.0, "fotogramas": 30,
+    "RASA": {"sat": (3060, 2110), "tol": 3.0,
              "haz": {"sin": None, "cerca": (10, 45), "dentro": (0, -150), "lejos": (640, 45), "punta": (0, 0)}},
-    "585MC": {"sat": (1968, 1140), "tol": 15.0, "fotogramas": 10,
+    "585MC": {"sat": (1968, 1140), "tol": 10.0,
               "haz": {"sin": None, "cerca": (450, -200), "dentro": (0, -200), "lejos": (900, -200), "punta": (0, 0)}},
 }
 
@@ -144,16 +146,16 @@ def pedir_serie(camara: str) -> Path | None:
 
 # ------------------------------------------------------------------ ejecutar detectores
 
-def leer_calientes():
-    return [tuple(p) for p in json.loads(CALIENTES.read_text(encoding="utf-8"))] if CALIENTES.exists() else []
+def leer_calientes(ruta: Path = CALIENTES):
+    return [tuple(p) for p in json.loads(ruta.read_text(encoding="utf-8"))] if ruta.exists() else []
 
 
 class Ejecutor:
     """Pasa cada fotograma por los algoritmos elegidos y devuelve {nombre: (estado, posición)}."""
 
     def __init__(self, camara: str, algoritmos: list[str], usar_calientes: bool, k_haz: float = 7.0,
-                 buscar_estrellas=None):
-        calientes = leer_calientes() if usar_calientes else []
+                 buscar_estrellas=None, mapa: Path = CALIENTES):
+        calientes = leer_calientes(mapa) if usar_calientes else []
         self.camara = camara
         self.dets = {}
         for a in algoritmos:
@@ -208,7 +210,7 @@ def op_generar() -> None:
     camara = elegir("Cámara", list(CAMARAS))
     snr = float(preguntar("SNR del satélite (0 = sin satélite)", "8" if camara == "RASA" else "2"))
     haz = elegir("Posición del haz respecto al satélite", list(CAMARAS[camara]["haz"]))
-    n = int(preguntar("Fotogramas", str(CAMARAS[camara]["fotogramas"])))
+    n = int(preguntar("Fotogramas", str(FOTOGRAMAS)))
     semilla = int(preguntar("Semilla", "102"))
     destino = SALIDA / "sinteticas" / f"{camara}_{haz}_snr{snr:g}_s{semilla}_n{n}"
     generar(camara, snr, haz, n, semilla, destino)
@@ -259,7 +261,7 @@ def op_probar() -> None:
         print("En las imágenes, 'combinado' sale con el color de 'zonas'.")
 
     if verdad:
-        tol, desde = CAMARAS[camara]["tol"], len(historial) * 2 // 3
+        tol, desde = CAMARAS[camara]["tol"], min(DESDE, len(historial) * 2 // 3)
         print(f"\nContra la verdad (fotogramas {desde} a {len(historial) - 1}, acierto a {tol:g} px):")
         for a in algoritmos:
             ok, falsos, total, med = puntuar(historial, verdad, tol, desde, a)
@@ -276,7 +278,7 @@ def _una_serie(tarea):
     ejecutor = Ejecutor(camara, algoritmos, False)
     historial = [ejecutor.procesar(img) for _, img in fotogramas_de(carpeta)]
     shutil.rmtree(carpeta)
-    tol, desde = CAMARAS[camara]["tol"], n * 2 // 3
+    tol, desde = CAMARAS[camara]["tol"], min(DESDE, n * 2 // 3)
     return haz, snr, semilla, {a: puntuar(historial, verdad, tol, desde, a) for a in algoritmos}
 
 
@@ -287,7 +289,7 @@ def op_comparar() -> None:
     defecto = "0 4 6 8 10 15" if camara == "RASA" else "0 0.5 1 2 4"
     snrs = [float(v) for v in preguntar("SNR (incluye 0 para medir falsos sin satélite)", defecto).split()]
     semillas = [int(v) for v in preguntar("Semillas", "102 1 2").split()]
-    n = int(preguntar("Fotogramas por serie", str(CAMARAS[camara]["fotogramas"])))
+    n = int(preguntar("Fotogramas por serie", str(FOTOGRAMAS)))
     total = len(posiciones) * len(snrs) * len(semillas)
     print(f"{total} series. Con la RASA puede tardar bastantes minutos.")
     if preguntar("¿Empezar? s/n", "s") != "s":
