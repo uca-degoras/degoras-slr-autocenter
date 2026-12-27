@@ -124,6 +124,11 @@ std::unique_ptr<MountSignal> make_scripted_mount(std::filesystem::path events, s
     return mount_of(detail::make_script_core(SignalId::Mount, events));
 }
 
+std::unique_ptr<MountSignal> make_scripted_mount_from_text(std::string_view events, std::shared_ptr<Clock>) noexcept
+{
+    return mount_of(detail::make_script_core_from_text(SignalId::Mount, events));
+}
+
 MessageMount make_message_mount(SignalParams params, std::shared_ptr<Clock> clock) noexcept
 {
     std::shared_ptr<MessageSink> sink;

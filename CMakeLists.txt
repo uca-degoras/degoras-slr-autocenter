@@ -12,6 +12,12 @@ include(CTest) # Llama a enable_testing() y define BUILD_TESTING, que usan las l
 # Librería del ROA, sin modificar. Define sus tests (UT_*, IT_*, FA_*) con add_test.
 add_subdirectory(libs/dpot)
 
+# Prototypes de tests
+option(DEGORAS_BUILD_BENCH "Compilar los benchmarks de prototypes/bench" OFF)
+if(DEGORAS_BUILD_BENCH)
+    add_subdirectory(prototypes/bench)
+endif()
+
 # Módulos del proyecto.
 add_subdirectory(libs/frame_source)
 
@@ -27,6 +33,9 @@ add_subdirectory(libs/mount_signal)
 
 # Núcleo: máquina de estados, pipeline por fotograma y sesión
 add_subdirectory(libs/core)
+
+# Simulador «en vivo»: lectura anticipada, incidencias y escenario sobre frame_source y mount_signal
+add_subdirectory(libs/simulator)
 
 # Interfaz gráfica Qt Widgets (Qt aislado en apps/gui).
 option(DEGORAS_BUILD_GUI "Compilar la interfaz gráfica Qt 6 (apps/gui)" ON)

@@ -7,6 +7,7 @@
 #include <fstream>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <thread>
 
 // PROJECT INCLUDES
@@ -194,6 +195,53 @@ void test_huge_index()
     CHECK(is_active(m->read(no_time(), static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) + 1)));
 }
 
+/// make_scripted_mount_from_text (senales_externas.md §5): mismas reglas que con fichero. Se compara lectura a lectura
+/// con la versión de fichero, por hora y por índice, y se repiten los casos de error.
+void test_from_text()
+{
+    {   // Por hora UTC: mismas lecturas y mismos avisos que el fichero.
+        TempFile f(kUtcScript);
+        auto a = make_scripted_mount(f.path());
+        auto b = make_scripted_mount_from_text(kUtcScript);
+        CHECK(b != nullptr);
+        for (long long ms = 0; ms < 14000; ms += 41)
+        {
+            const MountReading ra = a->read(frame(ms, 120), 0), rb = b->read(frame(ms, 120), 0);
+            CHECK(ra.status == rb.status && ra.link_lost == rb.link_lost);
+        }
+        CHECK(a->warnings() == b->warnings());
+    }
+    {   // Por índice.
+        const std::string text = "mount, frame:180, active\nmount, frame:205, inactive\n"
+                                 "mount, frame:300, link_down\nmount, frame:310, link_up\n";
+        auto m = make_scripted_mount_from_text(text);
+        CHECK(!is_active(m->read(no_time(), 179)) && is_active(m->read(no_time(), 180)));
+        CHECK(!is_active(m->read(no_time(), 205)));
+        CHECK(m->read(no_time(), 300).link_lost && !m->read(no_time(), 310).link_lost);
+    }
+    {   // Errores: no lanzan y avisan, igual que con fichero.
+        auto empty = make_scripted_mount_from_text("");
+        CHECK(empty != nullptr);
+        CHECK(empty->read(frame(0), 0).status == tr::MountSignalStatus::Inactive);
+        CHECK(!empty->warnings().empty());
+        auto mixed = make_scripted_mount_from_text("mount, 2026-10-28T19:18:01.000Z, active\nmount, frame:5, inactive\n");
+        CHECK(mixed->read(frame(1000), 5).status == tr::MountSignalStatus::NotConfigured);
+        CHECK(!mixed->warnings().empty());
+        auto bad = make_scripted_mount_from_text("mount, frame:1, active,\nmount, frame:2, explotar\nmount, frame:3, active\r\n");
+        CHECK(is_active(bad->read(no_time(), 3)));
+        CHECK(bad->warnings().size() == 2);
+        // Texto con bytes arbitrarios y sin salto de línea final.
+        static constexpr char kJunk[] = "\0\xff,,,\n,,\nmount";
+        auto junk = make_scripted_mount_from_text(std::string_view(kJunk, sizeof(kJunk) - 1));
+        CHECK(junk != nullptr);
+        CHECK(!junk->read(frame(0), 0).link_lost);
+    }
+    {   // La señal de láser sigue sin ser de la montura: un texto solo de laser_firing deja la montura Inactive.
+        auto m = make_scripted_mount_from_text("laser_firing, frame:1, active\n");
+        CHECK(m->read(no_time(), 1).status == tr::MountSignalStatus::Inactive);
+    }
+}
+
 void test_laser_script()
 {
     TempFile f(kUtcScript);
@@ -256,6 +304,7 @@ int main()
     test_trailing_comma();
     test_repeated_link_down();
     test_huge_index();
+    test_from_text();
     test_laser_script();
     test_manual();
     test_manual_threads();

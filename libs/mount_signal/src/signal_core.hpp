@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // PROJECT INCLUDES
@@ -54,6 +55,8 @@ std::shared_ptr<SignalCore> make_manual_core(std::shared_ptr<ManualControl>& con
 std::shared_ptr<SignalCore> make_message_core(SignalId id, SignalParams params, std::shared_ptr<Clock> clock,
                                               std::shared_ptr<MessageSink>& sink) noexcept;
 std::shared_ptr<SignalCore> make_script_core(SignalId id, const std::filesystem::path& path) noexcept;
+/// Mismo guion, pero con el texto ya en memoria (senales_externas.md §5). Mismas reglas que con fichero.
+std::shared_ptr<SignalCore> make_script_core_from_text(SignalId id, std::string_view text) noexcept;
 
 /// SUPUESTO: se aceptan horas estrictamente posteriores a 1970-01-01T00:00:00Z (así una hora sin inicializar, SysTime{},
 /// cuenta como imposible) y anteriores a 2200-01-01; fuera de ese rango (o con desbordamiento posible) la hora se
