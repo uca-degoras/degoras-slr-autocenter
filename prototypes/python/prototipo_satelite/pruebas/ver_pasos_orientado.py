@@ -14,10 +14,10 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ver_convoluciones as vc  # noqa: E402
+from satelite_orientado import fondo_del_haz  # noqa: E402
 from rasa_combinado import mascara_haz  # noqa: E402
 
 pr, dr, menu, sat, conv = vc.pr, vc.dr, vc.menu, vc.sat, vc.conv
@@ -28,16 +28,6 @@ _antes = {}
 def _anotar_entrada(img):
     _antes["img"] = img
     return _quitar_haz(img)
-
-
-def fondo_a_lo_largo(img, haz):
-    """Los mismos cálculos que conv.quitar_haz: dirección del haz y mediana a lo largo de él."""
-    ys, xs = np.nonzero(haz)
-    valores, vectores = np.linalg.eigh(np.cov(np.stack([xs[::7], ys[::7]])))
-    ux, uy = vectores[:, np.argmax(valores)]
-    pasos = [t for t in range(-33, 34, 4) if abs(t) >= 5]
-    pila = np.stack([ndimage.shift(img, (t * uy, t * ux), order=1, mode="nearest") for t in pasos])
-    return np.median(pila, axis=0), (ux, uy)
 
 
 def procesar(tarea):
@@ -74,8 +64,8 @@ def procesar(tarea):
         if hay:
             marcado[haz] = (marcado[haz] * 0.5 + np.array((0, 90, 200)) * 0.5).astype(np.uint8)
             umbral[haz] = conv.K_HAZ
-            a_lo_largo, (ux, uy) = fondo_a_lo_largo(entrada, haz)
-            titulo3 = f"3. haz estimado (mediana a lo largo del eje {ux:.2f},{uy:.2f})"
+            a_lo_largo, (ux, uy) = fondo_del_haz(entrada.astype(np.float32), haz)
+            titulo3 = f"3. haz estimado (top-hat lineal, eje {ux:.2f},{uy:.2f})"
         else:
             a_lo_largo, titulo3 = np.full(entrada.shape, lo, np.float32), "3. no hay haz: no se resta nada"
 

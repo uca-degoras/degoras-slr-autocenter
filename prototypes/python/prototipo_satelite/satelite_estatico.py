@@ -21,6 +21,7 @@ import sys
 import time
 from collections import deque
 from dataclasses import asdict, dataclass, field, replace
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -33,14 +34,29 @@ from scipy.optimize import least_squares
 # Configuración
 # ==============================================================================
 
+CALIBRACION = Path(__file__).resolve().parents[3] / "config" / "calibration.json"
+
+
+@lru_cache
+def calibracion(camara: str) -> tuple[float, float, bool]:
+    """(escala en arcsec/px, giro en grados, espejo) de una cámara de config/calibration.json."""
+    c = json.loads(CALIBRACION.read_text(encoding="utf-8"))["cameras"][camara]
+    return c["arcsec_per_px"]["value"], c["roll_deg"]["value"], c["mirrored"]
+
+
 @dataclass
 class Config:
-    # Calibración de la RASA (docs/contexto_proyecto.md §2)
-    escala_arcsec_px: float = 1.9325
-    giro_deg: float = -0.76
+    # Calibración de la RASA, leída de config/calibration.json
+    escala_arcsec_px: float = field(default_factory=lambda: calibracion("ASI2600MM")[0])
+    giro_deg: float = field(default_factory=lambda: calibracion("ASI2600MM")[1])
+    espejo: bool = field(default_factory=lambda: calibracion("ASI2600MM")[2])
 
-    # Zona de búsqueda. centro_busqueda es donde aparecen los objetos seguidos en las
-    # series reales del 28/10; NO es la referencia del desvío (esa es el centro del sensor).
+    # Valor a partir del cual un píxel en bruto está saturado. None: según el formato de la imagen.
+    saturacion: float | None = None
+
+    # Zona de búsqueda. centro_busqueda es una estimación nuestra: donde aparecen los objetos
+    # seguidos en las series reales del 28/10. NO es la referencia del desvío (esa es el centro
+    # del sensor).
     centro_busqueda: tuple[float, float] = (3060.0, 2110.0)
     semilado_roi: int = 500
     radio_busqueda: float = 250.0
@@ -68,7 +84,19 @@ class Config:
     tam_celda_haz: int = 128  # en píxeles de media resolución (256 reales)
     min_area_haz: int = 3000
     min_largo_haz: int = 150
+    puerta_punta_px: float = 15.0  # al adquirir, un compacto a esta distancia de la punta del haz tiene preferencia
     min_elongacion_haz: float = 2.0
+
+    # Dónde se mide el centroide (la detección va siempre sobre la mediana):
+    #   "mediana": sobre la mediana temporal (posición de hace ~(n_mediana-1)/2 fotogramas)
+    #   "actual":  sobre el fotograma actual, restando el fondo espacial
+    #   "resta":   sobre el fotograma actual menos la mediana de los anteriores
+    centroide: str = "actual"
+    # Con el fotograma actual no se publica medida si no hay señal o se aleja de la detección.
+    min_snr_actual: float = 3.0
+    max_salto_actual_px: float = 6.0
+    # Dentro del haz, quitarlo deja restos que arrastran el centroide: se exige más.
+    max_salto_en_haz_px: float = 3.0
 
     # Seguimiento temporal
     puerta_px: float = 8.0
@@ -112,8 +140,6 @@ class Resultado:
     medida_nueva: bool = False
     x: float | None = None
     y: float | None = None
-    d_az_cos_el_arcsec: float | None = None
-    d_el_arcsec: float | None = None
     snr: float | None = None
     saturado: bool | None = None
     centroides: dict = field(default_factory=dict)
@@ -390,14 +416,20 @@ def _config_haz(cfg: Config) -> Config:
 # Etapa 5 - Selección del objetivo
 # ==============================================================================
 
-def seleccionar(componentes: list[Componente], previa: tuple[float, float] | None, cfg: Config) -> Componente | None:
+def seleccionar(componentes: list[Componente], previa: tuple[float, float] | None, cfg: Config,
+                punta: tuple[float, float] | None = None) -> Componente | None:
     """Con objetivo previo: el compacto más cercano dentro de la puerta.
-    Sin él: el compacto más cercano al centro de búsqueda."""
+    Sin él: el compacto que esté en la punta del haz, si la hay (el ROA pone ahí el objeto) y,
+    si no, el más cercano al centro de búsqueda."""
     compactos = [c for c in componentes if c.clase == "compacto"]
     if previa is not None:
         cerca = [c for c in compactos if math.dist((c.x, c.y), previa) <= cfg.puerta_px]
         return min(cerca, key=lambda c: math.dist((c.x, c.y), previa), default=None)
     cerca = [c for c in compactos if math.dist((c.x, c.y), cfg.centro_busqueda) <= cfg.radio_busqueda]
+    if punta is not None:
+        en_punta = [c for c in cerca if math.dist((c.x, c.y), punta) <= cfg.puerta_punta_px]
+        if en_punta:
+            return min(en_punta, key=lambda c: math.dist((c.x, c.y), punta))
     return min(cerca, key=lambda c: math.dist((c.x, c.y), cfg.centro_busqueda), default=None)
 
 
@@ -462,15 +494,26 @@ def centroide_gauss(img: np.ndarray, x: float, y: float, radio: int = 4) -> tupl
     return (float(sol.x[2]), float(sol.x[3])) if sol.success else (x, y)
 
 
-def esta_saturado(rois: list[np.ndarray], x: float, y: float, x0: int, y0: int, umbral: int = 255) -> bool:
+def umbral_saturacion(img: np.ndarray, configurado: float | None = None) -> float:
+    """RAW8 (y lo que da leer_imagen, en escala 0-255): 255. 16 bits sin escalar: 65280 (255 x 256)."""
+    if configurado is not None:
+        return configurado
+    return 65280 if img.dtype == np.uint16 else 255
+
+
+def esta_saturado(rois: list[np.ndarray], x: float, y: float, x0: int, y0: int, umbral: float = 255) -> bool:
     """Se mira en los fotogramas EN BRUTO, antes de mediana, corrección o filtro."""
     ix, iy = int(round(x)) - x0, int(round(y)) - y0
     return any(bool((r[max(0, iy - 2):iy + 3, max(0, ix - 2):ix + 3] >= umbral).any()) for r in rois)
 
 
-def desvio_mount(x: float, y: float, ancho: int, alto: int, cfg: Config) -> tuple[float, float]:
-    """(dAz*cos El, dEl) en arcsec del objeto respecto al centro del sensor."""
-    u = x - (ancho - 1) / 2
+def desvio_mount(x: float, y: float, ancho: int, alto: int, cfg) -> tuple[float, float]:
+    """(dAz*cos El, dEl) en arcsec del objeto respecto al centro del sensor.
+
+    No forma parte del detector (en C++ es calibration::bind); sirve para cualquier cámara: cfg
+    solo necesita escala_arcsec_px, giro_deg y espejo (Config o Config585).
+    """
+    u = (x - (ancho - 1) / 2) * (-1 if cfg.espejo else 1)
     v = (alto - 1) / 2 - y  # hacia arriba = +El
     r = math.radians(cfg.giro_deg)
     d_az = (u * math.cos(r) + v * math.sin(r)) * cfg.escala_arcsec_px
@@ -534,10 +577,13 @@ class DetectorSatelite:
     """
 
     def __init__(self, cfg: Config | None = None, calientes: list[tuple[int, int]] | None = None,
-                 detectar_manchas=None, buscar_estrellas=None):
+                 detectar_manchas=None, buscar_estrellas=None, limpiar=None,
+                 localizar_punta=None):
         self.cfg = cfg or Config()
         self.detectar_manchas = detectar_manchas or detectar
         self.buscar_estrellas = buscar_estrellas or posiciones_brillantes
+        self.limpiar = limpiar or (lambda img: img)  # supresión del haz en un solo fotograma
+        self.localizar_punta = localizar_punta or (lambda img: None)  # (x, y) en la ROI
         self.calientes = calientes or []
         self.rois: deque = deque(maxlen=self.cfg.n_mediana)
         self.brillantes_previas: np.ndarray | None = None
@@ -547,6 +593,8 @@ class DetectorSatelite:
         self.fallos = 0
         self.confirmado = False
         self.n = 0
+        self.umbral_saturado = 255.0
+        self.publicada: tuple[float, float] | None = None
         self.ultima_imagen: tuple[np.ndarray, int, int, list[Componente]] | None = None
 
     def procesar(self, img: np.ndarray, archivo: str = "") -> Resultado:
@@ -559,7 +607,7 @@ class DetectorSatelite:
 
         res = Resultado(fotograma=self.n, archivo=archivo, estado="buscando")
         self.n += 1
-        alto, ancho = img.shape
+        self.umbral_saturado = umbral_saturacion(img, cfg.saturacion)
 
         roi_bruta, x0, y0 = recortar_roi(img, cfg)
         roi = corregir_calientes(roi_bruta, x0, y0, self.calientes)
@@ -583,7 +631,7 @@ class DetectorSatelite:
             self.rois.clear()
             self.ultima_imagen = None
             if self.confirmado:
-                self._rellenar_posicion(res, self.posicion, ancho, alto)
+                res.x, res.y = self.publicada or self.posicion
             else:
                 self.posicion, self.aciertos = None, 0
             return res
@@ -592,7 +640,7 @@ class DetectorSatelite:
             # Rellenando la ventana tras una maniobra: se sigue publicando el último valor.
             if self.confirmado:
                 res.estado = "inestable"
-                self._rellenar_posicion(res, self.posicion, ancho, alto)
+                res.x, res.y = self.publicada or self.posicion
             return res
 
         quieta = mediana_temporal([r for r, _ in self.rois])
@@ -605,27 +653,31 @@ class DetectorSatelite:
         self.ultima_imagen = (quieta, x0, y0, componentes)
         marca("deteccion")
 
-        elegido = seleccionar(componentes, self.posicion, cfg)
+        punta = None
+        if self.posicion is None or self.fallos >= cfg.n_perdida:
+            p = self.localizar_punta(quieta)
+            punta = None if p is None else (p[0] + x0, p[1] + y0)
+        elegido = seleccionar(componentes, self.posicion, cfg, punta)
 
         # Perdido y aparece otro compacto lejos: se empieza de cero con él.
         if elegido is None and self.confirmado and self.fallos >= cfg.n_perdida:
-            elegido = seleccionar(componentes, None, cfg)
+            elegido = seleccionar(componentes, None, cfg, punta)
             if elegido is not None:
-                self.aciertos, self.confirmado = 0, False
+                self.aciertos, self.confirmado, self.publicada = 0, False, None
 
         if elegido is None:
             if self.posicion is not None:
                 self.fallos += 1
                 if not self.confirmado:
-                    self.posicion, self.aciertos, self.fallos = None, 0, 0
+                    self.posicion, self.aciertos, self.fallos, self.publicada = None, 0, 0, None
                 else:
                     res.estado = "perdido" if self.fallos >= cfg.n_perdida else "siguiendo"
                     # Último valor congelado (docs/diseno/estados.md); medida_nueva = False.
-                    self._rellenar_posicion(res, self.posicion, ancho, alto)
+                    res.x, res.y = self.publicada or self.posicion
             marca("centroide")
             return res
 
-        resta = quieta - fondo
+        resta, ruido_actual = self._resta_para_centroide(quieta, fondo)
         px, py = elegido.x_pico - x0, elegido.y_pico - y0
         # El radio de medida crece con el tamaño de la mancha (objetivos saturados).
         radio = max(5, int(math.ceil(0.6 * max(elegido.ancho, elegido.alto))))
@@ -635,21 +687,54 @@ class DetectorSatelite:
         win = centroide_ventana(resta, *cog, sigma=max(1.0, radio / 4))
         gau = centroide_gauss(resta, *cog, radio=max(4, radio))
         res.centroides = {k: (v[0] + x0, v[1] + y0) for k, v in (("cog", cog), ("ventana", win), ("gauss", gau))}
-        # Con saturación la cima es plana y la ventana se sesga más que el centro de
-        # gravedad (test_satelite_estatico.py errores).
-        res.saturado = esta_saturado([b for _, b in self.rois], *res.centroides["ventana"], x0, y0)
-        final = res.centroides["cog" if res.saturado else "ventana"]
+        # Se publica "ventana", saturado o no: "cog" es la técnica con más error en las
+        # pruebas (registro E7 y E9).
+        res.saturado = esta_saturado([b for _, b in self.rois], *res.centroides["ventana"], x0, y0,
+                                     self.umbral_saturado)
+        final = res.centroides["ventana"]
+        dudoso = ruido_actual is not None and self._dudoso(resta, ruido_actual, (final[0] - x0, final[1] - y0),
+                                                           (elegido.x - x0, elegido.y - y0), radio)
+        marca("centroide")
 
         self.posicion = (elegido.x, elegido.y)
         self.aciertos += 1
         self.fallos = 0
         self.confirmado = self.confirmado or self.aciertos >= cfg.m_confirmar
         res.estado = "siguiendo" if self.confirmado else "confirmando"
-        res.medida_nueva = True
         res.snr = elegido.snr
-        self._rellenar_posicion(res, final, ancho, alto)
-        marca("centroide")
+        if dudoso:
+            res.avisos.append("centroide_dudoso: sin señal en el fotograma actual o lejos de la detección")
+            if self.publicada is not None:
+                res.x, res.y = self.publicada
+        else:
+            res.medida_nueva = True
+            res.x, res.y = self.publicada = final
         return res
+
+    def _resta_para_centroide(self, quieta: np.ndarray, fondo: np.ndarray) -> tuple[np.ndarray, float | None]:
+        """Imagen sin fondo donde medir y su ruido (None si es la mediana)."""
+        if self.cfg.centroide == "mediana":
+            return quieta - fondo, None
+        actual = self._limpio = self.limpiar(self.rois[-1][0].astype(np.float32))
+        if self.cfg.centroide == "resta":
+            resta = actual - mediana_temporal([self.limpiar(r.astype(np.float32)) for r, _ in list(self.rois)[:-1]])
+        else:
+            resta = actual - fondo_y_ruido(actual, self.cfg.tam_celda)[0]
+        muestra = resta[::4, ::4]
+        ruido = 1.4826 * float(np.median(np.abs(muestra - np.median(muestra))))
+        return resta, max(ruido, 0.5)
+
+    def _dudoso(self, resta: np.ndarray, ruido: float, medido, detectado, radio: int) -> bool:
+        x, y = (int(round(v)) for v in medido)
+        # El objeto está en el haz si limpiar() ha cambiado los píxeles de alrededor.
+        zona = (slice(max(0, y - 2), y + 3), slice(max(0, x - 2), x + 3))
+        bruto = self.rois[-1][0][zona].astype(np.float32)
+        en_haz = not np.array_equal(self._limpio[zona], bruto)
+        salto = self.cfg.max_salto_en_haz_px if en_haz else self.cfg.max_salto_actual_px
+        if math.dist(medido, detectado) > max(salto, 0.5 * radio):
+            return True
+        cima = resta[max(0, y - 2):y + 3, max(0, x - 2):x + 3]
+        return cima.size == 0 or float(cima.max()) < self.cfg.min_snr_actual * ruido
 
     def _es_maniobra(self, campo: tuple[float, float] | None) -> bool:
         if campo is None:
@@ -660,10 +745,6 @@ class DetectorSatelite:
             return False
         limite = max(self.cfg.salto_campo_px, self.cfg.salto_campo_rel * float(np.hypot(*habitual)))
         return math.dist(campo, habitual) > limite
-
-    def _rellenar_posicion(self, res: Resultado, p: tuple[float, float], ancho: int, alto: int) -> None:
-        res.x, res.y = p
-        res.d_az_cos_el_arcsec, res.d_el_arcsec = desvio_mount(p[0], p[1], ancho, alto, self.cfg)
 
 
 # ==============================================================================
@@ -708,6 +789,8 @@ def main() -> None:
     d = sub.add_parser("detectar", help="procesar una serie (PNG, FIT o AVI)")
     d.add_argument("serie", type=Path)
     d.add_argument("--calientes", type=Path)
+    d.add_argument("--centro", type=float, nargs=2, metavar=("X", "Y"), help="centro de búsqueda (px)")
+    d.add_argument("--saturacion", type=float, help="valor de píxel saturado (por defecto, según formato)")
     d.add_argument("--json", type=Path, help="volcar los resultados a este fichero")
     d.add_argument("--recortes", type=Path, help="carpeta donde guardar un recorte por serie")
     args = ap.parse_args()
@@ -720,6 +803,9 @@ def main() -> None:
         print(f"{len(mapa)} píxeles calientes -> {args.salida}")
         return
 
+    if args.centro:
+        cfg.centro_busqueda = tuple(args.centro)
+    cfg.saturacion = args.saturacion
     calientes = []
     if args.calientes:
         calientes = [tuple(p) for p in json.loads(args.calientes.read_text(encoding="utf-8"))]
@@ -728,9 +814,11 @@ def main() -> None:
     for nombre_foto, img in leer_fotogramas(elegir_serie(args.serie)):
         r = det.procesar(img, nombre_foto)
         resultados.append(r)
-        pos = "-" if r.x is None else (
-            f"({r.x:8.2f},{r.y:8.2f}) dAz={r.d_az_cos_el_arcsec:+7.1f}\" dEl={r.d_el_arcsec:+7.1f}\" "
-            f"snr={r.snr or 0:5.1f} sat={r.saturado}")
+        pos = "-"
+        if r.x is not None:
+            d_az, d_el = desvio_mount(r.x, r.y, img.shape[1], img.shape[0], cfg)
+            pos = (f"({r.x:8.2f},{r.y:8.2f}) dAz={d_az:+7.1f}\" dEl={d_el:+7.1f}\" "
+                   f"snr={r.snr or 0:5.1f} sat={r.saturado}")
         campo = "-" if r.desplazamiento_campo is None else "({:+.1f},{:+.1f})".format(*r.desplazamiento_campo)
         print(f"f{r.fotograma:03d} {r.estado:11s} {pos} haz={r.haz_visto} campo={campo} "
               f"t={sum(r.tiempos_ms.values()):.0f}ms")

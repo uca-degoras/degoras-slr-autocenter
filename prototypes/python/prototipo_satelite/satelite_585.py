@@ -20,7 +20,8 @@ confirmar en 3 fotogramas.
 
 Límites: un satélite en sombra solo devuelve luz láser y aquí no se ve. Los colores por defecto
 salen de las series reales del 28/10 (estrellas para el blanco, HY2B para el verde, sin confirmar
-que esa fuente sea el láser). El giro de la 585 no está calibrado: el desvío va en ejes del sensor.
+que esa fuente sea el láser). La escala y el giro salen de config/calibration.json; el detector
+devuelve píxeles y el desvío en arcsec se calcula con satelite_estatico.desvio_mount.
 
 Uso (desde la raíz del repositorio):
   python prototypes/python/prototipo_satelite/satelite_585.py <serie> [--haz X Y RADIO] \
@@ -48,7 +49,11 @@ ESCALA = 2 * BIN  # píxeles reales por píxel de trabajo
 
 @dataclass
 class Config585:
-    escala_arcsec_px: float = 0.0758
+    escala_arcsec_px: float = field(default_factory=lambda: sat.calibracion("ASI585MC")[0])
+    giro_deg: float = field(default_factory=lambda: sat.calibracion("ASI585MC")[1])
+    espejo: bool = field(default_factory=lambda: sat.calibracion("ASI585MC")[2])
+    saturacion: float | None = None  # valor de píxel saturado; None: según el formato
+    centro_busqueda: tuple[float, float] | None = None  # px reales; None: centro del diafragma de campo
     color_blanco: tuple[float, float] = (1.10, 1.00)  # (R/G, B/G)
     color_laser: tuple[float, float] = (0.10, 0.20)
     # Diafragma de campo, en fracciones del ancho/alto (igual que en el generador)
@@ -57,6 +62,11 @@ class Config585:
     campo_radio: float = 0.33  # fracción del ancho; algo menor que el real para evitar el borde
 
     n_mediana: int = 3
+    # "mediana": centroide sobre el mapa de la mediana (1/8 de resolución, retraso de 1 fotograma);
+    # "actual": sobre el fotograma actual a media resolución;
+    # "resta": como "actual", restando antes la mediana de los mosaicos anteriores.
+    centroide: str = "actual"
+    min_snr_actual: float = 3.0
     celda_fondo: int = 48      # píxeles de trabajo
     k: float = 5.0
     min_area: int = 8
@@ -77,14 +87,12 @@ class Resultado585:
     medida_nueva: bool = False
     x: float | None = None
     y: float | None = None
-    dx_arcsec: float | None = None  # respecto al centro del sensor, ejes del sensor
-    dy_arcsec: float | None = None
     snr: float | None = None
     en_haz: bool = False
     haz_visto: bool = False
     haz_xy: tuple[float, float] | None = None
     saturado: bool | None = None
-    centroides: dict = field(default_factory=dict)  # por técnica, en píxeles reales; se publica "cog"
+    centroides: dict = field(default_factory=dict)  # por técnica, en píxeles reales; se publica "ventana"
     avisos: list[str] = field(default_factory=list)
 
 
@@ -102,7 +110,7 @@ def separar_bayer(raw: np.ndarray) -> np.ndarray:
     return np.stack([agrupar(r), agrupar((g1 + g2) / 2), agrupar(b)])
 
 
-def esta_saturado(brutos, x: float, y: float, radio: int, umbral: int = 255, minimo: int = 4) -> bool:
+def esta_saturado(brutos, x: float, y: float, radio: int, umbral: float = 255, minimo: int = 4) -> bool:
     """Se mira en los mosaicos EN BRUTO. Exige varios píxeles para no contar uno caliente suelto."""
     ix, iy = int(round(x)), int(round(y))
     return any(int((b[max(0, iy - radio):iy + radio + 1, max(0, ix - radio):ix + radio + 1] >= umbral).sum()) >= minimo
@@ -154,6 +162,45 @@ def sin_haz(rgb: np.ndarray, campo: np.ndarray, cfg: Config585) -> tuple[np.ndar
     return np.zeros(campo.shape, bool), None
 
 
+def centroide_actual(raw: np.ndarray, x: float, y: float, radio: int, en_haz: bool, cfg: Config585,
+                     previos: list[np.ndarray] | None = None) -> tuple[dict, float]:
+    """Centroides en el fotograma actual a media resolución, en una ventana alrededor de (x, y).
+
+    radio y las coordenadas van en píxeles reales. Devuelve ({técnica: (x, y)}, SNR de la cima).
+    """
+    lado = max(2 * radio, 64) // 2 * 2
+    xa = max(0, int(round(x)) - lado) // 2 * 2
+    ya = max(0, int(round(y)) - lado) // 2 * 2
+    v = raw[ya:ya + 2 * lado, xa:xa + 2 * lado].astype(np.float32)
+    if previos:
+        v = v - np.median(np.stack([p[ya:ya + 2 * lado, xa:xa + 2 * lado] for p in previos]), axis=0)
+    h, w = v.shape[0] // 2 * 2, v.shape[1] // 2 * 2
+    r = v[0:h:2, 0:w:2].astype(np.float32)
+    g = (v[0:h:2, 1:w:2].astype(np.float32) + v[1:h:2, 0:w:2]) / 2
+    b = v[1:h:2, 1:w:2].astype(np.float32)
+    rgb = np.stack([ndimage.median_filter(p, size=3) for p in (r, g, b)])
+    # Fondo: mediana del borde exterior de la ventana (un valor por color)
+    yy, xx = np.mgrid[:rgb.shape[1], :rgb.shape[2]]
+    cx, cy = (x - xa) / 2 - 0.25, (y - ya) / 2 - 0.25
+    fuera = np.hypot(xx - cx, yy - cy) > 0.75 * lado
+    if not fuera.any():
+        fuera = np.ones_like(fuera)
+    rgb = rgb - np.median(rgb[:, fuera], axis=1)[:, None, None]
+    mapa = descomponer(rgb, cfg)[0] if en_haz else rgb.mean(axis=0).astype(np.float32)
+    if en_haz:
+        mapa = mapa - np.median(mapa[fuera])
+    mapa = ndimage.gaussian_filter(mapa, 1.0)
+    rm = max(4, radio // 2)
+    cog = sat.centroide_cog(mapa, cx, cy, rm)
+    tecnicas = {"cog": cog, "ventana": sat.centroide_ventana(mapa, *cog, sigma=max(2.0, rm / 2)),
+                "gauss": sat.centroide_gauss(mapa, *cog, radio=rm)}
+    ix, iy = int(round(tecnicas["cog"][0])), int(round(tecnicas["cog"][1]))
+    cima = mapa[max(0, iy - 2):iy + 3, max(0, ix - 2):ix + 3]
+    snr = float(cima.max()) / ruido(mapa, fuera) if cima.size else 0.0
+    # Centro del píxel de media resolución -> píxeles reales (cada uno cubre 2x2)
+    return {k: (xa + 2 * u + 0.5, ya + 2 * v_ + 0.5) for k, (u, v_) in tecnicas.items()}, snr
+
+
 class Detector585:
     """Procesa los fotogramas en orden. Causal."""
 
@@ -167,6 +214,7 @@ class Detector585:
         self.posicion: tuple[float, float] | None = None
         self.aciertos = 0
         self.n = 0
+        self.publicada: tuple[float, float] | None = None
         self.ultima = None
 
     def procesar(self, raw: np.ndarray, archivo: str = "") -> Resultado585:
@@ -215,9 +263,11 @@ class Detector585:
             elegido = min(cerca, key=lambda c: math.dist((c.x, c.y), self.posicion), default=None)
         else:
             centro = (cfg.campo_cx * z.shape[1], cfg.campo_cy * z.shape[0])
+            if cfg.centro_busqueda is not None:
+                centro = (cfg.centro_busqueda[0] / ESCALA, cfg.centro_busqueda[1] / ESCALA)
             elegido = min(compactos, key=lambda c: math.dist((c.x, c.y), centro), default=None)
         if elegido is None:
-            self.posicion, self.aciertos = None, 0
+            self.posicion, self.aciertos, self.publicada = None, 0, None
             return res
 
         self.posicion = (elegido.x, elegido.y)
@@ -231,13 +281,24 @@ class Detector585:
         res.centroides = {k: (u * ESCALA + (ESCALA - 1) / 2, v * ESCALA + (ESCALA - 1) / 2)
                           for k, (u, v) in tecnicas.items()}
         res.estado = "siguiendo" if self.aciertos >= cfg.m_confirmar else "confirmando"
-        res.medida_nueva = True
         res.en_haz = bool(haz[int(round(elegido.y)), int(round(elegido.x))])
         res.snr = elegido.snr
-        res.x, res.y = res.centroides["cog"]
-        res.saturado = esta_saturado(self.brutos, res.x, res.y, radio * ESCALA // 2)
-        res.dx_arcsec = (res.x - (raw.shape[1] - 1) / 2) * cfg.escala_arcsec_px
-        res.dy_arcsec = ((raw.shape[0] - 1) / 2 - res.y) * cfg.escala_arcsec_px
+        dudoso = False
+        if cfg.centroide != "mediana":
+            estimada = res.centroides["ventana"]
+            res.centroides, snr_actual = centroide_actual(
+                raw, *estimada, radio * ESCALA, res.en_haz, cfg,
+                list(self.brutos)[:-1] if cfg.centroide == "resta" else None)
+            dudoso = (snr_actual < cfg.min_snr_actual
+                      or math.dist(res.centroides["ventana"], estimada) > max(cfg.puerta_px * ESCALA, radio * ESCALA))
+        if dudoso:
+            res.avisos.append("centroide_dudoso: sin señal en el fotograma actual o lejos de la detección")
+            res.x, res.y = self.publicada or estimada
+        else:
+            res.medida_nueva = True
+            res.x, res.y = self.publicada = res.centroides["ventana"]
+        res.saturado = esta_saturado(self.brutos, res.x, res.y, radio * ESCALA // 2,
+                                     sat.umbral_saturacion(raw, cfg.saturacion))
         return res
 
 
@@ -271,10 +332,14 @@ def main() -> None:
     ap.add_argument("--color-laser", type=float, nargs=2, metavar=("RG", "BG"))
     ap.add_argument("--color-blanco", type=float, nargs=2, metavar=("RG", "BG"))
     ap.add_argument("--json", type=Path)
+    ap.add_argument("--centro", type=float, nargs=2, metavar=("X", "Y"), help="centro de búsqueda (px)")
+    ap.add_argument("--saturacion", type=float, help="valor de píxel saturado (por defecto, según formato)")
     ap.add_argument("--recortes", type=Path, help="carpeta donde guardar la vista del último fotograma")
     args = ap.parse_args()
 
-    cfg = Config585()
+    cfg = Config585(saturacion=args.saturacion)
+    if args.centro:
+        cfg.centro_busqueda = tuple(args.centro)
     if args.color_laser:
         cfg.color_laser = tuple(args.color_laser)
     if args.color_blanco:
@@ -284,8 +349,11 @@ def main() -> None:
     for nombre_foto, img in sat.leer_fotogramas(sat.elegir_serie(args.serie)):
         r = det.procesar(img, nombre_foto)
         resultados.append(r)
-        pos = "-" if r.x is None else (f"({r.x:7.1f},{r.y:7.1f}) dx={r.dx_arcsec:+6.1f}\" dy={r.dy_arcsec:+6.1f}\" "
-                                       f"snr={r.snr:5.1f} en_haz={r.en_haz} sat={r.saturado}")
+        pos = "-"
+        if r.x is not None:
+            d_az, d_el = sat.desvio_mount(r.x, r.y, img.shape[1], img.shape[0], cfg)
+            pos = (f"({r.x:7.1f},{r.y:7.1f}) dAz={d_az:+6.1f}\" dEl={d_el:+6.1f}\" "
+                   f"snr={r.snr:5.1f} en_haz={r.en_haz} sat={r.saturado}")
         hz = "-" if r.haz_xy is None else "({:.0f},{:.0f})".format(*r.haz_xy)
         print(f"f{r.fotograma:03d} {r.estado:11s} {pos} haz={hz}")
     if args.json:

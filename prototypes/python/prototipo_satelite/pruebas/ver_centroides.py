@@ -91,10 +91,12 @@ def dibujar_caso(camara: str, titulo: str, det, r, bruto, verdad) -> Image.Image
     puntos = r.centroides
     centro = verdad or puntos["ventana"]
     if camara == "RASA":
-        quieta, x0, y0, _ = det.ultima_imagen  # la imagen sobre la que se calcula el centroide
-        img, origen, paso, lejos, cerca = quieta, (x0, y0), 1, 8, 1.5
+        _, x0, y0, _ = det.ultima_imagen
+        # La imagen sobre la que se calcula el centroide: el fotograma actual, sin haz
+        actual = det.limpiar(det.rois[-1][0].astype(np.float32))
+        img, origen, paso, lejos, cerca = actual, (x0, y0), 1, 8, 1.5
     else:
-        img = np.median(np.stack(det.brutos), axis=0)
+        img = det.brutos[-1].astype(np.float32)  # fotograma actual
         img = (img[0::2, 0::2] + img[0::2, 1::2] + img[1::2, 0::2] + img[1::2, 1::2]) / 4  # 2x2 del mosaico
         origen, paso, lejos, cerca = (0.5, 0.5), 2, 45, 2.0
     # Solo el trozo necesario, para no recorrer la imagen entera.

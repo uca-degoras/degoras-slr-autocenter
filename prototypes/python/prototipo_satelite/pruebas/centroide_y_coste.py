@@ -133,7 +133,7 @@ def main() -> None:
 
     out = ["# Error de centroide, saturación y coste (sintéticas)\n\n",
            "Error en píxeles reales: mediana / percentil 95. `publicado` es el que entrega el detector "
-           "(RASA: `ventana`, o `cog` si está saturado; 585MC: `cog`).\n"]
+           "(`ventana` en las dos cámaras).\n"]
     for camara, c in PLAN.items():
         saturada = c["snr"][-1]
         out.append(f"\n## {camara} ({c['escala']}\"/px)\n\n| Método | Haz | Satélite | Fotogramas | "
