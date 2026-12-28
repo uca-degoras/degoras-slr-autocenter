@@ -106,8 +106,8 @@ en la punta salen unas 30 a 40 manchas y unos 32 ADU. Las brillantes de la sint�
 todos los trazos son iguales y rectos. `--saturate` satura de verdad una estrella.
 
 **Las tablas de E1 a E3 y E7 se obtuvieron con las sintéticas anteriores** (sin estrellas visibles y sin la posición
-`punta`). Para repetirlas tal cual hay que usar el código del commit `fd16b05`; con el actual salen otras series.
-**Las de E9 a E11 también son sin estrellas visibles:** se repiten con el commit `fd16d14`. Las sintéticas de la 585MC
+`punta`). Para repetirlas tal cual hay que usar el código del commit `98f13a1`; con el actual salen otras series.
+**Las de E9 a E11 también son sin estrellas visibles:** se repiten con el commit `80f8421`. Las sintéticas de la 585MC
 no tienen estrellas (`--num-stars 0`), ni antes ni ahora.
 
 La verdad de cada fotograma queda en `salida/ground_truth.json`. En la 585MC se usa `--camera 585MC`,
