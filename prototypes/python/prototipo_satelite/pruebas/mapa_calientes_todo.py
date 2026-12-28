@@ -28,6 +28,11 @@ def main() -> None:
     args = ap.parse_args()
 
     raiz = args.pinf / "Celestron"
+    if (raiz / "CapObj").is_dir():  # estructura del disco del ROA
+        raiz = raiz / "CapObj"
+    if not raiz.is_dir() or not any(sat.listar_series(s) for o in raiz.iterdir() if o.is_dir()
+                                    for s in o.iterdir() if s.is_dir()):
+        sys.exit(f"No hay series en {raiz}/<objetivo>/<sesión>/: no se toca el mapa.")
     extra: dict[str, list[list[Path]]] = {}
     for s in dr.buscar_series(args.pinf, args.sueltos):
         if s["cam"] == "Celestron" and s["tipo"] == "avi" and s["rutas"][0].parent == args.sueltos:

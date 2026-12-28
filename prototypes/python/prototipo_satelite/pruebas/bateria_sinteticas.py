@@ -22,19 +22,20 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import huella  # noqa: E402
 import menu_satelites as menu  # noqa: E402
 
-FOTOGRAMAS = 30
-DESDE = 12  # 'combinado' necesita este arranque; todos se puntúan sobre los mismos
+FOTOGRAMAS = menu.FOTOGRAMAS
+DESDE = menu.DESDE
 SEMILLAS = (102, 1, 2)
-POSICIONES = ("sin", "lejos", "cerca", "dentro")
+POSICIONES = ("sin", "lejos", "cerca", "dentro", "punta")
 PLAN = {
     "RASA": {
-        "algoritmos": menu.ALG_RASA, "tol": 3.0, "snr": (0, 4, 6, 8, 10, 15, 20),
+        "algoritmos": menu.ALG_RASA, "tol": menu.CAMARAS["RASA"]["tol"], "snr": (0, 4, 6, 8, 10, 15, 20),
         "tipos": {"normal": [], "cielo brillante": ["--sky-bg", "45"], "campo denso": ["--num-stars", "5000"]},
     },
     "585MC": {
-        "algoritmos": menu.ALG_585, "tol": 10.0, "snr": (0, 0.5, 1, 2, 4, 8),
+        "algoritmos": menu.ALG_585, "tol": menu.CAMARAS["585MC"]["tol"], "snr": (0, 0.5, 1, 2, 4, 8),
         "tipos": {"normal": [], "cielo brillante": ["--sky-bg", "90"], "mal seeing": ["--seeing", "4.0"]},
     },
 }
@@ -145,7 +146,7 @@ def escribir_excel(filas, destino: Path) -> None:
         ["SNR 0", "Serie sin satélite (control de falsos positivos)."],
         ["SNR", "Pico del satélite dividido por el ruido del fondo, tal como lo define el generador."],
         ["Posición del haz", "sin: no hay haz; lejos: haz a un lado; cerca: punta junto al satélite; "
-                             "dentro: el satélite está bajo el haz."],
+                             "dentro: el satélite está bajo el haz; punta: la punta sigue al satélite."],
         ["Fotogramas puntuados", f"Del {DESDE} al {FOTOGRAMAS - 1} de cada serie de {FOTOGRAMAS}."],
         ["Semillas", ", ".join(map(str, SEMILLAS))],
     ]
@@ -161,6 +162,7 @@ def main() -> None:
     args.salida.mkdir(parents=True, exist_ok=True)
 
     parcial = args.salida / "resultados.jsonl"
+    huella.comprobar(parcial.with_suffix(".huella"), parcial.exists())
     hechas = {}
     if parcial.exists():
         for linea in parcial.read_text(encoding="utf-8").splitlines():
