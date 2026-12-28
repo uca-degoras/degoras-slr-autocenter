@@ -85,9 +85,10 @@ python prototypes/python/prototipo_satelite/pruebas/generar_sinteticas_new.py --
 | Haz cerca / dentro / lejos | punta del haz en el satélite + (10, 45) / (0, −150) / (640, 45) |
 | Haz en la punta | `--beam-tip-offset 0 0` en lugar de `--beam-tip`: la punta sigue al satélite |
 
-**Estrellas de la RASA.** El brillo se ajustó a las series reales en seguimiento de una copia parcial (estrellas medidas
-a 5σ sobre el fondo): en las seis series de satélite, `posiciones_brillantes` encuentra entre 10 y 120 manchas por
-fotograma y el pico mediano sobre el fondo va de 20 a 60 ADU (156 en ETALON2). En la sintética sin haz o con el haz
+**Estrellas de la RASA.** El brillo se ajustó a las series reales en seguimiento. En las siete series PNG de satélite,
+`posiciones_brillantes` encuentra entre 10 y 120 manchas por fotograma y el pico mediano sobre el fondo (estrellas a 5σ)
+va de 21 a 67 ADU (159 en ETALON2). Se repite con `python $P/pruebas/medir_estrellas.py <PINF>/Celestron`.
+En la sintética sin haz o con el haz
 en la punta salen unas 30 a 40 manchas y unos 32 ADU. Las brillantes de la sintética tienen más flujo que las reales y
 todos los trazos son iguales y rectos. `--saturate` satura de verdad una estrella.
 

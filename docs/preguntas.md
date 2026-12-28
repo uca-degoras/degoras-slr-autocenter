@@ -1,6 +1,6 @@
 # Preguntas abiertas sobre la detección del satélite (issue #27)
 
-Fecha: 2026-12-27. Las posiciones son píxeles (x, y) del fotograma completo. La cámara RASA tiene 1,932″/px.
+Fecha: 2026-12-28. Las posiciones son píxeles (x, y) del fotograma completo. La cámara RASA tiene 1,932″/px.
 
 ## Para el ROA
 
@@ -30,7 +30,11 @@ Fecha: 2026-12-27. Las posiciones son píxeles (x, y) del fotograma completo. La
 10. **Offset entre la punta del haz y el objeto:** ¿de qué tamaño suele ser cuando disparan con offset?
 11. **Satélite en la punta del haz:** con el haz bien apuntado, el objeto queda bajo la punta. ¿Lo distinguen ustedes a
     ojo en la RASA en ese caso?
-12. **Satélite en sombra:** ¿se observan satélites que no reflejan luz solar? En la 585MC separamos el satélite del
+12. **La punta del haz satura en la RASA** y un objeto situado ahí no se ve ni en la imagen en bruto (serie
+    TERRASARX `2026-10-28_18_42_08Z`, fotogramas 65 a 100). ¿Se puede evitar con menos exposición o ganancia, o
+    atenuando el láser antes de la cámara? Eliminar el haz con un filtro no sirve sin más, porque su punta indica dónde
+    está el láser.
+13. **Satélite en sombra:** ¿se observan satélites que no reflejan luz solar? En la 585MC separamos el satélite del
     láser por el color, y eso necesita luz blanca.
-13. **Qué se espera del detector:** ¿hay un brillo mínimo o una precisión de centroide exigidos? ¿Es preferible que
+14. **Qué se espera del detector:** ¿hay un brillo mínimo o una precisión de centroide exigidos? ¿Es preferible que
     no dé ninguna posición a que dé una dudosa?
