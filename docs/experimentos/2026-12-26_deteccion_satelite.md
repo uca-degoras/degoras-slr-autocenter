@@ -183,7 +183,7 @@ en la punta salen unas 30 a 40 manchas y unos 32 ADU. Las brillantes de la sint�
 todos los trazos son iguales y rectos. `--saturate` satura de verdad una estrella.
 
 **Las tablas de E1 a E3 y E7 se obtuvieron con las sintéticas anteriores** (sin estrellas visibles y sin la posición
-`punta`). Para repetirlas tal cual hay que usar el código del commit `98f13a1`; con el actual salen otras series.
+`punta`). Para repetirlas tal cual hay que usar el código del commit `3dbb44c`; con el actual salen otras series.
 **E9, E10 y E11 se han repetido con estrellas visibles.** Las sintéticas de la 585MC
 no tienen estrellas (`--num-stars 0`), ni antes ni ahora.
 
@@ -291,7 +291,7 @@ Solo hay 3 series por combinación: diferencias pequeñas entre métodos no son 
 
 **E2 y E3 usan la variante de convolución** (`deteccion_convoluciones.py`), no `DetectorOrientado`: no prefiere la punta y,
 con el código actual, mide el centroide en el fotograma actual **sin quitar el haz**. Sus cifras no son las del método
-elegido y solo se repiten tal cual con el commit `98f13a1`.
+elegido y solo se repiten tal cual con el commit `3dbb44c`.
 
 ### E3. Umbral dentro del haz para `orientado` (80 series)
 
@@ -638,7 +638,7 @@ python prototypes/python/prototipo_satelite/satelite_orientado.py <PINF>/Celestr
 | `STAR_ALTAIR/2026-10-28_19_18_39Z` | lo sigue del 4 al 44 (inestable del 38 al 40), lo pierde en el 45 y no lo recupera |
 | `TERRASARX/2026-10-28_18_42_08Z` | salta a otro objeto en el 70 (E8) |
 
-Comparado con el detector anterior a estos cambios (commit `98f13a1`), mismo mapa de calientes:
+Comparado con el detector anterior a estos cambios (commit `3dbb44c`), mismo mapa de calientes:
 
 - **Las pérdidas no las causan los cambios nuevos:** las dos versiones pierden el objeto casi en el mismo fotograma
   (LAGEOS2 en el 33 antes y el 34 ahora; ALTAIR en el 44 y el 45).
