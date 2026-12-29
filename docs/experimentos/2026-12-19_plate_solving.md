@@ -64,7 +64,7 @@ Además, las imágenes no cubren todo tipo de cielos. No aparecen fotos con nube
 
 También usamos un número limitado de imágenes, por lo que el resultado puede verse sesgado a esta muestra y no ser representativo de las demás imagenes disponibles. 
 
-En cuánto a los métodos, solo contamos el tiempo del plate solving de las estrellas Fk5. Ignoramos la lectura del PNG ni la creación del índice.
+En cuanto a los métodos, solo contamos el tiempo del plate solving de las estrellas Fk5. Ignoramos la lectura del PNG ni la creación del índice.
 
 Por último, puntuar que las mediciones se realizan en un solo equipo, cuando dependen del número de hilos y del procesador (Intel i5-12600KF; 10 cores, 16 threads).
 
@@ -77,10 +77,10 @@ Una vez listo el entorno, con la base de estrellas y la carpeta images en su sit
 
 Para el tiempo de plate solving:
 
-1. Compilar y ejecutar el ctests al menos una vez (Como se muestra areriba). Así se crea el índice.
+1. Compilar y ejecutar el ctest al menos una vez (Como se muestra arriba). Así se crea el índice.
 2. Activar el script auxiliar con
 
-        -DEGORAS_BUILD_BENCH=ON
+        -DDEGORAS_BUILD_BENCH=ON
 
 3. Ejecutar
 
@@ -90,7 +90,7 @@ Para el tiempo de plate solving:
    
    clang
         
-        S:\bt\x64-mingw-clang-dynamic-release\degoras-slr-autocenter\clang64-dynamic-release\tests\bench\BM_SolveRasa.exe [repeticiones]
+        <DEVSYSTEM_BUILDTREES>\degoras-slr-autocenter\clang64-dynamic-release\prototypes\bench\BM_SolveRasa.exe [repeticiones]
    ucrt
         
-        S:\bt\x64-mingw-ucrt-dynamic-release\degoras-slr-autocenter\ucrt64-dynamic-release\tests\bench\BM_SolveRasa.exe [repeticiones]
+        <DEVSYSTEM_BUILDTREES>\degoras-slr-autocenter\clang64-dynamic-release\prototypes\bench\BM_SolveRasa.exe [repeticiones]
