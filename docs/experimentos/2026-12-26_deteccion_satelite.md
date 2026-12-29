@@ -1,9 +1,85 @@
 # Detección y centroide del satélite: métodos probados y cómo repetir las pruebas
 
-- **Issue:** #27 (Plan #14)
-- **Fecha:** 2026-12-26
+- **Fecha:** 2026-12-26 · **Autor:** Francisco Ramón Sáez Isnard · **Issue:** #27 (Plan #14)
+- **Pregunta:** ¿con qué método se detecta el satélite y se mide su centroide en las imágenes de la RASA y de la 585MC,
+  también con el haz láser en la imagen, y con qué error, falsos positivos, falsos negativos y coste?
+- **Resultado esperado:** no se fijó ninguno por adelantado.
 - **Estado:** en desarrollo
 - **Pruebas anteriores del detector base:** [2026-12-23_pruebas_satelite_estatico.md](2026-12-23_pruebas_satelite_estatico.md)
+
+Este resumen sigue la [plantilla](PLANTILLA.md). El detalle está en las secciones numeradas, con una prueba por apartado
+(E1 a E14).
+
+## Técnica
+
+- **585MC (`colores`, `satelite_585.py`):** separa el satélite del láser por el color; el color del láser se estima en
+  cada fotograma a partir del haz (E14).
+- **RASA (`orientado`, `satelite_orientado.py`):** detector de objetos compactos sobre la mediana temporal
+  (`satelite_estatico.py`), con un paso previo que quita el haz con un top-hat lineal orientado y preferencia por su
+  punta (E9).
+- **Centroide (las dos):** en ventana (`ventana`), sobre el fotograma actual (E10).
+
+## Parámetros
+
+| Parámetro | RASA | 585MC |
+|---|---|---|
+| Fotogramas de la mediana temporal | 5 | 3 |
+| Umbral de detección (SNR de pico) | 5; dentro del haz, 7 | 5 (haz: 6) |
+| Fotogramas para confirmar | 3 | 3 |
+| Puerta de seguimiento | 8 px | 6 px de trabajo |
+| Haz: segmento del top-hat, orientaciones | 9 px, 5 | — |
+| Haz: razón de ejes mínima, distancia preferente a la punta | 1,4; 15 px | — |
+| Color del láser (R/G, B/G) | — | estimado; si no se puede, 0,10 y 0,20 |
+| Tolerancia de acierto en sintéticas | 3 px | 10 px (15 px en E7 y E11) |
+
+## Datos usados
+
+- **Sintéticas:** `pruebas/generar_sinteticas_new.py`, con semillas y opciones en cada prueba (apartado 4).
+- **Reales:** series del ROA del 28/10 y el 5/11 (nombres de las carpetas), RASA-8 + ASI2600MM y SFEL + ASI585MC. No
+  están en el repositorio (apartado 3).
+
+## Métrica
+
+Verdaderos y falsos positivos y negativos por fotograma, y error de centroide en píxeles reales (mediana y percentil
+95), contra la verdad del generador (apartado 4). En fotos reales no hay verdad: se cuentan fotogramas confirmados,
+dispersión y temblor de la posición.
+
+## Resultado
+
+| Caso (sintéticas, salvo la última fila) | RASA `orientado` | 585MC `colores` |
+|---|---|---|
+| Detección / falsas alarmas | 72,7 % / 0 % (E9) | 90,9 % / 0 % con color de haz fijo; 89,6 % / 0 % variable (E14) |
+| Error mediano de centroide, satélite quieto sin haz | 0,12 px = 0,23″ (E11) | 0,41 px = 0,03″ (E11) |
+| Saturación marcada | 268 de 276; los 8 restantes no saturaban (E11) | 288 de 288 (E11) |
+| Fotos de satélite, fotogramas confirmados | 4.968 de 7.378 (E5) | sin total; ver E14 |
+
+Las cifras de detección de las dos cámaras son de baterías distintas y no se pueden comparar entre sí.
+
+## Comparación con lo esperado
+
+No se fijó un resultado esperado. Lo que no salió como se suponía: el color fijo del láser en la 585MC (E14), las
+sintéticas sin estrellas visibles (apartado 8) y el temblor del centroide en fotos reales (E13).
+
+## Coste por fotograma
+
+En Python, un proceso, sin lectura de disco, en un equipo de 16 hilos (E11): RASA `orientado`, 470 ms sin haz y 562 ms
+con haz; 585MC `colores`, 952 y 966 ms. Los 100 ms son el objetivo de la versión en C++, con la que no se ha medido
+(toolchain ucrt64/clang64: no se aplica).
+
+## Decisión
+
+`colores` en la 585MC y `orientado` en la RASA, **en desarrollo**. La tabla completa, con lo descartado y el motivo,
+está en el [apartado 1](#1-decisión).
+
+## Limitaciones
+
+Sin posiciones reales no se mide el acierto en fotos reales. La RASA pierde el objeto en la punta saturada del haz. El
+resto, en los apartados [7](#7-límites-y-trabajo-pendiente) y [8](#8-problemas-conocidos-revisión-del-2712).
+
+## Cómo repetirlo
+
+Preparación en el [apartado 3](#3-preparación), un comando por prueba en el [apartado 5](#5-pruebas) y uso de los
+detectores en el [apartado 6](#6-cómo-usar-los-métodos-elegidos).
 
 ## 1. Decisión
 
