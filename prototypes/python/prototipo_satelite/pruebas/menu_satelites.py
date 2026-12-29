@@ -376,7 +376,7 @@ MENU = [
     ("Comparar algoritmos en sintéticas (tabla por SNR y posición del haz)", op_comparar),
     ("Informe de la RASA sobre todas las series reales", op_informe_rasa),
     ("Detector 585 sobre todas las series reales", op_585_todas),
-    ("Marcar detecciones en imágenes (detector nuevo o antiguo)", op_marcar),
+    ("Marcar detecciones en imágenes (satelite_estatico.py)", op_marcar),
     ("Tests del código (unitarios, centroide, batería)", op_tests),
     ("Reconstruir el mapa de píxeles calientes de la RASA", op_calientes),
 ]
