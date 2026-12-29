@@ -9,7 +9,8 @@ píxel se descompone la señal R, G, B en dos luces:
     G =    blanco +    laser
     B = bw*blanco + bl*laser
 
-(rw, bw) es el color de la luz blanca y (rl, bl) el del láser, ambos relativos al verde. Con tres
+(rw, bw) es el color de la luz blanca y (rl, bl) el del láser, ambos relativos al verde. El del láser
+se estima en cada fotograma a partir del propio haz (estimar_color_laser). Con tres
 ecuaciones y dos incógnitas se resuelve por mínimos cuadrados. Fuera del haz se busca en la
 luminancia (R+G+B)/3, que tiene menos ruido; dentro del haz, en el mapa de luz blanca.
 
@@ -34,7 +35,7 @@ import argparse
 import json
 import math
 from collections import deque
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -55,7 +56,9 @@ class Config585:
     saturacion: float | None = None  # valor de píxel saturado; None: según el formato
     centro_busqueda: tuple[float, float] | None = None  # px reales; None: centro del diafragma de campo
     color_blanco: tuple[float, float] = (1.10, 1.00)  # (R/G, B/G)
-    color_laser: tuple[float, float] = (0.10, 0.20)
+    color_laser: tuple[float, float] = (0.10, 0.20)  # si no hay haz o la estimación sale fuera de rango
+    estimar_color: bool = True
+    rango_color_laser: tuple[float, float] = (-0.02, 0.45)  # estimación admisible
     # Diafragma de campo, en fracciones del ancho/alto (igual que en el generador)
     campo_cx: float = 0.5125
     campo_cy: float = 0.5278
@@ -162,6 +165,33 @@ def sin_haz(rgb: np.ndarray, campo: np.ndarray, cfg: Config585) -> tuple[np.ndar
     return np.zeros(campo.shape, bool), None
 
 
+def estimar_color_laser(rgb: np.ndarray, haz: np.ndarray, campo: np.ndarray,
+                        cfg: Config585) -> tuple[float, float] | None:
+    """(R/G, B/G) del láser: pendiente de R y de B frente a G en el haz y su alrededor.
+
+    La ordenada del ajuste absorbe el fondo. Se descartan en cada vuelta los píxeles con luz que
+    no es del láser (satélite, estrellas). None si algún color sale fuera de cfg.rango_color_laser.
+    """
+    zona = ndimage.binary_dilation(haz, iterations=8) & campo
+    if zona.sum() < cfg.min_area_haz:
+        return None
+    suave = [ndimage.gaussian_filter(c.astype(np.float32), 1.0)[zona] for c in rgb]
+    g = suave[1]
+    pendientes = []
+    for v in (suave[0], suave[2]):
+        usar = np.ones(v.size, bool)
+        for _ in range(4):
+            a, b = np.polyfit(g[usar], v[usar], 1)
+            resto = v - (a * g + b)
+            s = 1.4826 * np.median(np.abs(resto - np.median(resto))) + 1e-3
+            usar = (resto < 2.5 * s) & (resto > -4 * s)
+        pendientes.append(float(a))
+    bajo, alto = cfg.rango_color_laser
+    if not all(bajo <= a <= alto for a in pendientes):
+        return None
+    return max(pendientes[0], 0.0), max(pendientes[1], 0.0)
+
+
 def centroide_actual(raw: np.ndarray, x: float, y: float, radio: int, en_haz: bool, cfg: Config585,
                      previos: list[np.ndarray] | None = None) -> tuple[dict, float]:
     """Centroides en el fotograma actual a media resolución, en una ventana alrededor de (x, y).
@@ -231,6 +261,11 @@ class Detector585:
 
         haz, centro_haz = self.localizar_haz(rgb, campo, cfg)
         res.haz_visto, res.haz_xy = centro_haz is not None, centro_haz
+        if cfg.estimar_color and centro_haz is not None:
+            estimado = estimar_color_laser(rgb, haz, campo, cfg)
+            if estimado is not None:
+                cfg = replace(cfg, color_laser=estimado)  # solo para este fotograma
+        self.color_laser = cfg.color_laser
         yy, xx = np.mgrid[:rgb.shape[1], :rgb.shape[2]]
         for x, y, r in self.regiones:
             haz |= np.hypot(xx - x / ESCALA, yy - y / ESCALA) <= r / ESCALA
@@ -341,7 +376,7 @@ def main() -> None:
     if args.centro:
         cfg.centro_busqueda = tuple(args.centro)
     if args.color_laser:
-        cfg.color_laser = tuple(args.color_laser)
+        cfg.color_laser, cfg.estimar_color = tuple(args.color_laser), False
     if args.color_blanco:
         cfg.color_blanco = tuple(args.color_blanco)
     det = Detector585(cfg, [tuple(r) for r in args.haz or []])

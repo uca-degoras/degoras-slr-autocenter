@@ -25,6 +25,7 @@ sys.path.insert(0, str(AQUI))
 
 import pruebas_reales_rasa as reales  # noqa: E402
 import satelite_585 as s585  # noqa: E402
+import satelite_orientado as so  # noqa: E402
 
 rc, sat, conv = reales.rc, reales.sat, reales.conv
 
@@ -159,8 +160,12 @@ class Ejecutor:
         self.camara = camara
         self.dets = {}
         for a in algoritmos:
-            if camara == "585MC":
+            if camara == "585MC" and a == "colores_fijo":  # color del láser fijo, como antes de estimarlo
+                self.dets[a] = s585.Detector585(s585.Config585(estimar_color=False))
+            elif camara == "585MC":
                 self.dets[a] = s585.Detector585(localizar_haz=s585.sin_haz if a == "luminancia" else None)
+            elif a == "detector":  # DetectorOrientado, el elegido (no la variante de convolución)
+                self.dets[a] = so.DetectorOrientado(sat.Config(), calientes)
             elif a == "combinado":
                 self.dets[a] = rc.DetectorCombinado(k_haz, calientes=calientes)
             else:

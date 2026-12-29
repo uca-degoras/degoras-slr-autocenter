@@ -38,3 +38,8 @@ Fecha: 2026-12-28. Las posiciones son píxeles (x, y) del fotograma completo. La
     láser por el color, y eso necesita luz blanca.
 14. **Qué se espera del detector:** ¿hay un brillo mínimo o una precisión de centroide exigidos? ¿Es preferible que
     no dé ninguna posición a que dé una dudosa?
+15. **Si se pierde el satélite y aparece otro objeto,** hoy el detector se engancha a él y lo publica como válido
+    (serie TERRASARX, fotograma 70). ¿Qué debe hacer: seguir con el nuevo, mantener la última posición sin dar medida,
+    o avisar y esperar al operador?
+16. **¿A qué velocidad se mueve el satélite en la imagen** durante el seguimiento, normalmente y como máximo? En
+    sintéticas, a 1 píxel por fotograma y sin saturar, en la RASA casi deja de detectarse.

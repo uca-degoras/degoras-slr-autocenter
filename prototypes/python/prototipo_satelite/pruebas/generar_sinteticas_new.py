@@ -96,6 +96,9 @@ def parsear():
     parser.add_argument("--satellite-vel", type=float, nargs=2,
                         metavar=("VX", "VY"), default=[2.0, -1.0],
                         help="Velocidad del satélite en px/fotograma")
+    parser.add_argument("--laser-leak-range", type=float, nargs=2, metavar=("MIN", "MAX"),
+                        help="585MC: fracción del láser en R y en B respecto a G, sorteada por serie en este "
+                             "rango (cada una por separado) con ±0.02 entre fotogramas; sin la opción, 0.05")
     parser.add_argument("--laser-beam", action="store_true", help="Incluir traza del haz láser")
     parser.add_argument("--beam-style", type=str, default="auto", choices=["auto", "cone", "line"],
                         help="Modelo del haz: auto (cono en RASA, línea en 585MC), cone o line")
@@ -312,7 +315,7 @@ def make_field_stop_mask(width, height):
     return mask.astype(np.float32), info
 
 
-def apply_bayer_rggb(sky_bg, objects_layer, laser_layer, dark_level, field_mask=None):
+def apply_bayer_rggb(sky_bg, objects_layer, laser_layer, dark_level, field_mask=None, fuga=(0.05, 0.05)):
     """Combina cielo, objetos (estrellas/satélite) y láser verde en mosaico Bayer RGGB.
 
     Respeta el balance de color observado en la ASI585MC Pro (el fondo suele tener
@@ -338,10 +341,10 @@ def apply_bayer_rggb(sky_bg, objects_layer, laser_layer, dark_level, field_mask=
         laser_masked = laser_layer
 
     # RGGB: fila par -> R (col par), G (col impar); fila impar -> G (col par), B (col impar)
-    bayer[0::2, 0::2] = scene_r[0::2, 0::2] + np.float32(0.05) * laser_masked[0::2, 0::2]
+    bayer[0::2, 0::2] = scene_r[0::2, 0::2] + np.float32(fuga[0]) * laser_masked[0::2, 0::2]
     bayer[0::2, 1::2] = scene_g[0::2, 1::2] + laser_masked[0::2, 1::2]
     bayer[1::2, 0::2] = scene_g[1::2, 0::2] + laser_masked[1::2, 0::2]
-    bayer[1::2, 1::2] = scene_b[1::2, 1::2] + np.float32(0.05) * laser_masked[1::2, 1::2]
+    bayer[1::2, 1::2] = scene_b[1::2, 1::2] + np.float32(fuga[1]) * laser_masked[1::2, 1::2]
     return bayer
 
 
@@ -506,7 +509,13 @@ def main():
         "frames": [],
     }
 
+    # Color del haz: generador de azar aparte, para no cambiar el resto de la imagen.
+    rng_haz = np.random.default_rng([args.seed, 532])
+    fuga_serie = None if args.laser_leak_range is None else rng_haz.uniform(*args.laser_leak_range, size=2)
+
     for idx in range(args.num_frames):
+        fuga = (0.05, 0.05) if fuga_serie is None else tuple(
+            float(v) for v in np.clip(fuga_serie + rng_haz.uniform(-0.02, 0.02, size=2), 0.0, None))
         objects_layer = np.zeros((height, width), dtype=np.float32)
         laser_layer = np.zeros((height, width), dtype=np.float32)
 
@@ -605,6 +614,7 @@ def main():
                 sky_bg, objects_layer, laser_layer,
                 dark_level=float(profile["brightness"]),
                 field_mask=field_mask,
+                fuga=fuga,
             )
         else:
             combined = np.float32(sky_bg) + objects_layer + laser_layer
@@ -627,6 +637,7 @@ def main():
             "saturated_pixels": int(np.sum(quantized == max_adu)),
             "satellite": sat_info,
             "laser_beam": beam_info,
+            "laser_leak_rb": [round(v, 4) for v in fuga] if profile["bayer"] == "RGGB" else None,
             "stars": stars_info,
         })
 

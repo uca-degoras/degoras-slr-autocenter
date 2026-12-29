@@ -41,9 +41,23 @@ PLAN = {
 }
 
 
+# Con --haz-variable (solo 585MC): los mismos tipos de imagen, con el color del haz sorteado en cada serie.
+# El rango es un supuesto: en las fotos reales no se ha podido medir con fiabilidad.
+FUGA_HAZ = (0.05, 0.35)
+VARIABLE = ", haz variable"
+ALG_VARIABLE = ["colores_fijo", *menu.ALG_585]  # antes y después de estimar el color, sobre las mismas imágenes
+
+
+def algoritmos(camara: str, tipo: str) -> list[str]:
+    return ALG_VARIABLE if tipo.endswith(VARIABLE) else PLAN[camara]["algoritmos"]
+
+
 def orden_generador(camara: str, tipo: str, haz: str, snr: float, semilla: int) -> list[str]:
     base = menu.argumentos_generador(camara, snr, haz, FOTOGRAMAS, semilla)
-    return base + PLAN[camara]["tipos"][tipo]  # argparse se queda con el último valor repetido
+    extra = PLAN[camara]["tipos"][tipo.removesuffix(VARIABLE)]
+    if tipo.endswith(VARIABLE):
+        extra = extra + ["--laser-leak-range", *map(str, FUGA_HAZ)]
+    return base + extra  # argparse se queda con el último valor repetido
 
 
 def clasificar(confirmado: bool, p, verdad, tol: float):
@@ -62,7 +76,7 @@ def una_serie(tarea, buscar_estrellas=None):
     subprocess.run([sys.executable, str(menu.GENERADOR), *args, "--out-dir", str(carpeta)],
                    check=True, capture_output=True)
     verdad = json.loads((carpeta / "ground_truth.json").read_text(encoding="utf-8"))["frames"]
-    ejecutor = menu.Ejecutor(camara, PLAN[camara]["algoritmos"], False, buscar_estrellas=buscar_estrellas)
+    ejecutor = menu.Ejecutor(camara, algoritmos(camara, tipo), False, buscar_estrellas=buscar_estrellas)
     filas = []
     for i, (_, img) in enumerate(menu.fotogramas_de(carpeta)):
         marcas = ejecutor.procesar(img)
@@ -120,7 +134,7 @@ def escribir_excel(filas, destino: Path) -> None:
         g = defaultdict(list)
         for f in filas:
             g[tuple(f[i] for i in indices)].append(f)
-        orden_alg = menu.ALG_RASA + menu.ALG_585
+        orden_alg = menu.ALG_RASA + ["colores_fijo"] + menu.ALG_585
 
         def clave(k):
             return tuple(orden_alg.index(v) if v in orden_alg else POSICIONES.index(v) if v in POSICIONES else v
@@ -158,11 +172,16 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Batería sintética con tabla Excel.")
     ap.add_argument("salida", type=Path)
     ap.add_argument("--procesos", type=int, default=8)
+    ap.add_argument("--camaras", nargs="+", choices=list(PLAN), default=list(PLAN))
+    ap.add_argument("--haz-variable", action="store_true", help="585MC: color del haz distinto en cada serie")
     args = ap.parse_args()
+    if args.haz_variable and args.camaras != ["585MC"]:
+        ap.error("--haz-variable solo se usa con --camaras 585MC")
+    sufijo = VARIABLE if args.haz_variable else ""
     args.salida.mkdir(parents=True, exist_ok=True)
 
     parcial = args.salida / "resultados.jsonl"
-    huella.comprobar(parcial.with_suffix(".huella"), parcial.exists())
+    huella.comprobar(parcial.with_suffix(".huella"), parcial.exists(), camaras=args.camaras, variable=args.haz_variable)
     hechas = {}
     if parcial.exists():
         for linea in parcial.read_text(encoding="utf-8").splitlines():
@@ -170,9 +189,9 @@ def main() -> None:
             hechas[d["clave"]] = d["filas"]
 
     with tempfile.TemporaryDirectory() as temporal:
-        tareas = [(c, t, h, q, s, temporal) for c, plan in PLAN.items() for t in plan["tipos"]
-                  for h in POSICIONES for q in plan["snr"] for s in SEMILLAS
-                  if f"{c}|{t}|{h}|{q:g}|{s}" not in hechas]
+        tareas = [(c, t + sufijo, h, q, s, temporal) for c in args.camaras for t in PLAN[c]["tipos"]
+                  for h in POSICIONES for q in PLAN[c]["snr"] for s in SEMILLAS
+                  if f"{c}|{t + sufijo}|{h}|{q:g}|{s}" not in hechas]
         print(f"{len(tareas)} series por hacer, {len(hechas)} ya hechas", flush=True)
         fallos = []
         with ProcessPoolExecutor(args.procesos) as ex, parcial.open("a", encoding="utf-8") as out:
@@ -194,8 +213,8 @@ def main() -> None:
     todas.sort(key=lambda f: (f[0], f[1], f[2], POSICIONES.index(f[3]), f[4], f[5], f[6]))
     destino = args.salida / "tabla_sinteticas.xlsx"
     escribir_excel(todas, destino)
-    for camara, plan in PLAN.items():
-        for alg in plan["algoritmos"]:
+    for camara in args.camaras:
+        for alg in algoritmos(camara, camara + sufijo):
             vp, vn, fp, fn, total, con, det, fa = cuenta([f for f in todas if f[0] == camara and f[1] == alg])
             print(f"{camara:6s} {alg:11s} VP={vp:5d} VN={vn:5d} FP={fp:5d} FN={fn:5d} det={det:.1%} falsas={fa:.1%}")
     print(f"Excel: {destino}  ({len(fallos)} series fallidas)")

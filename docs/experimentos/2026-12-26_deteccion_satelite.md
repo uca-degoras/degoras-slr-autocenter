@@ -9,8 +9,8 @@
 
 | Cámara | Método | Decisión | Motivo | Prueba |
 |---|---|---|---|---|
-| 585MC | `colores` | **Elegido** | 90 % de detección sin falsas alarmas en sintéticas | E1 |
-| 585MC | `luminancia` | Referencia | Menos detección (75 %) y con falsas alarmas (5 %). En fotos reales da casi lo mismo que `colores` | E1, E4 |
+| 585MC | `colores`, con el color del láser estimado en cada fotograma | **Elegido** | En sintéticas, 90,9 % de detección y 1 falsa alarma en 4.860 fotogramas con el haz de color fijo; 89,6 % y ninguna con el color variable. En fotos reales no se ha podido comprobar la mejora | E14 |
+| 585MC | `luminancia` | Referencia | Menos detección (57 a 58 %) y más falsas alarmas (5,4 a 6,4 %): no ve el satélite dentro del haz. En la pasada antigua de fotos reales daba casi lo mismo que `colores` | E4, E14 |
 | RASA | `orientado`, SNR 7 en el haz | **Elegido, en desarrollo** | En sintéticas antiguas (casi sin estrellas visibles, apartado 8), más detección y menos falsas alarmas que `actual`, con el umbral elegido en E3 sobre las mismas series que lo puntúan. Falla con el objeto en la punta saturada del haz. En fotos reales no se puede medir el acierto | E3, E5, E8, E9 |
 | RASA | `actual` (`satelite_estatico.py`) | Base y referencia | `orientado` es este mismo detector con un paso previo | E1 a E5 |
 | RASA | `resta` | Descartado | No mejora de forma clara a `actual`: 9 puntos más de detección y 1,7 % de falsas alarmas en E1; la misma detección y el triple de falsas alarmas en E2 | E1, E2 |
@@ -26,16 +26,16 @@
 | Técnica | `ventana` | **Elegida** | Menos error que `cog`; es la de `measureSpot` de `dpot` | E7, E11 |
 | Técnica | `gauss` | No elegida | Error parecido al de `ventana` | E7, E11 |
 | Técnica | `cog` | Descartada | La de más error | E7, E11 |
-| Imagen | fotograma actual | **Elegida** | Sin el retraso de la mediana con el satélite en movimiento. Algo peor si está quieto | E10 |
+| Imagen | fotograma actual | **Elegida, por confirmar** | Sin el retraso de la mediana con el satélite en movimiento. Peor si está quieto, y en fotos reales tiembla más | E10, E13 |
 | Imagen | mediana temporal | Descartada para medir (sigue para detectar) | Va por detrás del satélite: 0,9 a 6,7 px según velocidad | E10 |
-| Imagen | resta de fotogramas | Descartada | Borra al satélite quieto y en la 585MC yerra 10 a 23 px | E10 |
+| Imagen | resta de fotogramas | Descartada | Borra al satélite quieto y en la 585MC yerra 9 a 23 px | E10 |
 
 **«Elegido» no significa resuelto.** En fotos reales no hay posición verdadera, así que la elección de la RASA se apoya
 en sintéticas.
 
-**Atención:** las cifras sintéticas de la RASA, incluidas las de E9 a E11 (top-hat y centroide), se obtuvieron casi sin
-estrellas visibles. El generador ya está corregido, pero las pruebas no se han repetido: ver el
-[apartado 8](#8-problemas-conocidos-revisión-del-2712). Las sintéticas de la 585MC no tienen ninguna estrella.
+**Atención:** las cifras sintéticas de la RASA de E1 (primera tabla), E2, E3 y E7 se obtuvieron casi sin estrellas
+visibles (E9, E10, E11 y la repetición de E1 ya las llevan): ver el [apartado 8](#8-problemas-conocidos-revisión-del-2712). Las sintéticas de
+la 585MC no tienen ninguna estrella.
 
 ## 2. Ficheros
 
@@ -46,6 +46,7 @@ En `prototypes/python/prototipo_satelite/`:
 | `satelite_orientado.py` | Método elegido para la RASA |
 | `satelite_585.py` | Método elegido para la 585MC (`colores`) |
 | `satelite_estatico.py` | Detector base y lector de PNG, FIT y AVI |
+| `pruebas/temblor_centroide.py` | Temblor del centroide en series reales (E13) |
 | `marcar_detecciones.py` | Guarda los fotogramas con las detecciones de `satelite_estatico.py` |
 | `test_satelite_estatico.py`, `evaluar_sinteticas.py` | Tests del detector base |
 | `test_satelite_orientado.py`, `test_satelite_585.py` | Tests de los métodos elegidos |
@@ -107,12 +108,26 @@ todos los trazos son iguales y rectos. `--saturate` satura de verdad una estrell
 
 **Las tablas de E1 a E3 y E7 se obtuvieron con las sintéticas anteriores** (sin estrellas visibles y sin la posición
 `punta`). Para repetirlas tal cual hay que usar el código del commit `98f13a1`; con el actual salen otras series.
-**Las de E9 a E11 también son sin estrellas visibles:** se repiten con el commit `80f8421`. Las sintéticas de la 585MC
+**E9, E10 y E11 se han repetido con estrellas visibles.** Las sintéticas de la 585MC
 no tienen estrellas (`--num-stars 0`), ni antes ni ahora.
 
 La verdad de cada fotograma queda en `salida/ground_truth.json`. En la 585MC se usa `--camera 585MC`,
 `--satellite-pos 1968 1140`, `--satellite-vel 2 -1`, `--num-stars 0` y `--laser-snr 60`; los desplazamientos del haz
 son (450, −200) cerca, (0, −200) dentro y (900, −200) lejos.
+
+**Color del haz en la 585MC.** Las sintéticas de E1, E7, E10 y E11 dan al haz verde siempre el mismo color: el láser se
+cuela en rojo y en azul con un 0,05 de lo que da en verde. Con eso no se veía un fallo del detector (E14). Desde el
+29/12 el generador admite `--laser-leak-range MIN MAX`: sortea en cada serie la fracción de rojo y, por separado, la de
+azul (semilla `[semilla, 532]`), la varía ±0,02 de un fotograma a otro y la guarda en `ground_truth.json`
+(`laser_leak_rb`). Sin la opción las imágenes son idénticas píxel a píxel a las de antes. Se usa con
+
+```
+python prototypes/python/prototipo_satelite/pruebas/bateria_sinteticas.py <carpeta_salida> --camaras 585MC --haz-variable --procesos 5
+```
+
+**El rango, 0,05 a 0,35, es un supuesto.** En las fotos reales el color del haz no se ha podido medir con fiabilidad: el
+haz es débil (10 a 23 niveles en verde) y el degradado del fondo llega a dar valores negativos, imposibles. El estimador
+de `pruebas/color_haz.py` solo acierta en sintéticas sin satélite.
 
 **Puntuación.** Se cuentan los fotogramas 12 a 29 de cada serie:
 
@@ -153,6 +168,31 @@ de aquí no es válida. `combinado`, que lo usa dentro del haz, no se ha repetid
 sí: además de la posición del satélite cambian el arreglo del haz lejos, los SNR y los tipos de imagen. Las sintéticas de la 585MC
 favorecen a la separación por colores (sin estrellas y con colores ideales).
 
+**Repetida el 28/12** con las sintéticas con estrellas visibles, el haz en la punta (585 series) y el centroide en el
+fotograma actual. Cambian varias cosas a la vez: la diferencia con la tabla anterior no se puede atribuir a una sola.
+
+| Cámara y método | Detección | Falsas alarmas |
+|---|---|---|
+| RASA `actual` | 34,0 % | 0,1 % |
+| RASA `resta` | 41,6 % | 6,3 % |
+| RASA `dog` | 48,1 % | 19,5 % |
+| RASA `hessiano` | 66,8 % | 8,2 % |
+| RASA `combinado` | 49,5 % | 25,1 % |
+| 585MC `colores` | 78,6 % | 2,4 % |
+| 585MC `luminancia` | 57,7 % | 6,4 % |
+
+| Posición del haz | RASA `actual`, detección / falsas | 585MC `colores`, detección / falsas |
+|---|---|---|
+| sin haz | 80,8 % / 0 % | 96,3 % / 0 % |
+| lejos | 59,2 % / 0 % | 97,2 % / 0 % |
+| cerca | 29,8 % / 0 % | 95,7 % / 0 % |
+| dentro | 0 % / 0 % | 60,2 % / 0,1 % |
+| en la punta | 0 % / 0,6 % | 51,3 % / 11,9 % |
+
+Las falsas alarmas de `colores` salen casi todas del satélite en la punta del haz. **E1 no incluye el método elegido
+para la RASA** (`DetectorOrientado`): se mide en E9. Las sintéticas de la 585MC siguen sin estrellas. **Las filas de
+`colores` son del código anterior a E14.**
+
 ### E2. Kernels con el satélite descentrado (60 series)
 
 ```
@@ -172,6 +212,10 @@ Semillas 102, 1 y 2. Satélite sorteado hasta 150 px del centro. Incluye el arre
 | `orientado` sin umbral extra | 70,4 % | 13,3 % |
 
 Solo hay 3 series por combinación: diferencias pequeñas entre métodos no son significativas.
+
+**E2 y E3 usan la variante de convolución** (`deteccion_convoluciones.py`), no `DetectorOrientado`: no prefiere la punta y,
+con el código actual, mide el centroide en el fotograma actual **sin quitar el haz**. Sus cifras no son las del método
+elegido y solo se repiten tal cual con el commit `98f13a1`.
 
 ### E3. Umbral dentro del haz para `orientado` (80 series)
 
@@ -225,6 +269,9 @@ Revisión visual de Francisco Ramón Sáez:
 python prototypes/python/prototipo_satelite/pruebas/detecciones_reales_orientado.py <PINF> <SUELTOS> <salida> --algoritmos actual orientado
 ```
 
+En esta pasada «orientado» es la variante de convolución. Para medir `DetectorOrientado` se usa
+`--algoritmos actual detector`.
+
 44 series, 8.700 fotogramas, sin el arreglo del haz lejos. `satelite_orientado.py` lo incluye desde el 27/12, así que
 estas cifras no son las del script actual en las series con el haz lejos de la zona central.
 
@@ -242,6 +289,21 @@ en fotos. Fallos y dudas de `orientado` encontrados:
   la deforma, se descarta por alargada y el detector se engancha a otro punto en (3110, 2054).
 - **TERRASARX: dos objetos.** Uno en la punta del haz (3084, 2066), que casi desaparece con la resta, y otro a su
   izquierda (3038, 2069), que es el marcado. No sabemos cuál es el objetivo.
+
+**Repetida el 29/12 con `DetectorOrientado`** (`--algoritmos actual detector`), el método elegido y el código actual.
+44 series; los totales salen del informe.
+
+| Series | Fotogramas | Confirmados por `actual` | Confirmados por `detector` |
+|---|---|---|---|
+| 25 de satélite | 7.378 | 2.243 | 4.968 |
+| 19 de estrella | 1.322 | 1.018 | 1.034 |
+
+Sigue sin medir el acierto. A revisar, comparando posiciones y dispersión del informe:
+
+- **STAR_DENEB `19_12` (vídeo): `detector` es peor.** Dispersión de 43 px frente a 1,9 px de `actual`.
+- **STAR_SALM `22_25_16Z` y `22_26_04Z`:** `detector` marca unos 5 px a la izquierda de `actual`, sobre una estrella.
+- **TERRASARX:** cada uno sigue un objeto distinto (x ≈ 3083 frente a 3041), ver E8.
+- STAR_ALTAIR `19_18_39Z`, el fallo anotado arriba, ya no aparece: los dos marcan (3057, 2113).
 
 ### E6. Mapa de píxeles calientes
 
@@ -364,28 +426,28 @@ Cambios en `satelite_orientado.py` respecto al método medido en E1 a E8:
 python prototypes/python/prototipo_satelite/pruebas/barrido_haz.py <salida.jsonl> --semillas 31 32 33 --modo final
 ```
 
-255 series, satélite a 3 px o menos, K_HAZ = 7. `anterior` es la resta a lo largo del eje, sin exigir región alargada,
+255 series con estrellas visibles (repetida el 29/12), satélite a 3 px o menos, K_HAZ = 7. `anterior` es la resta a lo largo del eje, sin exigir región alargada,
 sin preferencia por la punta y con el centroide sobre la mediana.
 
 | Método | Detección | Falsas alarmas | Falsas sin satélite | Error mediano |
 |---|---|---|---|---|
-| `anterior` | 68,5 % | 2,8 % | 8,3 % | 0,89 px |
-| actual | 72,4 % | 0 % | 0 % | 0,12 px |
+| `anterior` | 67,9 % | 2,7 % | 7,8 % | 0,89 px |
+| actual | 72,7 % | 0 % | 0 % | 0,12 px |
 
 Detección / falsas alarmas (%) según la posición del satélite respecto al haz y el `--laser-snr`:
 
 | Método | Satélite | 8 | 20 | 40 | 75 |
 |---|---|---|---|---|---|
-| `anterior` | en la punta | 0 / 17 | 0 / 2 | 0 / 0 | 0 / 0 |
-| `anterior` | dentro | 77 / 9 | 87 / 1 | 56 / 0 | 51 / 0 |
-| `anterior` | cerca | 89 / 20 | 100 / 0 | 100 / 0 | 98 / 0 |
-| actual | en la punta | 35 / 0 | 18 / 0 | 0 / 0 | 0 / 0 |
-| actual | dentro | 88 / 0 | 80 / 0 | 66 / 0 | 49 / 0 |
-| actual | cerca | 96 / 0 | 100 / 0 | 100 / 0 | 100 / 0 |
+| `anterior` | en la punta | 0 / 13 | 0 / 0 | 0 / 1 | 0 / 0 |
+| `anterior` | dentro | 75 / 14 | 83 / 0 | 71 / 0 | 44 / 1 |
+| `anterior` | cerca | 90 / 18 | 94 / 0 | 98 / 0 | 97 / 0 |
+| actual | en la punta | 41 / 0 | 23 / 0 | 0 / 0 | 0 / 0 |
+| actual | dentro | 89 / 0 | 75 / 0 | 66 / 0 | 53 / 0 |
+| actual | cerca | 94 / 0 | 99 / 0 | 100 / 0 | 99 / 0 |
 
 Con el haz lejos, los dos dan 99 a 100 %.
 
-- **En la punta se detecta poco (35 % como mucho) y con láser 40 o más, nada:** la punta satura (E8).
+- **En la punta se detecta poco (41 % como mucho) y con láser 40 o más, nada:** la punta satura (E8).
 - El satélite se mueve a 0,4 px/fotograma, así que el error de `anterior` (0,89 px) es sobre todo el retraso de su
   mediana (E10), no la forma de quitar el haz.
 - El segmento de 9 px y las cinco orientaciones se eligieron con pruebas exploratorias que **no se pueden repetir**.
@@ -407,26 +469,26 @@ del satélite (apartado E7).
 python prototypes/python/prototipo_satelite/pruebas/centroide_movimiento.py <informe.md>
 ```
 
-Error de `ventana` en píxeles reales contra la posición del fotograma actual: mediana (percentil 95).
+Repetida el 29/12 con estrellas visibles en la RASA. Error de `ventana` en píxeles reales contra la posición del fotograma actual: mediana (percentil 95).
 
 | Cámara y satélite | Velocidad, px/fotograma | mediana | actual | resta |
 |---|---|---|---|---|
-| RASA sin saturar | 0 | 0,08 (0,19) | 0,15 (0,36) | 1,19 (4,97) |
-| RASA sin saturar | 0,4 | 0,90 (1,13) | 0,15 (0,46) | 0,42 (0,85) |
-| RASA sin saturar | 1 | 2,33 (3,44) | 0,11 (0,21) | 0,17 (0,34) |
-| RASA saturado | 1 | 2,26 (2,63) | 0,04 (0,09) | 0,08 (0,16) |
-| 585MC sin saturar | 0 | 0,25 (0,69) | 0,43 (1,18) | 9,73 (13,02) |
-| 585MC sin saturar | 6 | 6,68 (7,24) | 0,41 (1,74) | 14,81 (16,56) |
-| 585MC saturado | 6 | 6,70 (6,76) | 0,07 (0,39) | 18,36 (18,62) |
+| RASA sin saturar | 0 | 0,08 (0,20) | 0,14 (0,33) | 0,91 (4,01) |
+| RASA sin saturar | 0,4 | 0,88 (1,11) | 0,15 (0,38) | 0,40 (0,68) |
+| RASA sin saturar | 1 | 2,47 (3,42) | 0,12 (0,23) | 0,16 (0,29) |
+| RASA saturado | 1 | 2,20 (2,61) | 0,04 (0,10) | 0,08 (0,15) |
+| 585MC sin saturar | 0 | 0,24 (0,52) | 0,40 (0,88) | 9,43 (13,02) |
+| 585MC sin saturar | 6 | 6,67 (7,24) | 0,38 (0,90) | 15,07 (16,97) |
+| 585MC saturado | 6 | 6,70 (6,79) | 0,06 (0,15) | 18,39 (18,72) |
 
 - **Con el satélite quieto, medir en el fotograma actual es algo peor** (hay más ruido que en la mediana). En cuanto se
   mueve, es mucho mejor.
 - `resta` (fotograma actual menos los anteriores) se descarta: borra al satélite quieto y en la 585MC se equivoca en
-  10 a 23 px.
+  9 a 23 px.
 - La medida no se publica (`centroide_dudoso`) si en el fotograma actual no hay señal (SNR 3) o queda lejos de la
   detección: 6 px, o 3 px dentro del haz, porque quitarlo deja restos que arrastran el centroide. Para objetos grandes
   vale la mitad de su radio.
-- A 1 px/fotograma, el satélite de la RASA sin saturar se publica en 47 medidas frente a 252 quieto: la mediana lo
+- A 1 px/fotograma, el satélite de la RASA sin saturar se publica en 36 medidas frente a 252 quieto: la mediana lo
   emborrona y **se deja de detectar**. Cambiar dónde se mide el centroide no arregla eso.
 
 ### E11. Coste por fotograma y error, antes y después
@@ -435,43 +497,52 @@ Error de `ventana` en píxeles reales contra la posición del fotograma actual: 
 python prototypes/python/prototipo_satelite/pruebas/centroide_y_coste.py <informe.md> --procesos 10
 ```
 
-Mismas series que E7. «Antes» son las cifras de E7; «después», el código actual, con E9 y E10.
+Mismas series que E7. «Antes» son las cifras de E7; «después», el código actual, con E9, E10 y E14 (medido el 29/12 con el PC libre).
+Estimar el color no añade coste apreciable a la 585MC.
 
 | Cámara y método | Sin haz antes | Sin haz después | Con haz antes | Con haz después |
 |---|---|---|---|---|
-| RASA `actual` | 315 ms | 313 ms | 299 ms | 245 ms |
-| RASA `orientado` | 530 ms | 481 ms | 1146 ms | 578 ms |
-| 585MC `colores` | 1132 ms | 971 ms | 1110 ms | 972 ms |
-| 585MC `luminancia` | 1083 ms | 961 ms | 1086 ms | 962 ms |
+| RASA `actual` | 315 ms | 302 ms | 299 ms | 245 ms |
+| RASA `orientado` | 530 ms | 470 ms | 1146 ms | 562 ms |
+| 585MC `colores` | 1132 ms | 952 ms | 1110 ms | 966 ms |
+| 585MC `luminancia` | 1083 ms | 951 ms | 1086 ms | 944 ms |
 
 El error del centroide publicado (satélite quieto, sin haz) pasa a medirse con `ventana`: en la RASA sin saturar,
-0,13 px de mediana, y en la 585MC, 0,41 px. Con `actual` estas medianas son mayores que las de `ventana` sobre la
-mediana temporal de E7 (0,07 y 0,24), como explica E10. La saturación se marca en 240 de 240 y 252 de 252
-fotogramas saturados, y en ninguno de 705 y 977 sin saturar.
+0,12 px de mediana, y en la 585MC, 0,41 px. Con `actual` estas medianas son mayores que las de `ventana` sobre la
+mediana temporal de E7 (0,07 y 0,24), como explica E10.
 
-Error por técnica con el código actual, satélite quieto, en píxeles reales: mediana (percentil 95).
+**Saturación:** se marcan 268 de 276 fotogramas de las series saturadas de la RASA y 288 de 288 de la 585MC, y ninguno
+de 842 y 1.155 sin saturar. Los 8 que faltan en la RASA son 4 fotogramas (contados en los dos métodos) cuyo píxel más
+alto está entre 218 y 250: no llegan a saturar (comprobación puntual sin script).
+
+Error por técnica con el código actual (29/12, con estrellas visibles en la RASA y el color estimado en la 585MC),
+satélite quieto, en píxeles reales: mediana (percentil 95).
 
 | Cámara y método | Haz | Satélite | `cog` | `ventana` | `gauss` |
 |---|---|---|---|---|---|
-| RASA `orientado` | sin | sin saturar | 0,55 (1,24) | 0,13 (0,31) | 0,11 (0,35) |
-| RASA `orientado` | sin | saturado | 0,09 (0,21) | 0,04 (0,07) | 0,04 (0,06) |
-| RASA `orientado` | lejos | sin saturar | 0,51 (1,13) | 0,14 (0,34) | 0,11 (0,31) |
-| RASA `orientado` | lejos | saturado | 0,10 (0,18) | 0,04 (0,08) | 0,04 (0,10) |
-| RASA `orientado` | cerca | sin saturar | 0,46 (1,18) | 0,13 (0,27) | 0,11 (0,26) |
-| RASA `orientado` | cerca | saturado | 0,09 (0,20) | 0,03 (0,06) | 0,05 (0,08) |
-| RASA `orientado` | dentro | sin saturar | 0,71 (1,40) | 0,19 (0,40) | 0,17 (0,34) |
-| RASA `orientado` | dentro | saturado | 0,27 (0,45) | 0,08 (0,14) | 0,10 (0,16) |
+| RASA `orientado` | sin | sin saturar | 0,53 (1,12) | 0,12 (0,29) | 0,12 (0,27) |
+| RASA `orientado` | sin | saturado | 0,12 (0,19) | 0,03 (0,06) | 0,04 (0,06) |
+| RASA `orientado` | lejos | sin saturar | 0,49 (1,02) | 0,13 (0,28) | 0,12 (0,29) |
+| RASA `orientado` | lejos | saturado | 0,08 (0,20) | 0,03 (0,05) | 0,04 (0,09) |
+| RASA `orientado` | cerca | sin saturar | 0,51 (1,03) | 0,12 (0,31) | 0,11 (0,28) |
+| RASA `orientado` | cerca | saturado | 0,11 (0,21) | 0,04 (0,07) | 0,05 (0,09) |
+| RASA `orientado` | dentro | sin saturar | 0,69 (1,44) | 0,18 (0,49) | 0,15 (0,39) |
+| RASA `orientado` | dentro | saturado | 0,23 (0,58) | 0,08 (0,14) | 0,10 (0,15) |
 | 585MC `colores` | sin | sin saturar | 0,54 (2,41) | 0,41 (2,19) | 0,40 (2,27) |
 | 585MC `colores` | sin | saturado | 0,05 (0,12) | 0,04 (0,10) | 0,04 (0,09) |
 | 585MC `colores` | lejos | sin saturar | 0,66 (2,51) | 0,50 (2,06) | 0,44 (2,10) |
 | 585MC `colores` | lejos | saturado | 0,08 (0,14) | 0,06 (0,11) | 0,05 (0,10) |
 | 585MC `colores` | cerca | sin saturar | 0,60 (2,19) | 0,44 (1,86) | 0,41 (1,75) |
 | 585MC `colores` | cerca | saturado | 0,06 (0,13) | 0,05 (0,10) | 0,04 (0,08) |
-| 585MC `colores` | dentro | sin saturar | 0,83 (2,30) | 0,73 (1,86) | 0,68 (1,88) |
-| 585MC `colores` | dentro | saturado | 0,26 (0,40) | 0,23 (0,32) | 0,19 (0,29) |
+| 585MC `colores` | dentro | sin saturar | 0,71 (3,05) | 0,63 (3,15) | 0,61 (2,98) |
+| 585MC `colores` | dentro | saturado | 0,10 (0,21) | 0,08 (0,17) | 0,09 (0,15) |
+| 585MC `colores` | en la punta | sin saturar | 0,76 (2,70) | 0,58 (2,80) | 0,57 (2,75) |
+| 585MC `colores` | en la punta | saturado | 0,09 (0,23) | 0,08 (0,17) | 0,10 (0,17) |
 
 - `cog` es la peor en la mediana del error en todas las filas.
 - `ventana` y `gauss` se diferencian en centésimas de píxel y ninguna gana siempre.
+- En la 585MC con el satélite dentro del haz, el percentil 95 sube frente a la medida anterior (de 1,86 a 3,15 px con
+  `ventana`), pero ahora se miden 144 fotogramas de 144 y antes 108.
 
 La escala, el giro y el espejo de cada cámara se leen ahora de `config/calibration.json`. El centro de búsqueda de la
 RASA (3060, 2110) sigue siendo una estimación propia.
@@ -491,7 +562,73 @@ python prototypes/python/prototipo_satelite/satelite_orientado.py <PINF>/Celestr
 | `STAR_ALTAIR/2026-10-28_19_18_39Z` | lo sigue del 4 al 44 (inestable del 38 al 40), lo pierde en el 45 y no lo recupera |
 | `TERRASARX/2026-10-28_18_42_08Z` | salta a otro objeto en el 70 (E8) |
 
-No se ha investigado por qué se pierde en LAGEOS2 y ALTAIR.
+Comparado con el detector anterior a estos cambios (commit `98f13a1`), mismo mapa de calientes:
+
+- **Las pérdidas no las causan los cambios nuevos:** las dos versiones pierden el objeto casi en el mismo fotograma
+  (LAGEOS2 en el 33 antes y el 34 ahora; ALTAIR en el 44 y el 45).
+- **ALTAIR ha mejorado:** ahora sigue la estrella brillante (3057, 2113); antes seguía un punto pequeño en
+  (3110, 2054), el fallo anotado en E5. En el fotograma 40 no se ve nada en la imagen, ni la estrella ni las demás
+  (causa sin comprobar).
+- **LAGEOS2:** desde el fotograma 31, aproximadamente, la punta del haz pasa por encima del objeto, que es muy tenue y
+  a simple vista no se distingue (revisión sobre recortes ampliados).
+
+### E13. Temblor del centroide en series reales de la RASA
+
+```
+python prototypes/python/prototipo_satelite/pruebas/temblor_centroide.py <PINF> <informe.md>
+```
+
+18 series PNG o FIT (satélites y estrellas), 777 medidas publicadas a la vez por las dos variantes. No hay posición
+verdadera. Píxeles: mediana (percentil 95).
+
+| Medida | Sobre la mediana temporal | Sobre el fotograma actual | Series en que tiembla menos la mediana |
+|---|---|---|---|
+| Distancia entre fotogramas seguidos | 0,12 (0,49) | 0,41 (1,30) | 18 de 18 |
+| Ruido, 2.ª diferencia, fotogramas seguidos | 0,05 (0,27) | 0,27 (0,91) | 17 de 18 |
+| Ruido, 2.ª diferencia, separados 5 | 0,24 (0,77) | 0,38 (1,11) | 16 de 18 |
+
+- **En fotos reales, medir en el fotograma actual tiembla más.** La última fila es la comparación justa: las dos
+  primeras favorecen a la mediana, que comparte fotogramas entre posiciones seguidas.
+- El temblor no dice nada del retraso. La mediana va 2 fotogramas por detrás: compensa si el objeto se mueve despacio
+  en la imagen, y **la velocidad real no se ha medido**. La elección de E10 queda por confirmar (pregunta 16).
+
+### E14. Color del láser estimado en cada fotograma (585MC)
+
+**Fallo que no se veía.** `colores` separa satélite y láser suponiendo para el láser un color fijo, R/G 0,10 y B/G 0,20,
+y el generador ponía 0,05 en los dos. Al variar el color del haz (apartado 4), y también con el color fijo del generador
+y el satélite en la punta, el haz mal restado desplaza la medida o la inventa: en la punta, unos 12 px de desviación,
+por encima de la tolerancia de 10 px. Con el color verdadero puesto a mano desaparecen las falsas alarmas (comprobación
+puntual sin script).
+
+**Cambio.** `satelite_585.py` estima R/G y B/G en los píxeles del haz detectado, por regresión frente al verde con
+recorte de atípicos. Si no hay haz o la estimación sale fuera de −0,02 a 0,45, usa el color fijo. `--color-laser` sigue
+permitiendo fijarlo.
+
+```
+python prototypes/python/prototipo_satelite/pruebas/bateria_sinteticas.py <carpeta_salida> --camaras 585MC --haz-variable --procesos 5
+python prototypes/python/prototipo_satelite/pruebas/bateria_sinteticas.py <carpeta_salida> --camaras 585MC --procesos 5
+```
+
+270 series cada una. `colores_fijo` es el mismo detector sin estimar el color, sobre las mismas imágenes. Detección /
+falsas alarmas (%):
+
+| Posición del haz | Color variable: `colores_fijo` | Color variable: `colores` | Color variable: `luminancia` | Color fijo: `colores` |
+|---|---|---|---|---|
+| sin haz | 96,3 / 0 | 96,3 / 0 | 96,3 / 0 | 96,3 / 0 |
+| lejos | 96,2 / 3,3 | 96,2 / 0 | 95,2 / 0 | 97,2 / 0 |
+| cerca | 95,6 / 4,5 | 95,6 / 0 | 94,2 / 0 | 95,7 / 0 |
+| dentro | 78,0 / 7,2 | 79,6 / 0 | 0 / 16,9 | 82,2 / 0 |
+| en la punta | 57,4 / 14,9 | 80,5 / 0 | 0 / 10,2 | 83,1 / 0,1 |
+| **total** | **84,7 / 6,0** | **89,6 / 0** | **57,1 / 5,4** | **90,9 / 0** |
+
+Con color fijo, el `colores` anterior daba 78,6 / 2,4 (E1): 60,2 / 0,1 dentro y 51,3 / 11,9 en la punta.
+
+**En fotos reales** (`pruebas/color_real.py <PINF> <informe.md>`, 17 series PNG o FIT de la 585MC): el color fijo y el
+estimado publican el mismo número de fotogramas y las mismas posiciones en las 17. No empeora nada, pero **tampoco
+demuestra la mejora**: no hay posición verdadera. La estimación se usó en HY2B (0,04 / 0,18), LAGEOS2 (0,07 / 0,21),
+STARLETTE (0,01 / 0,09) y dos series de SALM (0,22 / 0,39 y 0,26 / 0,42). En TERRASARX, con haz en 91 fotogramas,
+siempre se rechazó y se usó el color fijo. Esos valores no se han verificado, y algunos B/G quedan por encima del 0,35
+del rango sintético.
 
 ## 6. Cómo usar los métodos elegidos
 
@@ -512,6 +649,7 @@ python prototypes/python/prototipo_satelite/test_satelite_585.py
   real. En las de E1 a E3 las estrellas no llegan a medirse; las actuales sí lo permiten, pero **la detección de maniobras no
   está probada** todavía.
 - Sin solución: un objeto en la punta saturada del haz (caso TERRASARX, E8).
+- El color del haz de la 585MC no se ha medido en fotos reales; hace falta una toma del láser sin satélite ni estrellas.
 - Preguntas para el ROA: [preguntas.md](../preguntas.md).
 - Recortes de las fotos reales de la RASA con las detecciones marcadas: zona de búsqueda de 1000 × 1000 px, con el contraste realzado y, en los vídeos, 1 de cada 10 fotogramas (Drive, requiere permiso de acceso): **[RECORTES](https://drive.google.com/drive/folders/1YVI0_M5m1hy-RjaRnKVQ0g6eqG8RBjq6?usp=drive_link)**.
 
@@ -547,4 +685,5 @@ calibrar las estrellas sintéticas con las de las fotos reales y repetir E1 a E3
 - La cifra de 396 confirmaciones de E6 no tiene script.
 - `combinado` no se ha medido con el satélite descentrado; `adaptado`, `dog` y `resta` no han recibido umbral dentro del
   haz.
-- Falta repetir E1 a E3 y E9 a E11 con las sintéticas con estrellas visibles, y E5 con el script actual.
+- Falta repetir E2 y E3 con las sintéticas con estrellas visibles (usan la variante de convolución, no el método
+  elegido).
