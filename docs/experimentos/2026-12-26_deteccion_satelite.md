@@ -11,7 +11,7 @@
 |---|---|---|---|---|
 | 585MC | `colores`, con el color del láser estimado en cada fotograma | **Elegido** | En sintéticas, 90,9 % de detección y 1 falsa alarma en 4.860 fotogramas con el haz de color fijo; 89,6 % y ninguna con el color variable. En fotos reales no se ha podido comprobar la mejora | E14 |
 | 585MC | `luminancia` | Referencia | Menos detección (57 a 58 %) y más falsas alarmas (5,4 a 6,4 %): no ve el satélite dentro del haz. En la pasada antigua de fotos reales daba casi lo mismo que `colores` | E4, E14 |
-| RASA | `orientado`, SNR 7 en el haz | **Elegido, en desarrollo** | En sintéticas antiguas (casi sin estrellas visibles, apartado 8), más detección y menos falsas alarmas que `actual`, con el umbral elegido en E3 sobre las mismas series que lo puntúan. Falla con el objeto en la punta saturada del haz. En fotos reales no se puede medir el acierto | E3, E5, E8, E9 |
+| RASA | `orientado`, SNR 7 en el haz | **Elegido, en desarrollo** | Con estrellas visibles, mide con el haz cerca o dentro en muchos fotogramas en los que `actual` no detecta (E11), y en las series reales de satélite confirma 4.968 fotogramas frente a 2.243 (E5, sin medir el acierto). El umbral se eligió con sintéticas antiguas (E3). Falla con el objeto en la punta saturada del haz | E3, E5, E8, E9, E11 |
 | RASA | `actual` (`satelite_estatico.py`) | Base y referencia | `orientado` es este mismo detector con un paso previo | E1 a E5 |
 | RASA | `resta` | Descartado | No mejora de forma clara a `actual`: 9 puntos más de detección y 1,7 % de falsas alarmas en E1; la misma detección y el triple de falsas alarmas en E2 | E1, E2 |
 | RASA | `dog`, `adaptado` | Descartados por ahora | 18 % y 25 % de falsas alarmas. No se les probó el umbral dentro del haz | E2 |
