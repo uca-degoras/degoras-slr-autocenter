@@ -26,7 +26,7 @@
 | Técnica | `ventana` | **Elegida** | Menos error que `cog`; es la de `measureSpot` de `dpot` | E7, E11 |
 | Técnica | `gauss` | No elegida | Error parecido al de `ventana` | E7, E11 |
 | Técnica | `cog` | Descartada | La de más error | E7, E11 |
-| Imagen | fotograma actual | **Elegida, por confirmar** | Sin el retraso de la mediana con el satélite en movimiento. Peor si está quieto, y en fotos reales tiembla más | E10, E13 |
+| Imagen | fotograma actual | **Elegida, por confirmar** | Sin el retraso de la mediana con el satélite en movimiento. Pero en la RASA real el objeto se mueve a 0,05 px/fotograma y medir en la mediana tiembla menos | E10, E13 |
 | Imagen | mediana temporal | Descartada para medir (sigue para detectar) | Va por detrás del satélite: 0,9 a 6,7 px según velocidad | E10 |
 | Imagen | resta de fotogramas | Descartada | Borra al satélite quieto y en la 585MC yerra 9 a 23 px | E10 |
 
@@ -589,8 +589,18 @@ verdadera. Píxeles: mediana (percentil 95).
 
 - **En fotos reales, medir en el fotograma actual tiembla más.** La última fila es la comparación justa: las dos
   primeras favorecen a la mediana, que comparte fotogramas entre posiciones seguidas.
-- El temblor no dice nada del retraso. La mediana va 2 fotogramas por detrás: compensa si el objeto se mueve despacio
-  en la imagen, y **la velocidad real no se ha medido**. La elección de E10 queda por confirmar (pregunta 16).
+- El temblor no dice nada del retraso. La mediana va 2 fotogramas por detrás, así que importa la velocidad del objeto en
+  la imagen. Medida con las posiciones de E5 en las series de satélite (recta ajustada a tramos de 20 fotogramas, 191
+  tramos): **mediana 0,05 px/fotograma, percentil 95 0,18**.
+
+```
+python prototypes/python/prototipo_satelite/pruebas/velocidad_imagen.py <salida de E5>/registro <informe.md>
+```
+
+- A esa velocidad el retraso de la mediana es de unos 0,1 px (0,36 px en el percentil 95), y en sintéticas los dos
+  errores son parecidos entre 0 y 0,1 px/fotograma (E10). Como además tiembla menos, **en la RASA los datos reales
+  favorecen medir sobre la mediana**. No se ha cambiado: en la 585MC, con objetos más rápidos en píxeles, el fotograma
+  actual es claramente mejor, y la velocidad en la 585MC real no se ha medido.
 
 ### E14. Color del láser estimado en cada fotograma (585MC)
 
