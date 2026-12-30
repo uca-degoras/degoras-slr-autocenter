@@ -1,4 +1,7 @@
 # prototypes/python
+
+Issue 27 (detección y centroide del satélite), en `prototipo_satelite/`: [qué se usa, qué se descartó y cómo repetir las pruebas](../../docs/experimentos/2026-12-26_deteccion_satelite.md).
+
 Pruebas rápidas de filtros y algoritmos en Python. No forman parte del producto. Cada script indica qué prueba y enlaza su entrada del registro de experimentos.
 
 ## Scripts
