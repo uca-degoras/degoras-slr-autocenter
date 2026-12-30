@@ -65,6 +65,7 @@ struct FakeSpec
     std::uint64_t frames = 10;
     std::set<std::uint64_t> corrupt;          // índices que dan Corrupt (con su índice, como un hueco)
     std::set<std::uint64_t> fatal;            // índices que dan Fatal
+    std::set<std::uint64_t> timeout;          // índices que dan Timeout (una fuente de fichero real no lo hace)
     bool skippable = true;
     bool with_period = true;
     milliseconds period{250};
@@ -141,6 +142,7 @@ public:
         if (spec_.on_read) spec_.on_read(k);
         --spec_.counters->reads_in_flight;
         r.index = k;
+        if (spec_.timeout.count(k)) { r.status = fs::ReadStatus::Timeout; return r; }
         if (spec_.fatal.count(k)) { r.status = fs::ReadStatus::Fatal; r.message = "fallo fatal (prueba)"; return r; }
         if (spec_.corrupt.count(k)) { r.status = fs::ReadStatus::Corrupt; r.message = "corrupto (prueba)"; return r; }
         r.status = fs::ReadStatus::Ok;

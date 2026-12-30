@@ -287,6 +287,9 @@ SimulatorSetup make_simulator(const Scenario& scenario, const SimulatorOptions& 
 - Black y TargetLost leen el fotograma real para conservar los metadatos y la hora, y sustituyen solo los píxeles (con coste de decodificación).
 - Un segmento de otro tamaño que la serie, o ilegible, da `Corrupt` con aviso, no un fallo.
 - Un escenario inválido o una serie ilegible: `source` nulo y los motivos en `warnings` (§7).
+- `ReadAheadSource` tolera un `close()` desde otro hilo: un `read()` que esté esperando un fotograma devuelve `EndOfSource` («parada solicitada») en cuanto se cierra, en lugar de dormirse para siempre. Por contrato (`fuente_fotogramas.md` §4) `close()` lo llama el consumidor y solo `request_stop()` es seguro desde otro hilo; esto es una robustez añadida, no una garantía de la interfaz. `read()` antes de ningún `open()` (o tras uno fallido) sigue dando `Fatal`.
+- `ReadAheadSource` es para fuentes de fichero, que no devuelven `Timeout` (`fuente_fotogramas.md` §4): si la fuente interior lo devuelve, la réplica lo entrega como `Fatal` con un mensaje claro y la serie termina ahí, en lugar de esperar o reintentar y ocultar el fallo.
+- `IncidentSource` comprueba que la fuente interior entrega el fotograma pedido tras sincronizarla; si llega otro índice, `Fatal` con el motivo. Sus contadores `simulated_corrupt_` son atómicos (se leen desde otro hilo con `stats()`); el resto de su estado es del hilo consumidor.
 
 ## 8. Cuánto cuesta el propio simulador
 

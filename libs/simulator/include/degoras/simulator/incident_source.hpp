@@ -137,6 +137,8 @@ private:
     IncidentConfig cfg_;
     std::shared_ptr<IncidentControl> control_;
     std::shared_ptr<frame_source::Clock> clock_;
+    // `opened_` y lo que sigue hasta `simulated_corrupt_` son del hilo consumidor (el que llama a open(), read(), skip_to()
+    // y close()): fuente_fotogramas.md §4 admite un solo consumidor, y solo `request_stop()` es seguro desde otro hilo.
     bool opened_ = false;
     std::atomic<bool> stop_{false};
     std::uint64_t next_index_ = 0;              // índice del siguiente fotograma a entregar
@@ -144,7 +146,9 @@ private:
     Incident manual_;                            // incidencia manual en curso
     std::uint64_t manual_left_ = 0;
     std::vector<std::uint64_t> stall_lap_;      // por incidencia Stall: vuelta (+1) en la que ya se aplicó
-    std::uint64_t simulated_corrupt_ = 0;       // lecturas Corrupt inventadas (se suman a stats().corrupt)
+    /// Lecturas Corrupt inventadas (se suman a stats().corrupt). Atómico porque `stats()` puede llamarse desde otro hilo
+    /// (la GUI muestra los contadores mientras el consumidor lee).
+    std::atomic<std::uint64_t> simulated_corrupt_{0};
 };
 
 }   // namespace degoras::simulator

@@ -117,7 +117,16 @@ struct ReadAheadSource::Impl
                 if (!skip_failed)
                 {
                     r = src.read(std::chrono::milliseconds(0));
-                    if (r.status == fs::ReadStatus::Ok || r.status == fs::ReadStatus::Corrupt)
+                    if (r.status == fs::ReadStatus::Timeout)
+                    {
+                        // Las fuentes de fichero no devuelven Timeout (fuente_fotogramas.md §4): esperar o reintentar aquí
+                        // taparía un fallo de la fuente interior, así que se entrega como error.
+                        r = make_status(fs::ReadStatus::Fatal,
+                                        "la fuente interior devolvió Timeout en el fotograma " + std::to_string(i) +
+                                            ": ReadAheadSource es para fuentes de fichero, que no lo devuelven",
+                                        i);
+                    }
+                    else if (r.status == fs::ReadStatus::Ok || r.status == fs::ReadStatus::Corrupt)
                     {
                         if (r.index != i)
                         {
@@ -142,7 +151,12 @@ struct ReadAheadSource::Impl
                 else
                 {
                     if (r.status == fs::ReadStatus::Fatal)
+                    {
                         end_index = end_index ? std::min(*end_index, i + 1) : i + 1;   // tras el error, fin de serie
+                        // Esta réplica no vuelve a pedir el índice del error: sin esto lo releería (y sobrescribiría el
+                        // mensaje) hasta que el consumidor lo recogiera.
+                        pos = std::max(pos, i + 1);
+                    }
                     r.index = i;
                     if (i >= next_out)   // si el consumidor ya saltó más allá (skip_to), el resultado no vale
                         ready[i] = std::move(r);
@@ -348,8 +362,11 @@ fs::OpenResult ReadAheadSource::open() noexcept
         // Precarga: K fotogramas listos (o el fin de la serie, o una parada) antes de devolver el control.
         {
             std::unique_lock<std::mutex> lk(d.m);
+            // «El fin cabe entre lo ya entregado y lo listo»: `next_out + ready.size()`. Aquí `next_out` vale 0 (se puso a 0
+            // arriba y nadie ha leído aún), así que es lo mismo que la comparación con `ready.size()` de antes.
             d.cv_consumer.wait_for(lk, kPrefillTimeout, [&] {
-                return d.stop || d.closing || (d.end_index && *d.end_index <= d.ready.size()) || d.ready.size() >= K;
+                return d.stop || d.closing || (d.end_index && *d.end_index <= d.next_out + d.ready.size()) ||
+                       d.ready.size() >= K;
             });
             d.opened = true;
         }
@@ -400,12 +417,19 @@ fs::ReadResult ReadAheadSource::read(std::chrono::milliseconds) noexcept
     {
         Impl& d = *impl_;
         std::unique_lock<std::mutex> lk(d.m);
-        if (!d.opened)
+        if (!d.opened && !d.closing && !d.stop)
             return make_status(fs::ReadStatus::Fatal, "read() sin open() previo");
         for (;;)
         {
-            if (d.stop)
+            // Por contrato `close()` lo llama el consumidor y solo `request_stop()` es seguro desde otro hilo
+            // (fuente_fotogramas.md §4), pero se tolera un `close()` ajeno: sin esta comprobación, un `read()` dormido sin
+            // fotograma listo seguiría durmiendo para siempre tras el cierre.
+            if (d.stop || d.closing || !d.opened)
                 return make_status(fs::ReadStatus::EndOfSource, "parada solicitada");
+            // Desde `end_index` no hay más fotogramas: tras un error o el fin, lo que otra réplica ya hubiera decodificado
+            // más allá no se entrega.
+            if (d.end_index && *d.end_index <= d.next_out)
+                return make_status(fs::ReadStatus::EndOfSource, "");
             const auto it = d.ready.find(d.next_out);
             if (it != d.ready.end())
             {
@@ -420,8 +444,6 @@ fs::ReadResult ReadAheadSource::read(std::chrono::milliseconds) noexcept
                 d.cv_worker.notify_all();   // hay sitio en la ventana
                 return r;
             }
-            if (d.end_index && *d.end_index <= d.next_out)
-                return make_status(fs::ReadStatus::EndOfSource, "");
             // Las fuentes de fichero no devuelven Timeout (fuente_fotogramas.md §4): se espera lo que haga falta.
             d.cv_consumer.wait(lk);
         }

@@ -206,7 +206,7 @@ bool IncidentSource::is_live() const noexcept
 fs::SourceStats IncidentSource::stats() const noexcept
 {
     fs::SourceStats s = inner_ ? inner_->stats() : fs::SourceStats{};
-    s.corrupt += simulated_corrupt_;
+    s.corrupt += simulated_corrupt_.load();
     return s;
 }
 
@@ -389,6 +389,17 @@ fs::ReadResult IncidentSource::read_impl(std::chrono::milliseconds timeout)
     fs::ReadResult got = inner_->read(timeout);
     if (got.status != fs::ReadStatus::Ok && got.status != fs::ReadStatus::Corrupt)
         return got;   // fin de serie, fallo o Timeout: tal cual
+    if (got.index != n)
+    {
+        // La fuente interior debía quedar en el fotograma n tras sync_inner(n); si no, está desincronizada y los índices
+        // de las incidencias ya no valdrían: se avisa en lugar de entregar un índice equivocado.
+        fs::ReadResult bad;
+        bad.status = fs::ReadStatus::Fatal;
+        bad.index = n;
+        bad.message = "fuente interior desincronizada: se esperaba el fotograma " + std::to_string(n) + " y llegó el " +
+                      std::to_string(got.index);
+        return bad;
+    }
     inner_pos_ = got.index + 1;
     next_index_ = got.index + 1;
 

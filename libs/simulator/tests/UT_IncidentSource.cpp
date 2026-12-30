@@ -260,8 +260,54 @@ void test_misc()
 
 }   // namespace
 
+/// Fuente interior desincronizada: no ofrece skip_to y su primer fotograma es el 1 (no el 0).
+class SkewedSource final : public fs::FrameSource
+{
+public:
+    fs::OpenResult open() noexcept override
+    {
+        spec_.frames = 10;
+        series_ = make_series(spec_);
+        cursor_ = 1;
+        opened_ = true;
+        return fs::OpenResult{true, "", {}};
+    }
+    void close() noexcept override { opened_ = false; }
+    std::shared_ptr<const fs::SeriesInfo> series_info() const noexcept override { return opened_ ? series_ : nullptr; }
+    fs::ReadResult read(milliseconds) noexcept override
+    {
+        fs::ReadResult r;
+        if (!opened_) return r;
+        r.status = fs::ReadStatus::Ok;
+        r.index = cursor_;
+        r.frame = make_frame(cursor_, series_);
+        ++cursor_;
+        return r;
+    }
+    void request_stop() noexcept override {}
+    bool is_live() const noexcept override { return false; }
+    fs::SourceStats stats() const noexcept override { return {}; }
+
+private:
+    FakeSpec spec_;
+    std::shared_ptr<fs::SeriesInfo> series_;
+    std::uint64_t cursor_ = 0;
+    bool opened_ = false;
+};
+
+// Tras sync_inner(n), el fotograma leído tiene que ser el n; si no, Fatal con el motivo.
+void test_inner_desync_is_fatal()
+{
+    IncidentSource src(std::make_unique<SkewedSource>(), IncidentConfig{});
+    CHECK(src.open().ok);
+    const fs::ReadResult r = src.read(milliseconds(0));
+    CHECK(r.status == fs::ReadStatus::Fatal && r.index == 0);
+    CHECK(r.message.find("desincronizada") != std::string::npos && r.message.find("esperaba el fotograma 0") != std::string::npos);
+}
+
 int main()
 {
+    test_inner_desync_is_fatal();
     test_each_kind();
     test_target_lost_failures();
     test_precedence();

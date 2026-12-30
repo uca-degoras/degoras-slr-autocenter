@@ -149,6 +149,66 @@ void test_request_stop_wakes_read()
     ra.close();
 }
 
+// Regresión: un close() desde otro hilo despierta un read() que espera sin fotograma listo (antes volvía a dormirse para
+// siempre). Por contrato close() es del consumidor, pero se tolera.
+void test_close_from_other_thread_wakes_read()
+{
+    FakeSpec spec;
+    spec.frames = 10;
+    auto release = std::make_shared<std::atomic<bool>>(false);
+    spec.on_read = [release](std::uint64_t i) {
+        if (i >= 1)   // el primero sale pronto: open() termina; los demás se quedan retenidos hasta `release`
+        {
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+            while (!release->load() && std::chrono::steady_clock::now() < end)
+                std::this_thread::sleep_for(milliseconds(1));
+        }
+    };
+    ReadAheadConfig cfg = forced(1);
+    cfg.depth = 0;
+    {
+        ReadAheadSource ra(factory_of(spec), cfg);
+        CHECK(ra.open().ok);
+        CHECK(ra.read(milliseconds(0)).index == 0);
+        std::atomic<int> status{-1};
+        std::string message;
+        std::thread reader([&] {
+            const fs::ReadResult r = ra.read(milliseconds(0));
+            message = r.message;
+            status = static_cast<int>(r.status);
+        });
+        std::this_thread::sleep_for(milliseconds(50));
+        CHECK(status.load() == -1);   // bloqueado, sin fotogramas listos
+        std::thread closer([&] { ra.close(); });   // close() espera a la réplica retenida: no termina hasta `release`
+        // read() tiene que volver antes de que la réplica se libere: con close() en curso ya no hay nada que esperar.
+        CHECK(wait_until([&] { return status.load() != -1; }, milliseconds(2000)));
+        CHECK(status.load() == static_cast<int>(fs::ReadStatus::EndOfSource) && message == "parada solicitada");
+        release->store(true);
+        closer.join();
+        reader.join();
+        // Después del cierre, read() sigue dando EndOfSource (no se duerme).
+        CHECK(ra.read(milliseconds(0)).status == fs::ReadStatus::EndOfSource);
+    }
+    CHECK(spec.counters->alive.load() == 0);   // sin réplicas ni hilos colgados
+}
+
+// Si la fuente interior devuelve Timeout (una fuente de fichero no debería), la réplica lo entrega como Fatal con un
+// mensaje claro y la serie acaba ahí.
+void test_inner_timeout_is_fatal()
+{
+    FakeSpec spec;
+    spec.frames = 10;
+    spec.timeout = {3};
+    ReadAheadSource ra(factory_of(spec), forced(2));
+    CHECK(ra.open().ok);
+    std::vector<fs::ReadResult> got;
+    for (int i = 0; i < 4; ++i) got.push_back(ra.read(milliseconds(0)));
+    for (int i = 0; i < 3; ++i) CHECK(got[i].status == fs::ReadStatus::Ok && got[i].index == static_cast<std::uint64_t>(i));
+    CHECK(got[3].status == fs::ReadStatus::Fatal && got[3].index == 3);
+    CHECK(got[3].message.find("Timeout") != std::string::npos);   // el mensaje del error no se sobrescribe
+    CHECK(ra.read(milliseconds(0)).status == fs::ReadStatus::EndOfSource);   // tras el error, fin de serie
+}
+
 // close() y el destructor no dejan réplicas vivas, ni siquiera con lecturas en vuelo, y se pueden repetir.
 void test_no_orphans()
 {
@@ -306,6 +366,8 @@ int main()
     test_bounded_memory();
     test_skip_to();
     test_request_stop_wakes_read();
+    test_close_from_other_thread_wakes_read();
+    test_inner_timeout_is_fatal();
     test_no_orphans();
     test_open_failures_and_fatal();
     test_not_skippable();
