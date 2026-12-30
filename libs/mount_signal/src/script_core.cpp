@@ -6,8 +6,10 @@
 #include <algorithm>
 #include <cstdint>
 #include <fstream>
+#include <istream>
 #include <mutex>
 #include <sstream>
+#include <string_view>
 
 // PROJECT INCLUDES
 #include "signal_core.hpp"
@@ -133,13 +135,15 @@ private:
 
 }   // namespace
 
-std::shared_ptr<SignalCore> make_script_core(SignalId id, const std::filesystem::path& path) noexcept
+namespace
+{
+
+/// Analiza el guion de un flujo de texto. Lo comparten la versión con fichero y la versión con texto en memoria, para
+/// que apliquen exactamente las mismas reglas.
+std::shared_ptr<SignalCore> make_script_core_from_stream(SignalId id, std::istream& in) noexcept
 {
     try
     {
-        std::ifstream in(path);
-        if (!in)
-            return make_unconfigured_core({"no se puede leer el fichero de eventos: " + path.string()});
         const char* mine = id == SignalId::Mount ? "mount" : "laser_firing";
         std::vector<Event> events;
         std::vector<std::string> warnings;
@@ -227,6 +231,36 @@ std::shared_ptr<SignalCore> make_script_core(SignalId id, const std::filesystem:
     catch (...)
     {
         return make_unconfigured_core({"error interno al leer el fichero de eventos"});
+    }
+}
+
+}   // namespace
+
+std::shared_ptr<SignalCore> make_script_core(SignalId id, const std::filesystem::path& path) noexcept
+{
+    try
+    {
+        std::ifstream in(path);
+        if (!in)
+            return make_unconfigured_core({"no se puede leer el fichero de eventos: " + path.string()});
+        return make_script_core_from_stream(id, in);
+    }
+    catch (...)
+    {
+        return make_unconfigured_core({"error interno al leer el fichero de eventos"});
+    }
+}
+
+std::shared_ptr<SignalCore> make_script_core_from_text(SignalId id, std::string_view text) noexcept
+{
+    try
+    {
+        std::istringstream in{std::string(text)};
+        return make_script_core_from_stream(id, in);
+    }
+    catch (...)
+    {
+        return make_unconfigured_core({"error interno al leer el texto de eventos"});
     }
 }
 

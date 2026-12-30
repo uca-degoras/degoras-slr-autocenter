@@ -12,6 +12,7 @@
 #include <filesystem>   // std::filesystem::path
 #include <memory>       // std::unique_ptr, std::shared_ptr
 #include <string>       // std::string
+#include <string_view>  // std::string_view
 #include <vector>       // std::vector
 
 // PROJECT INCLUDES
@@ -138,6 +139,10 @@ ManualMount                  make_manual_mount() noexcept;
 /// `clock` se acepta por la firma de §5 pero no se usa: el guion mide el corte sobre la hora del fotograma (§6).
 std::unique_ptr<MountSignal> make_scripted_mount(std::filesystem::path events,
                                                  std::shared_ptr<Clock> clock = nullptr) noexcept;
+/// Mismo guion que `make_scripted_mount`, con el texto de eventos ya en memoria (sin fichero): mismas reglas, mismos
+/// avisos. Un texto vacío o ilegible da una señal NotConfigured o Inactive con avisos, como el fichero. Lo usa el simulador.
+std::unique_ptr<MountSignal> make_scripted_mount_from_text(std::string_view events,
+                                                           std::shared_ptr<Clock> clock = nullptr) noexcept;
 MessageMount                 make_message_mount(SignalParams params, std::shared_ptr<Clock> clock = nullptr) noexcept;
 
 std::unique_ptr<LaserFiring> make_unconfigured_laser() noexcept;

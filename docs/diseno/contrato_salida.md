@@ -215,7 +215,7 @@ struct FrameResult {
 } // namespace result
 ```
 
-**Valores de `calibration` añadidos **[Decidido, 24/12/2026]**** (los define `calibracion.md` §11; el estado de §12):
+**Valores de `calibration` añadidos [Decidido, 24/12/2026]** (los define `calibracion.md` §11; el estado de §12):
 
 - **`CalibrationState::InvalidOptions`:** opciones de enlace imposibles (`reduction_k < 1`, el «error de configuración» de `calibracion.md` §13). Los arcsec se retienen y se publican solo píxeles, como en `Missing` y `Mismatch` (`daz_reason: "CalibrationWithheld"`). `accept_mismatch` no lo salva (`calibracion.md` §12).
 - **`DazReason::InvalidInput`:** el centroide o el resultado de la conversión no son finitos (`calibracion.md` §11): no hay dAz y los ángulos en arcsec no se publican. No cambia el estado de la calibración.
