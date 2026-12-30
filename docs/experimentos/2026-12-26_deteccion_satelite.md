@@ -102,7 +102,7 @@ detectores en el [apartado 6](#6-cómo-usar-los-métodos-elegidos).
 | Técnica | `ventana` | **Elegida** | Menos error que `cog`; es la de `measureSpot` de `dpot` | E7, E11 |
 | Técnica | `gauss` | No elegida | Error parecido al de `ventana` | E7, E11 |
 | Técnica | `cog` | Descartada | La de más error | E7, E11 |
-| Imagen | fotograma actual | **Elegida, por confirmar** | Sin el retraso de la mediana con el satélite en movimiento. Pero en la RASA real el objeto se mueve a 0,05 px/fotograma y medir en la mediana tiembla menos | E10, E13 |
+| Imagen | fotograma actual | **Elegida** (revisión del 29/12) | Sin el retraso de la mediana cuando el satélite se mueve o la montura corrige. En la RASA real tiembla más (0,27 frente a 0,05 px), pero es insignificante para el apuntado | E10, E13 |
 | Imagen | mediana temporal | Descartada para medir (sigue para detectar) | Va por detrás del satélite: 0,9 a 6,7 px según velocidad | E10 |
 | Imagen | resta de fotogramas | Descartada | Borra al satélite quieto y en la 585MC yerra 9 a 23 px | E10 |
 
@@ -376,10 +376,29 @@ en fotos. Fallos y dudas de `orientado` encontrados:
 
 Sigue sin medir el acierto. A revisar, comparando posiciones y dispersión del informe:
 
-- **STAR_DENEB `19_12` (vídeo): `detector` es peor.** Dispersión de 43 px frente a 1,9 px de `actual`.
+- **STAR_DENEB `19_12` (vídeo): los 43 px frente a 1,9 px no son una regresión** (revisado el 30/12, detalle abajo).
 - **STAR_SALM `22_25_16Z` y `22_26_04Z`:** `detector` marca unos 5 px a la izquierda de `actual`, sobre una estrella.
 - **TERRASARX:** cada uno sigue un objeto distinto (x ≈ 3083 frente a 3041), ver E8.
 - STAR_ALTAIR `19_18_39Z`, el fallo anotado arriba, ya no aparece: los dos marcan (3057, 2113).
+
+**STAR_DENEB `19_12`.** DENEB solo está en los fotogramas 0 a 82. Después la montura cambia de campo (trazos en el 110)
+y cada variante se engancha a una estrella débil distinta, separadas unos 300 px; ninguna es DENEB.
+
+```
+python prototypes/python/prototipo_satelite/pruebas/dispersion_tramos.py <salida de E5>/registro/<CSV de DENEB> 82
+```
+
+| Fotogramas | `actual`: confirmados, dispersión | `detector`: confirmados, dispersión |
+|---|---|---|
+| 0 a 82 (DENEB) | 78; 0,51 px | 78; 0,51 px |
+| 83 a 253 (otro campo) | 77; 30,28 px | 81; 31,83 px |
+
+La cifra de la serie entera es un efecto de la métrica: es una mediana de distancias, `actual` tiene algo más de la
+mitad de sus confirmados en DENEB (78 de 155) y `detector` algo menos (78 de 159).
+
+Sí hay un fallo de `detector`: **en el fotograma 32 marca a 12 px de DENEB**; en el resto del tramo los dos coinciden.
+No hay láser, pero `mascara_haz` toma por haz una zona del cielo, que en ese fotograma incluye a DENEB, y el top-hat la
+borra (de 255 a 11 ADU). Sin corregir.
 
 ### E6. Mapa de píxeles calientes
 
@@ -678,6 +697,11 @@ python prototypes/python/prototipo_satelite/pruebas/velocidad_imagen.py <salida 
   favorecen medir sobre la mediana**. No se ha cambiado: en la 585MC, con objetos más rápidos en píxeles, el fotograma
   actual es claramente mejor, y la velocidad en la 585MC real no se ha medido.
 
+**Decisión (revisión del PR, 29/12): se mide en el fotograma actual.** El temblor en la RASA es de 0,27 px de mediana,
+frente a 0,05 px midiendo sobre la mediana temporal. 0,27 px son unos 0,5″, insignificante frente a los 73″ del C-SPAD,
+mientras que el retraso de la mediana crece justo cuando el satélite se mueve o la montura corrige. Si hace falta
+suavizar, se hará en el núcleo, con un filtro de retraso conocido, y no dentro del detector.
+
 ### E14. Color del láser estimado en cada fotograma (585MC)
 
 **Fallo que no se veía.** `colores` separa satélite y láser suponiendo para el láser un color fijo, R/G 0,10 y B/G 0,20,
@@ -735,6 +759,9 @@ python prototypes/python/prototipo_satelite/test_satelite_585.py
   real. En las de E1 a E3 las estrellas no llegan a medirse; las actuales sí lo permiten, pero **la detección de maniobras no
   está probada** todavía.
 - Sin solución: un objeto en la punta saturada del haz (caso TERRASARX, E8).
+- `mascara_haz` puede tomar por haz una zona del cielo sin láser y borrar el objeto (fotograma 32 de STAR_DENEB, E5).
+- Pendiente para la issue 20 (núcleo en C++): elegir entre los dos detectores de haz (este prototipo y `libs/core`) y
+  reducir el coste por fotograma.
 - El color del haz de la 585MC no se ha medido en fotos reales; hace falta una toma del láser sin satélite ni estrellas.
 - Preguntas para el ROA: [preguntas.md](../preguntas.md).
 - Recortes de las fotos reales de la RASA con las detecciones marcadas: zona de búsqueda de 1000 × 1000 px, con el contraste realzado y, en los vídeos, 1 de cada 10 fotogramas (Drive, requiere permiso de acceso): **[RECORTES](https://drive.google.com/drive/folders/1YVI0_M5m1hy-RjaRnKVQ0g6eqG8RBjq6?usp=drive_link)**.
