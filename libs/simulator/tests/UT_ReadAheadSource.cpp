@@ -221,7 +221,7 @@ void test_no_orphans()
         CHECK(ra.read(milliseconds(0)).index == 0);
         ra.close();
         ra.close();
-        CHECK(spec.counters->alive.load() <= 1);   // solo la de prueba, si se conservara; nunca las réplicas
+        CHECK(spec.counters->alive.load() == 0);   // ninguna réplica ni fuente de prueba viva tras close()
         CHECK(ra.open().ok);                        // reabrir tras cerrar
         CHECK(ra.read(milliseconds(0)).index == 0);
     }
