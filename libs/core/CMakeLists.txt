@@ -2,6 +2,7 @@
 # de procesado (§6). Sin Qt.
 
 add_library(degoras_core STATIC
+    src/beam_detector.cpp
     src/pipeline.cpp
     src/result_sink.cpp
     src/session.cpp
@@ -70,3 +71,8 @@ if(BUILD_TESTING)
         target_compile_definitions(${_name} PRIVATE CALIBRATION_JSON_PATH="config/calibration.json")
     endforeach()
 endif()
+
+# Herramienta de comparación de los resultados de Python y C++ para la issue #44
+add_executable(beam_bank tools/beam_bank.cpp)
+set_target_properties(beam_bank PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+target_link_libraries(beam_bank PRIVATE degoras_core)
