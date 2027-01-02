@@ -374,9 +374,10 @@ FrameResult Pipeline::step_impl()
             warnings.push_back("detector: centroide no finito, se trata como sin candidata");
         }
 
-        // Haz. Con `beam_detector` manda él, aunque no vea nada o falle: mezclar dos fuentes haría saltar la punta de
-        // una a otra. Sin él, vale lo que dé el detector del objetivo. Su barrera es propia: un fallo no toca `det`.
-        if (cfg_.beam_detector)
+        // Haz secundario. Con `beam_detector` manda él, aunque no vea nada o falle: mezclar dos fuentes haría saltar la
+        // punta de una a otra. Sin él, vale lo que dé el detector del objetivo. Su barrera es propia: un fallo no toca
+        // `det`. En modo haz no se ejecuta: el objetivo ya es el haz, y medirlo dos veces daría salidas contradictorias.
+        if (cfg_.beam_detector && cfg_.mode != tracking::Mode::Beam)
         {
             try
             {

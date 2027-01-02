@@ -34,7 +34,7 @@ struct PipelineConfig
     calibration::CalibrationSet calibration;                // vacía = todas las cámaras en `Missing` (solo píxeles)
     calibration::BindOptions bind_options;
     std::unique_ptr<TargetDetector> detector;               // obligatorio
-    std::unique_ptr<BeamDetector> beam_detector;            // nulo = no hay; si hay, sustituye a DetectionOutcome::beam
+    std::unique_ptr<BeamDetector> beam_detector;            // haz secundario; nulo = no hay. En modo haz no se usa
     std::unique_ptr<mount_signal::MountSignal> mount;       // nulo = señal no configurada (se trata como inactiva)
     std::unique_ptr<mount_signal::LaserFiring> laser;       // nulo = no configurada; solo informativa (estados.md §6.4)
     tracking::Mode mode = tracking::Mode::Stars;
