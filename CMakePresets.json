@@ -1,0 +1,174 @@
+{
+  "version": 10,
+  "cmakeMinimumRequired": { "major": 3, "minor": 31, "patch": 0 },
+
+  "vendor": {
+    "org.degoras.readme": [
+      "Presets pensados para el shell de su lanzador correspondiente, que define las variables DEVSYSTEM_* y VCPKG_*.",
+      "La raiz del toolchain y el triplet vienen de ese shell; ucrt64/clang64 solo se activan si DEVSYSTEM_TOOLCHAIN_ID coincide.",
+      "Qt Creator, VS Code o cualquier terminal deben heredar ese entorno.",
+      "Builds: $DEVSYSTEM_BUILDTREES/<proyecto>/<toolchain>-<linkage>-<config>.",
+      "El PATH vcpkg bin tiene prioridad, luego va el bin del toolchain, por último el PATH heredado."
+    ]
+  },
+
+  "configurePresets": [
+    {
+      "name": "dp-root",
+      "hidden": true,
+      "generator": "Ninja",
+      "condition": {
+        "type": "allOf",
+        "conditions": [
+          { "type": "equals",    "lhs": "${hostSystemName}",              "rhs": "Windows" },
+          { "type": "notEquals", "lhs": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}", "rhs": "" },
+          { "type": "notEquals", "lhs": "$env{DEVSYSTEM_TOOLCHAIN_ID}",   "rhs": "" },
+          { "type": "notEquals", "lhs": "$env{VCPKG_ROOT}",               "rhs": "" },
+          { "type": "notEquals", "lhs": "$env{VCPKG_DEFAULT_TRIPLET}",    "rhs": "" },
+          { "type": "notEquals", "lhs": "$env{DEVSYSTEM_BUILDTREES}",     "rhs": "" },
+          { "type": "notEquals", "lhs": "$env{DEVSYSTEM_DEPLOYS}",        "rhs": "" }
+        ]
+      },
+      "cmakeExecutable": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}/bin/cmake.exe",
+      "binaryDir": "$env{DEVSYSTEM_BUILDTREES}/${sourceDirName}/$env{DEVSYSTEM_TOOLCHAIN_ID}-$env{DP_LINKAGE}-$env{DP_CONFIG}",
+      "installDir": "$env{DEVSYSTEM_DEPLOYS}/${sourceDirName}/$env{DEVSYSTEM_TOOLCHAIN_ID}-$env{DP_LINKAGE}-$env{DP_CONFIG}",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+        "CMAKE_MAKE_PROGRAM": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}/bin/ninja.exe",
+        "CMAKE_FIND_PACKAGE_PREFER_CONFIG": "ON",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "CMAKE_COLOR_DIAGNOSTICS": "ON",
+        "CMAKE_CXX_FLAGS": "-D__USE_MINGW_ANSI_STDIO=1",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_SHARED_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_MODULE_LINKER_FLAGS": "-fuse-ld=lld",
+        "VCPKG_TARGET_TRIPLET": "$env{VCPKG_DEFAULT_TRIPLET}",
+        "VCPKG_HOST_TRIPLET": "$env{VCPKG_DEFAULT_TRIPLET}",
+        "VCPKG_MANIFEST_MODE": "OFF",
+        "VCPKG_APPLOCAL_DEPS": "OFF",
+        "CMAKE_PREFIX_PATH": "$env{VCPKG_ROOT}/installed/$env{VCPKG_DEFAULT_TRIPLET}"
+      },
+      "environment": {
+        "DP_LINKAGE": "dynamic",
+        "DP_CONFIG": "debug",
+        "PATH": "$env{VCPKG_ROOT}/installed/$env{VCPKG_DEFAULT_TRIPLET}/bin;$env{DEVSYSTEM_TOOLCHAIN_ROOT}/bin;$penv{PATH}"
+      }
+    },
+    {
+      "name": "ucrt64",
+      "hidden": true,
+      "inherits": "dp-root",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}/bin/gcc.exe",
+        "CMAKE_CXX_COMPILER": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}/bin/g++.exe"
+      },
+      "condition": {
+        "type": "allOf",
+          "conditions": [
+            { "type": "equals",    "lhs": "${hostSystemName}",              "rhs": "Windows" },
+            { "type": "equals", "lhs": "$env{DEVSYSTEM_TOOLCHAIN_ID}",   "rhs": "ucrt64" },
+            { "type": "notEquals", "lhs": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}", "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{VCPKG_ROOT}",               "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{VCPKG_DEFAULT_TRIPLET}",    "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{DEVSYSTEM_BUILDTREES}",     "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{DEVSYSTEM_DEPLOYS}",        "rhs": "" }
+          ]
+        }
+    },
+    {
+      "name": "clang64",
+      "hidden": true,
+      "inherits": "dp-root",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}/bin/clang.exe",
+        "CMAKE_CXX_COMPILER": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}/bin/clang++.exe"
+      },
+      "condition": {
+        "type": "allOf",
+          "conditions": [
+            { "type": "equals",    "lhs": "${hostSystemName}",              "rhs": "Windows" },
+            { "type": "equals", "lhs": "$env{DEVSYSTEM_TOOLCHAIN_ID}",   "rhs": "clang64" },
+            { "type": "notEquals", "lhs": "$env{DEVSYSTEM_TOOLCHAIN_ROOT}", "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{VCPKG_ROOT}",               "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{VCPKG_DEFAULT_TRIPLET}",    "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{DEVSYSTEM_BUILDTREES}",     "rhs": "" },
+            { "type": "notEquals", "lhs": "$env{DEVSYSTEM_DEPLOYS}",        "rhs": "" }
+          ]
+        }
+    },
+
+    { "name": "ucrt64-deb",  "displayName": "ucrt64 Debug",   "inherits": "ucrt64",  "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
+    { "name": "ucrt64-rel",  "displayName": "ucrt64 Release", "inherits": "ucrt64",  "environment": { "DP_CONFIG": "release" }, "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
+    { "name": "clang64-deb", "displayName": "clang64 Debug",   "inherits": "clang64", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
+    { "name": "clang64-rel", "displayName": "clang64 Release", "inherits": "clang64", "environment": { "DP_CONFIG": "release" }, "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } }
+  ],
+
+  "buildPresets": [
+    { "name": "ucrt64-deb",  "configurePreset": "ucrt64-deb",  "jobs": 0 },
+    { "name": "ucrt64-rel",  "configurePreset": "ucrt64-rel",  "jobs": 0 },
+    { "name": "clang64-deb", "configurePreset": "clang64-deb", "jobs": 0 },
+    { "name": "clang64-rel", "configurePreset": "clang64-rel", "jobs": 0 }
+  ],
+
+  "testPresets": [
+    {
+      "name": "ucrt64-deb", "configurePreset": "ucrt64-deb",
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error", "jobs": 0 }
+    },
+    {
+      "name": "ucrt64-rel", "configurePreset": "ucrt64-rel",
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error", "jobs": 0 }
+    },
+    {
+      "name": "clang64-deb", "configurePreset": "clang64-deb",
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error", "jobs": 0 }
+    },
+    {
+      "name": "clang64-rel", "configurePreset": "clang64-rel",
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error", "jobs": 0 }
+    }
+  ],
+
+  "workflowPresets": [
+    {
+      "name": "ucrt64-deb",
+      "displayName": "Configure, build and test: ucrt64 Debug",
+      "steps": [
+        { "type": "configure", "name": "ucrt64-deb" },
+        { "type": "build",     "name": "ucrt64-deb" },
+        { "type": "test",      "name": "ucrt64-deb" }
+      ]
+    },
+    {
+      "name": "ucrt64-rel",
+      "displayName": "Configure, build and test: ucrt64 Release",
+      "steps": [
+        { "type": "configure", "name": "ucrt64-rel" },
+        { "type": "build",     "name": "ucrt64-rel" },
+        { "type": "test",      "name": "ucrt64-rel" }
+      ]
+    },
+    {
+      "name": "clang64-deb",
+      "displayName": "Configure, build and test: clang64 Debug",
+      "steps": [
+        { "type": "configure", "name": "clang64-deb" },
+        { "type": "build",     "name": "clang64-deb" },
+        { "type": "test",      "name": "clang64-deb" }
+      ]
+    },
+    {
+      "name": "clang64-rel",
+      "displayName": "Configure, build and test: clang64 Release",
+      "steps": [
+        { "type": "configure", "name": "clang64-rel" },
+        { "type": "build",     "name": "clang64-rel" },
+        { "type": "test",      "name": "clang64-rel" }
+      ]
+    }
+  ]
+}
