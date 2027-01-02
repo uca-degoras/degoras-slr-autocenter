@@ -1,5 +1,5 @@
-// Haz con un BeamDetector aparte (arquitectura.md §5.2): su resultado va a laser_beam en los tres modos, manda sobre
-// DetectionOutcome::beam y nunca cambia nada del objetivo, tampoco cuando falla.
+// Haz con un BeamDetector aparte (arquitectura.md §5.2): en los modos estrellas y satélite su resultado va a laser_beam,
+// manda sobre DetectionOutcome::beam y nunca cambia nada del objetivo, tampoco cuando falla. En modo haz no se ejecuta.
 
 // C++ INCLUDES
 #include <cstdio>
@@ -13,7 +13,8 @@ using namespace pt;
 namespace
 {
 
-constexpr tracking::Mode kModes[] = {tracking::Mode::Stars, tracking::Mode::Satellite, tracking::Mode::Beam};
+/// Modos en los que el haz es secundario.
+constexpr tracking::Mode kModes[] = {tracking::Mode::Stars, tracking::Mode::Satellite};
 
 /// Pone un haz guionizado en la configuración y devuelve un puntero no propietario para manipularlo.
 core::ScriptedBeamDetector* add_beam(Bench& b)
@@ -55,8 +56,8 @@ private:
     tracking::Mode& seen_;
 };
 
-/// En los tres modos: visto, no visto y corrección de la punta al objeto.
-void test_seen_in_every_mode()
+/// Con el haz secundario: visto, no visto y corrección de la punta al objeto.
+void test_seen_as_secondary()
 {
     for (const tracking::Mode mode : kModes)
     {
@@ -93,6 +94,45 @@ void test_seen_in_every_mode()
     }
 }
 
+/// En modo haz manda el detector del objetivo: el BeamDetector no se ejecuta, aunque esté configurado.
+void test_beam_mode()
+{
+    Bench b(series_585());
+    b.source->ok(0).ok(1);
+    b.config.mode = tracking::Mode::Beam;
+    b.config.params.confirm_frames = 1;
+    core::ScriptedBeamDetector* beam = add_beam(b);
+    core::Pipeline& p = b.start();
+    CHECK(p.open().ok);
+    core::DetectionOutcome o = target(500.0, 400.0);
+    o.beam = core::BeamDetection{500.0, 400.0};
+    for (const std::uint64_t k : {0, 1}) b.detector->set(k, o);
+    beam->set_at(0, 530.0, 400.0);   // en el 1 no lo ve
+    for (int k = 0; k < 2; ++k)
+    {
+        const result::FrameResult r = p.step();
+        CHECK(r.track_state == TrackState::Tracking && r.laser_beam.beam_seen);
+        CHECK(*r.laser_beam.tip_x_px == 500.0 && *r.laser_beam.tip_y_px == 400.0);
+        CHECK(r.laser_beam.correction);
+        CHECK_NEAR(r.laser_beam.correction->dx_px, 0.0, 1e-9);
+    }
+    CHECK(beam->calls() == 0);
+}
+
+/// Sin BeamDetector, una punta no finita del detector del objetivo no se publica.
+void test_target_beam_not_finite()
+{
+    Bench b(series_585());
+    b.source->ok(0);
+    core::Pipeline& p = b.start();
+    CHECK(p.open().ok);
+    core::DetectionOutcome o = target(500.0, 400.0);
+    o.beam = core::BeamDetection{std::numeric_limits<double>::quiet_NaN(), 400.0};
+    b.detector->set(0, o);
+    const result::FrameResult r = p.step();
+    CHECK(!r.laser_beam.beam_seen && !r.laser_beam.tip_x_px && !r.laser_beam.tip_y_px);
+}
+
 /// Con beam_detector, DetectionOutcome::beam se ignora: también si el detector de haz no ve nada o lanza. Sin él, vale.
 void test_precedence()
 {
@@ -122,7 +162,7 @@ void test_precedence()
     }
 }
 
-/// La misma secuencia sin haz, con haz y con un haz que falla da lo mismo del objetivo en los tres modos.
+/// La misma secuencia sin haz, con haz y con un haz que falla da lo mismo del objetivo.
 void test_never_changes_the_target()
 {
     enum class Beam { None, Seen, Faulty };
@@ -225,7 +265,9 @@ void test_when_it_runs()
 
 int main()
 {
-    test_seen_in_every_mode();
+    test_seen_as_secondary();
+    test_beam_mode();
+    test_target_beam_not_finite();
     test_precedence();
     test_never_changes_the_target();
     test_independent_of_target_detector();

@@ -190,7 +190,7 @@ Los parámetros son los de `estados.md` §4.5 (valores **SUPUESTO**, a validar c
   `DetectionOutcome` es «candidata o ninguna» más los indicadores de emborronamiento y cambio global que consume `StepInput`. `ModeContext` lleva lo que cada modo necesita (la WCS en estrellas, nada más en satélite).
   **`detect` no es `noexcept` [Decidido, 24/12/2026].** Un detector real usa OpenCV y `dpot`, que pueden lanzar. Una función `noexcept` que lanza llama a `std::terminate` y cerraría la aplicación, que es justo lo que el requisito de §7 prohíbe. La barrera la pone el pipeline: un `try/catch` alrededor de la llamada al detector, de modo que una excepción equivale a «sin candidata» y deja un aviso en `warnings`, en línea con la barrera común de §7. Los detectores propios deben seguir sin lanzar. Por ahora el detector recibe el `Frame` y un `ModeContext` que solo lleva el modo; la firma se ampliará con el fotograma preprocesado y la WCS en las issues 19 y 20.
   **Memoria de los detectores [Propuesta].** Un detector puede recordar fotogramas anteriores (una ventana temporal, la zona de búsqueda). `reset()` borra esa memoria, no la configuración. El pipeline lo llama en el hilo que da los pasos: en cada apertura correcta y al atender un reinicio (`estados.md` §9.1), antes de detectar en ese paso. Los detectores sin memoria no tienen que implementarlo.
-  **Indicadores sin candidata [Propuesta].** El pipeline pasa a la máquina el emborronamiento y el cambio global siempre que se haya ejecutado el detector, también si no da candidata. La máquina hoy solo los usa si hay candidata: sin ella cuenta un fallo (`estados.md` §8, fila 3).
+  **Indicadores sin candidata [Propuesta].** El pipeline pasa a la máquina el emborronamiento y el cambio global siempre que se haya ejecutado el detector, también si no da candidata. La máquina hoy solo los usa si hay candidata: sin ella aplica la fila 3 de `estados.md` §8 (en `Tracking`, un fallo), así que de momento no cambia ningún resultado.
 - **El haz secundario** es un segundo `BeamDetector` opcional, que añade su detección a la salida. **[Propuesta]** El haz se procesa fuera de la máquina de estados, porque nunca cambia el estado (`estados.md` §10). **[Propuesta]** Está implementado así:
 
       class BeamDetector {                   // opcional: PipelineConfig::beam_detector
@@ -200,7 +200,8 @@ Los parámetros son los de `estados.md` §4.5 (valores **SUPUESTO**, a validar c
           virtual void reset() noexcept {}
       };
 
-  - Se ejecuta en los tres modos con cada fotograma utilizable, después del detector del objetivo. Su resultado (la punta, o nada si el haz no se ve) solo va a `laser_beam` (`contrato_salida.md` §2).
+  - Se ejecuta en los modos estrellas y satélite con cada fotograma utilizable, después del detector del objetivo. Su resultado (la punta, o nada si el haz no se ve) solo va a `laser_beam` (`contrato_salida.md` §2).
+  - **En modo haz no se ejecuta.** El objetivo ya es el haz y lo da el `TargetDetector` de ese modo, que rellena también `DetectionOutcome::beam`. Con dos medidas del mismo haz, la salida podría decir `Tracking` y «haz no visto» a la vez, o dar como corrección la diferencia entre los dos detectores. El `TargetDetector` del modo haz puede envolver el mismo `BeamDetector`.
   - Tiene su propia barrera: una excepción o una punta no finita equivalen a «haz no visto», dejan un aviso y no afectan al objetivo.
   - **Precedencia.** Con un `BeamDetector` configurado manda él, aunque no vea el haz o falle, y `DetectionOutcome::beam` se ignora: con dos fuentes, la punta podría saltar de una a otra entre fotogramas. Sin él, se publica `DetectionOutcome::beam`, como hasta ahora.
   - El detector real del haz queda pendiente (issue 20).
