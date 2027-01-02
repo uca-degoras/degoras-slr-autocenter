@@ -231,6 +231,40 @@ void test_detector_faults()
     CHECK(r.counters.miss_count == 1 && has_warning(r, "no finito") && !r.target_metrics);
 }
 
+/// Emborronamiento o cambio global. Con candidata, `Unstable` con su causa (estados.md §8, fila 2). Sin candidata el
+/// pipeline también los pasa a la máquina, pero la tabla no los distingue: es un fallo más (fila 3).
+void test_image_flags_without_candidate()
+{
+    for (const bool global : {true, false})
+        for (const bool with_candidate : {true, false})
+        {
+            Bench b(series_585());
+            for (std::uint64_t k = 0; k < 4; ++k) b.source->ok(k);
+            core::Pipeline& p = b.start();
+            CHECK(p.open().ok);
+            target_at(b, p, {0, 1, 2});
+            core::DetectionOutcome o;
+            o.found = with_candidate;
+            o.x_px = p.bound().ref_x_px + 10.0;
+            o.y_px = p.bound().ref_y_px + 5.0;
+            (global ? o.global_change : o.blur) = true;
+            b.detector->set(3, o);
+            for (int k = 0; k < 3; ++k) (void)p.step();
+            const result::FrameResult r = p.step();
+            CHECK(r.vector && r.vector->freshness == tracking::Freshness::Held && r.vector->source_frame_index == 2);
+            if (with_candidate)
+            {
+                CHECK(r.track_state == TrackState::Unstable && r.counters.miss_count == 0);
+                CHECK(r.unstable_causes.size() == 1 && r.unstable_causes[0] == (global ? "GlobalChange" : "Blur"));
+            }
+            else
+            {
+                CHECK(r.track_state == TrackState::Tracking && r.unstable_causes_mask == 0);
+                CHECK(r.counters.miss_count == 1);
+            }
+        }
+}
+
 /// Configuración incompleta: sin detector o sin fuente tampoco lanza.
 void test_incomplete_config()
 {
@@ -433,6 +467,7 @@ int main()
     test_dropped_frames();
     test_series_inconsistent();
     test_detector_faults();
+    test_image_flags_without_candidate();
     test_incomplete_config();
     test_laser_firing_informative();
     test_laser_beam();
