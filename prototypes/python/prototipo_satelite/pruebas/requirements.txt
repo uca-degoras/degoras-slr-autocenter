@@ -1,0 +1,6 @@
+numpy==2.5.2
+scipy==1.18.0
+pillow==13.0.0
+astropy==8.0.3
+opencv-python==5.1.0.95
+openpyxl==3.1.5
