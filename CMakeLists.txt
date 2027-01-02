@@ -20,7 +20,22 @@ endif()
 
 # Módulos del proyecto.
 add_subdirectory(libs/frame_source)
+
+# Calibración por cámara: tipos y carga del JSON de calibraciones
+add_subdirectory(libs/calibration)
 add_subdirectory(libs/astrometry)
+
+# Salida del seguimiento: tipos y serialización JSON
+add_subdirectory(libs/result)
+
+# Señales externas: señal de montura y laser_firing
+add_subdirectory(libs/mount_signal)
+
+# Núcleo: máquina de estados, pipeline por fotograma y sesión
+add_subdirectory(libs/core)
+
+# Simulador «en vivo»: lectura anticipada, incidencias y escenario sobre frame_source y mount_signal
+add_subdirectory(libs/simulator)
 
 # Interfaz gráfica Qt Widgets (Qt aislado en apps/gui).
 option(DEGORAS_BUILD_GUI "Compilar la interfaz gráfica Qt 6 (apps/gui)" ON)
