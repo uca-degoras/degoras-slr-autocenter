@@ -4,6 +4,7 @@
 add_library(degoras_core STATIC
     src/pipeline.cpp
     src/result_sink.cpp
+    src/satellite/image_ops.cpp
     src/session.cpp
     src/tracking_machine.cpp
 )
@@ -38,6 +39,10 @@ target_link_libraries(degoras_core
         degoras_mount_signal
         Threads::Threads
 )
+
+# Filtros y ampliación de los detectores de satélite (src/satellite). Privada: no sale en las cabeceras públicas.
+find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc)
+target_link_libraries(degoras_core PRIVATE opencv_imgproc)
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Tests del módulo core (CTest)
