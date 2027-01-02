@@ -1,6 +1,6 @@
 /// @file scripted_detector.hpp
-/// Detector de prueba: devuelve lo que se le diga, por índice de fotograma. Sirve para probar el pipeline sin imágenes
-/// ni detectores reales (issues 19 y 20). No lee los píxeles.
+/// Detectores de prueba (objetivo y haz): devuelven lo que se les diga, por índice de fotograma. Sirven para probar el
+/// pipeline sin imágenes ni detectores reales (issues 19 y 20). No leen los píxeles.
 
 #pragma once
 
@@ -35,6 +35,10 @@ public:
     }
 
     std::size_t calls() const { return calls_; }
+    std::size_t resets() const { return resets_; }
+
+    /// Solo cuenta: el guion es configuración, no memoria de la serie.
+    void reset() noexcept override { ++resets_; }
 
     DetectionOutcome detect(const frame_source::Frame& frame, const ModeContext&) override
     {
@@ -48,6 +52,37 @@ private:
     std::map<std::uint64_t, DetectionOutcome> outcomes_;
     std::map<std::uint64_t, bool> throw_at_;
     std::size_t calls_ = 0;
+    std::size_t resets_ = 0;
+};
+
+/// Haz guionizado, con las mismas reglas que `ScriptedDetector`.
+class ScriptedBeamDetector final : public BeamDetector
+{
+public:
+    /// Punta que se ve en el fotograma `index`. Sin entrada, el haz no se ve.
+    void set_at(std::uint64_t index, double tip_x, double tip_y) { tips_[index] = BeamDetection{tip_x, tip_y}; }
+
+    /// Con el fotograma `index` el detector lanza una excepción.
+    void set_throw(std::uint64_t index) { throw_at_[index] = true; }
+
+    std::size_t calls() const { return calls_; }
+    std::size_t resets() const { return resets_; }
+
+    void reset() noexcept override { ++resets_; }
+
+    std::optional<BeamDetection> detect(const frame_source::Frame& frame, const ModeContext&) override
+    {
+        ++calls_;
+        if (throw_at_.count(frame.index)) throw std::runtime_error("haz de prueba: fallo forzado");
+        const auto it = tips_.find(frame.index);
+        return it == tips_.end() ? std::nullopt : std::optional<BeamDetection>(it->second);
+    }
+
+private:
+    std::map<std::uint64_t, BeamDetection> tips_;
+    std::map<std::uint64_t, bool> throw_at_;
+    std::size_t calls_ = 0;
+    std::size_t resets_ = 0;
 };
 
 }   // namespace degoras::core

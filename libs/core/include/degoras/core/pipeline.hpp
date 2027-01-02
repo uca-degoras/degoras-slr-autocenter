@@ -1,8 +1,8 @@
 /// @file pipeline.hpp
-/// Pipeline por fotograma (arquitectura.md §4, «un paso, en orden»): lee un fotograma de la fuente, ejecuta el detector,
-/// convierte con `calibration`, lee las señales externas, da el paso de la `TrackingMachine`, marca `far_from_center` y
-/// devuelve el `FrameResult` del contrato de salida. Sin hilos (un paso por llamada), sin Qt y sin excepciones hacia
-/// fuera (arquitectura.md §7).
+/// Pipeline por fotograma (arquitectura.md §4, «un paso, en orden»): lee un fotograma de la fuente, ejecuta el detector
+/// del objetivo y, si lo hay, el del haz, convierte con `calibration`, lee las señales externas, da el paso de la
+/// `TrackingMachine`, marca `far_from_center` y devuelve el `FrameResult` del contrato de salida.
+/// Sin hilos (un paso por llamada), sin Qt y sin excepciones hacia fuera (arquitectura.md §7).
 
 #pragma once
 
@@ -34,6 +34,7 @@ struct PipelineConfig
     calibration::CalibrationSet calibration;                // vacía = todas las cámaras en `Missing` (solo píxeles)
     calibration::BindOptions bind_options;
     std::unique_ptr<TargetDetector> detector;               // obligatorio
+    std::unique_ptr<BeamDetector> beam_detector;            // nulo = no hay; si hay, sustituye a DetectionOutcome::beam
     std::unique_ptr<mount_signal::MountSignal> mount;       // nulo = señal no configurada (se trata como inactiva)
     std::unique_ptr<mount_signal::LaserFiring> laser;       // nulo = no configurada; solo informativa (estados.md §6.4)
     tracking::Mode mode = tracking::Mode::Stars;
@@ -59,7 +60,8 @@ public:
     Pipeline& operator=(const Pipeline&) = delete;
 
     /// Abre la fuente y enlaza la calibración con la serie (`bind(SeriesInfo)`, calibracion.md §11). Un `open()` posterior
-    /// (serie nueva) reinicia la máquina con `ResetReason::NewSeries` (estados.md §9.1) y reinicia las señales.
+    /// (serie nueva) reinicia la máquina con `ResetReason::NewSeries` (estados.md §9.1). Toda apertura correcta
+    /// reinicia las señales y los detectores.
     frame_source::OpenResult open() noexcept;
 
     /// Un paso: una lectura, un resultado. No lanza. Con la sesión terminada, los pasos siguientes devuelven el último
@@ -70,7 +72,9 @@ public:
     /// Pide parar a la fuente (seguro desde otro hilo); el siguiente `read()` da `EndOfSource` (estados.md §3.2).
     void request_stop() noexcept;
 
-    /// Reinicio explícito en el siguiente paso (cambio de modo, orden del operador; estados.md §9.1).
+    /// Reinicio explícito en el siguiente paso (cambio de modo, orden del operador; estados.md §9.1): reinicia la
+    /// máquina y, antes de detectar en ese paso, los detectores. Solo desde el hilo que llama a `step()`; desde otro
+    /// hilo, `Session::request_reset`, que lo encola.
     void request_reset(tracking::ResetReason reason) noexcept;
 
     /// Cambio de referencia o de valores de calibración sin reinicio (estados.md §9.2): vuelve a enlazar y recalcula el
@@ -98,6 +102,7 @@ public:
 private:
     result::FrameResult step_impl();
     result::FrameResult failure_result(const std::string& message);
+    void reset_detectors() noexcept;
 
     PipelineConfig cfg_;
     tracking::TrackingMachine machine_;
@@ -110,6 +115,7 @@ private:
     std::vector<std::string> open_warnings_;   // avisos de open(), se publican con el primer resultado
     std::vector<std::string> notices_;         // avisos de órdenes (p. ej. `set_bind_options`), con el siguiente resultado
     std::optional<tracking::ResetReason> pending_reset_;
+    bool detectors_reset_pending_ = false;     // `request_reset` sin atender; `open()` ya los reinicia y lo borra
     std::optional<result::FrameResult> last_;  // último resultado: base del resultado de fallo
     std::uint64_t last_index_ = 0;
     std::shared_ptr<const frame_source::Frame> last_frame_;
