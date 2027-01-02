@@ -228,6 +228,10 @@ Como `dpot` no se modifica, las manchas se calculan en `libs/core/src/satellite/
   ([pregunta 9](../preguntas.md)).
 - **Ni la GUI ni la CLI cargan todavía el mapa de píxeles calientes.** La configuración lo admite (`hot_pixels`), pero por
   defecto va vacía. Las sintéticas no usan mapa.
+- **Sin mapa, la RASA puede seguir un píxel caliente.** En la serie real ETALON2 del 28/10 (50 fotogramas) las 41
+  candidatas caen en el píxel (3075, 2014), 31 de ellas en `Tracking`. Con el mapa
+  (`prototipo_satelite/pruebas/calientes_rasa.json`) salen 46 candidatas junto al centro de búsqueda. La GUI y la CLI
+  deben cargarlo antes de usar el detector.
 - **Sin reescalado con binning.** Las distancias de la RASA están en píxeles del fotograma y no cambian con el binning ni
   con `reduction_k`. No tenemos series así.
 - **El detector de haz no forma parte de este trabajo.** La máscara de haz de la RASA es un paso interno: no se publica.
