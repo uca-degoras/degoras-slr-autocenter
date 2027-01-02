@@ -79,4 +79,21 @@ if(BUILD_TESTING)
                           IT_SessionFlow IT_SessionStop IT_SessionSinks IT_SessionFaults IT_SessionTiming)
         target_compile_definitions(${_name} PRIVATE CALIBRATION_JSON_PATH="config/calibration.json")
     endforeach()
+
+    # Tests del modo satélite contra los valores del prototipo de Python (tests/data/satelite, en JSON). Incluyen las
+    # cabeceras internas de src/. nlohmann_json ya lo usa libs/calibration.
+    find_package(nlohmann_json CONFIG REQUIRED)
+    foreach(_name IN ITEMS UT_SatelliteImageOps)
+        add_executable(${_name} tests/${_name}.cpp)
+        set_target_properties(${_name} PROPERTIES
+            CXX_STANDARD 20
+            CXX_STANDARD_REQUIRED ON
+            CXX_EXTENSIONS OFF
+        )
+        target_compile_options(${_name} PRIVATE -Wall -Wextra -Wpedantic)
+        target_link_libraries(${_name} PRIVATE degoras_core nlohmann_json::nlohmann_json)
+        target_include_directories(${_name} PRIVATE ${CORE_TEST_INCLUDES} "${CMAKE_CURRENT_SOURCE_DIR}/src")
+        add_test(NAME ${_name} COMMAND ${_name} WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+        set_tests_properties(${_name} PROPERTIES LABELS "unit")
+    endforeach()
 endif()
