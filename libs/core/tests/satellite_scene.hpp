@@ -1,6 +1,6 @@
 /// @file satellite_scene.hpp
-/// Datos de los tests del modo satélite (issue #44): lee los JSON de tests/data/satelite y reconstruye sus imágenes, que
-/// son muestras PNG o escenas definidas por fórmula. Es la misma fórmula que `dibujar` en
+/// Datos de los tests del modo satélite (issue #44): lee los JSON de tests/data/satelite y reconstruye sus imágenes,
+/// que son muestras PNG o escenas definidas por fórmula. Es la misma fórmula que `dibujar` en
 /// `prototypes/python/prototipo_satelite/pruebas/generar_referencias_cpp.py`, que genera los JSON.
 
 #pragma once
@@ -12,7 +12,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 // THIRD PARTY INCLUDES
@@ -20,6 +22,7 @@
 #include <opencv2/core.hpp>
 
 // PROJECT INCLUDES
+#include "frame_source/frame_source.hpp"
 #include "io/png_io.h"      // dpot::io::loadFrame
 
 namespace satellite_test
@@ -168,6 +171,40 @@ inline cv::Mat draw_frame(const json& series, std::size_t i)
 inline std::int64_t pixel_sum(const cv::Mat& img)
 {
     return static_cast<std::int64_t>(std::llround(cv::sum(img)[0]));
+}
+
+/// Serie de la cámara `camera_id` con imágenes de este tamaño. El volteo es el que espera config/calibration.json.
+inline std::shared_ptr<frame_source::SeriesInfo> image_series(const std::string& camera_id, cv::Size size,
+                                                              frame_source::PixelFormat format)
+{
+    auto s = std::make_shared<frame_source::SeriesInfo>();
+    s->source_name = "memoria";
+    s->camera_id = camera_id;
+    s->width = size.width;
+    s->height = size.height;
+    s->sensor_pattern = format;
+    if (camera_id == "ASI2600MM")
+        s->acquisition_flip = frame_source::FlipMode::Horizontal;
+    s->colour_format = "RAW8";
+    return s;
+}
+
+/// Fotograma de 8 bits con los píxeles de `img` (0 a 255), en la escala de 16 bits que usan las fuentes.
+inline std::shared_ptr<frame_source::Frame> image_frame(const cv::Mat& img, std::uint64_t index,
+                                                        std::shared_ptr<const frame_source::SeriesInfo> series)
+{
+    auto f = std::make_shared<frame_source::Frame>();
+    f->index = index;
+    f->pixel_format = series->sensor_pattern;
+    f->series = std::move(series);
+    f->image.width = img.cols;
+    f->image.height = img.rows;
+    f->image.bitDepth = 8;
+    f->image.px.reserve(img.total());
+    for (int y = 0; y < img.rows; ++y)
+        for (int x = 0; x < img.cols; ++x)
+            f->image.px.push_back(static_cast<std::uint16_t>(img.at<float>(y, x) * 257.0F));
+    return f;
 }
 
 }   // namespace satellite_test
