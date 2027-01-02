@@ -8,6 +8,9 @@ add_library(degoras_core STATIC
     src/satellite/mc585.cpp
     src/satellite/mc585_ops.cpp
     src/satellite/rasa.cpp
+    src/satellite/rasa_beam.cpp
+    src/satellite/rasa_field.cpp
+    src/satellite/rasa_regions.cpp
     src/satellite/satellite_detector.cpp
     src/session.cpp
     src/tracking_machine.cpp
