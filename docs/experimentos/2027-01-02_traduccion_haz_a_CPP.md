@@ -10,7 +10,18 @@
 
 Se ha hecho una **traducción fiel**, no una copia línea a línea. Cada función del `.cpp` tiene el nombre y la función de su equivalente en Python, y el orden de los pasos es el mismo. Las diferencias de lenguaje (tipos, memoria, errores) sí son distintas, y están listadas en la sección 2.2.
 
-La traducción se ha verificado comparando la salida de ambas versiones sobre los mismos datos (sección 6). El resultado es que coinciden en la decisión «visto / no visto» y en la posición de la punta en todos los bancos probados.
+La traducción se ha verificado comparando la salida de ambas versiones sobre los mismos ficheros PNG (sección 6). El resultado es que coinciden en la decisión «visto / no visto» y en la posición de la punta en todos los bancos probados.
+
+### 1.1 Entrada de cada versión
+
+Las dos versiones no empiezan igual. Python recibe una ruta y carga la imagen él mismo; C++ recibe una imagen ya cargada por otra capa.
+
+- **Python:** `detectar_haz_verde(ruta, tipo)` recibe la ruta de un PNG, lo carga con su propio código (PIL) y después ejecuta la detección.
+- **C++:** `beam_bank.exe` crea un `PngSequenceSource` de `frame_source`, que carga cada PNG con `dpot` y entrega un `Frame`. Ese `Frame` es lo que recibe `BeamDetector::detect`.
+
+**La traducción real es la detección, no la carga.** Lo traducido son los pasos de análisis del flujo: construcción de la señal, comprobación de haz, agrupación, extremos y punta. La carga de la imagen no está traducida: la hace `frame_source` (a través de `beam_bank`). Por eso el C++ equivale a la parte de detección de `detectar_haz_verde`, no a la función completa.
+
+**Consecuencia para la comparación.** Cada lado lee los PNG con un lector distinto (PIL en Python, `dpot` en C++). La igualdad demostrada en la sección 6 es solo del algoritmo si ambos lectores producen los mismos píxeles de entrada. Ese punto no se ha verificado todavía; la comprobación pendiente consiste en calcular un estadístico por imagen (por ejemplo, la suma de píxeles) en Python con PIL y en C++ sobre `frame.view()`, y comparar los resultados.
 
 ### 2.1 Correspondencia de funciones
 
@@ -337,6 +348,7 @@ python metricas_beam.py "C:\Users\javio\Desktop\python\deteccion_haz\pruebas_srn
 - Equivalencia en datos reales. Todos los bancos son sintéticos.
 - Equivalencia con patrones Bayer distintos de RGGB, porque los bancos son RGGB.
 - Equivalencia de las señales intermedias (exceso de verde, gaussiana, agrupación). Solo se ha comparado la salida final.
+- Que PIL (Python) y `dpot` (C++) lean los mismos píxeles de cada PNG. Ambos lados cargan la imagen con lectores distintos y esa igualdad no está comprobada (ver sección 1.1).
 - Coincidencia con las Tablas 1 y 2 del experimento, por dos motivos: la resolución de `srn45\585mc` (3840 × 2160) no es la de la tabla (800 × 600), y la numeración de bancos debe revisarse.
 
 ---
