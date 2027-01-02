@@ -20,6 +20,8 @@ constexpr TrackState kAll[] = {S, T, U, L};
 
 Opt blurred() { Opt o; o.blur = true; return o; }
 Opt series_bad() { Opt o; o.series = true; return o; }
+/// Fila 3b: Ok sin candidata, con emborronamiento y/o cambio global.
+Opt maneuver(bool blur = true, bool glob = false) { Opt o = none(); o.blur = blur; o.glob = glob; return o; }
 
 bool same_vector(const StepResult& a, const StepResult& b)
 {
@@ -162,7 +164,7 @@ void row2()
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Fila 3: Ok sin candidata, señal inactiva
+// Fila 3a: Ok sin candidata y sin marcas, señal inactiva
 
 void row3()
 {
@@ -205,6 +207,86 @@ void row3()
     l.go();
     l.go(none());
     CHECK(l.last.state == L && l.last.counters.confirm_count == 0 && l.last.vector->freshness == Freshness::Held);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fila 3b: Ok sin candidata, con emborronamiento o cambio global, señal inactiva (maniobra, no fallo)
+
+void row3b()
+{
+    // Searching: confirm_count = 0; sin cambio de estado ni vector.
+    for (const Opt& m : {maneuver(true, false), maneuver(false, true), maneuver(true, true)})
+    {
+        Rig s = make(S);
+        s.go();
+        s.go();
+        CHECK(s.last.counters.confirm_count == 2);
+        s.go(m);
+        CHECK(s.last.state == S && s.last.counters.confirm_count == 0 && !s.last.vector && !s.last.transition);
+        CHECK(s.last.counters.miss_count == 0);
+    }
+
+    // Tracking: pasa a Unstable con la causa o causas marcadas; el fotograma no se usa; miss_count = 0; vector Held.
+    for (const auto& [opt, cause] : {std::pair{maneuver(true, false), kBlur}, std::pair{maneuver(false, true), kGlobal},
+                                     std::pair{maneuver(true, true), static_cast<std::uint8_t>(kBlur | kGlobal)}})
+    {
+        Rig t = make(T);
+        t.go(none());   // miss_count = 1: la entrada en Unstable lo pone a 0
+        CHECK(t.last.counters.miss_count == 1);
+        t.go(opt);
+        CHECK(t.last.state == U && t.last.unstable_causes == cause && t.last.counters.miss_count == 0);
+        CHECK(t.last.vector->freshness == Freshness::Held && t.last.vector->source_frame_index == 1003);
+        CHECK(t.last.transition && t.last.transition->from == T && t.last.transition->to == U);
+        CHECK(t.last.transition->unstable_causes == cause && t.last.transition->lost_cause == LostCause::None);
+    }
+    // Aunque ya hubiera N − 1 fallos, la maniobra no es el N-ésimo: no pasa a Lost.
+    Rig tn = make(T);
+    tn.go_n(3, none());
+    CHECK(tn.last.state == T && tn.last.counters.miss_count == 3);
+    tn.go(maneuver());
+    CHECK(tn.last.state == U && tn.last.unstable_causes == kBlur && tn.last.counters.miss_count == 0);
+
+    // Unstable sin holdoff: se queda; stable_count = 0; causas actualizadas; miss_count = 0; el reloj avanza.
+    Rig u = make(U);
+    u.go();
+    u.go();
+    CHECK(u.last.counters.stable_count == 2);
+    u.go(maneuver(false, true));
+    CHECK(u.last.state == U && u.last.counters.stable_count == 0 && u.last.unstable_causes == kGlobal);
+    CHECK(u.last.counters.unstable_elapsed_frames == 3 && u.last.counters.miss_count == 0 && !u.last.transition);
+    CHECK(u.last.vector->freshness == Freshness::Held);
+    u.go(none());   // un fallo de verdad (fila 3a) cuenta...
+    CHECK(u.last.counters.miss_count == 1);
+    u.go(maneuver());   // ...y la maniobra lo pone a 0 sin contarse como fallo
+    CHECK(u.last.state == U && u.last.counters.miss_count == 0 && u.last.unstable_causes == kBlur);
+    CHECK(u.last.counters.unstable_elapsed_frames == 5);
+
+    // Unstable con holdoff pendiente: holdoff − 1, como en la fila 2; la causa nunca queda vacía.
+    Rig h = make_settling();
+    h.go(maneuver());
+    CHECK(h.last.state == U && h.last.counters.holdoff_remaining == 1 && h.last.counters.miss_count == 0);
+    CHECK(h.last.counters.stable_count == 0 && h.last.unstable_causes == (kSettling | kBlur));
+
+    // Lost: confirm_count = 0; sin cambio de estado; vector Held.
+    Rig l = make(L);
+    l.go();
+    l.go();
+    CHECK(l.last.counters.confirm_count == 2);
+    l.go(maneuver());
+    CHECK(l.last.state == L && l.last.counters.confirm_count == 0 && l.last.vector->freshness == Freshness::Held);
+    CHECK(l.last.lost_cause == LostCause::TargetNotFound && !l.last.transition);
+
+    // Con la señal activa manda la fila 4; con aviso de serie, la fila 5 (SUPUESTO).
+    Opt sig = maneuver();
+    sig.mount = MountSignalStatus::Active;
+    Rig ts = make(T);
+    ts.go(sig);
+    CHECK(ts.last.state == U && ts.last.unstable_causes == kSignal);
+    Opt ser = maneuver();
+    ser.series = true;
+    Rig tr = make(T);
+    tr.go(ser);
+    CHECK(tr.last.state == T && tr.last.counters.miss_count == 1);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -720,6 +802,7 @@ int main()
     row1();
     row2();
     row3();
+    row3b();
     row4();
     row5();
     rows6_7();
@@ -732,6 +815,6 @@ int main()
     row18();
     row19();
     row21();
-    std::puts("UT_TrackingTransitions (filas 1 a 21): OK");
+    std::puts("UT_TrackingTransitions (filas 1 a 21, con 3a y 3b): OK");
     return 0;
 }

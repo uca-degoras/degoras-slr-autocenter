@@ -20,6 +20,8 @@ constexpr auto U = TrackState::Unstable;
 constexpr auto L = TrackState::Lost;
 
 Opt blurred() { Opt o; o.blur = true; return o; }
+/// Ok sin candidata con emborronamiento (fila 3b).
+Opt blurred_none() { Opt o = none(); o.blur = true; return o; }
 
 /// Test 1: objetivo presente → ausente → presente, con el índice exacto de cada transición para M, N y S dados.
 void test_exact_indices()
@@ -105,6 +107,49 @@ void test_unstable_timeout()
     w.go();
     w.go();   // elapsed 3 y estables 3
     CHECK(w.last.state == T);
+}
+
+/// Maniobra sin candidata (fila 3b, D18): no es un fallo, así que solo el reloj de inestabilidad puede llevar a Lost.
+void test_maneuver_without_candidate()
+{
+    // Larga: más pasos que N = 4 sin candidata; acaba en Lost por UnstableTimeout y no por TargetNotFound.
+    Rig r = make(T);
+    r.go(blurred_none());
+    CHECK(r.last.state == U && r.last.unstable_causes == kBlur && r.last.counters.unstable_elapsed_frames == 0);
+    for (int i = 1; i < 12; ++i)
+    {
+        r.go(blurred_none());
+        CHECK(r.last.state == U && r.last.counters.miss_count == 0 &&
+              r.last.counters.unstable_elapsed_frames == static_cast<std::uint64_t>(i));
+    }
+    r.go(blurred_none());
+    CHECK(r.last.state == L && r.last.lost_cause == LostCause::UnstableTimeout);
+    CHECK(r.last.transition && r.last.transition->lost_cause == LostCause::UnstableTimeout);
+    CHECK(r.last.vector && r.last.vector->freshness == Freshness::Held && r.last.vector->source_frame_index == 1003);
+
+    // Corta: entra, aguanta sin candidata y vuelve a Tracking con S = 3 fotogramas estables.
+    Rig s = make(T);
+    s.go_n(3, blurred_none());
+    CHECK(s.last.state == U && s.last.counters.miss_count == 0);
+    s.go_n(2);
+    CHECK(s.last.state == U && s.last.counters.stable_count == 2 && s.last.unstable_causes == kSettling);
+    s.go();
+    CHECK(s.last.state == T && s.last.vector->freshness == Freshness::Fresh && s.last.lost_cause == LostCause::None);
+    CHECK(s.last.transition && s.last.transition->from == U && s.last.transition->to == T);
+
+    // Modo haz: la regla también se aplica, y no se declara Lost por no ver el haz. Sin marcas, el haz ausente sigue
+    // sin ser fallo que pierda (sin límite de fallos); con marcas, Unstable y de vuelta a Tracking.
+    Rig beam(Params::defaults(Mode::Beam), Mode::Beam);
+    beam.go_n(3);
+    CHECK(beam.last.state == T);
+    beam.go(blurred_none());
+    CHECK(beam.last.state == U && beam.last.unstable_causes == kBlur && beam.last.counters.miss_count == 0);
+    beam.go_n(10, blurred_none());
+    CHECK(beam.last.state == U && beam.last.lost_cause == LostCause::None && beam.last.counters.miss_count == 0);
+    beam.go_n(3);
+    CHECK(beam.last.state == T && beam.last.vector->freshness == Freshness::Fresh);
+    beam.go_n(50, none());   // sin marcas: fallos sin límite, sigue en Tracking
+    CHECK(beam.last.state == T && beam.last.lost_cause == LostCause::None);
 }
 
 /// Test 7: reinicios.
@@ -360,6 +405,7 @@ int main()
     test_stale_either_limit();
     test_exact_indices();
     test_unstable_timeout();
+    test_maneuver_without_candidate();
     test_resets();
     test_modes_and_params();
     test_session();

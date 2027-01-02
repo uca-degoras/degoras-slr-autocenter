@@ -74,6 +74,7 @@ struct TrackingMachine::Frame
     double x = 0.0, y = 0.0;
     const Candidate* cand = nullptr;
     std::uint8_t image_mask = 0;     // Jump | Blur | GlobalChange de este fotograma (solo si usable)
+    std::uint8_t maneuver_mask = 0;  // Blur | GlobalChange de un Ok SIN candidata (ni aviso de serie): fila 3b
     bool coherent = true;            // coherente con la candidata anterior (§4.1)
     bool active = false;             // señal de montura efectivamente activa
     bool edge = false;               // la señal acaba de desactivarse (fila 19)
@@ -203,6 +204,15 @@ StepResult TrackingMachine::step_impl(const StepInput& in)
         f.y = in.candidate->y_px;
     }
 
+    // Fila 3b: un Ok sin candidata pero con emborronamiento o cambio global es un fotograma de maniobra, no un fallo
+    // (D5, D6). Un aviso de serie sigue siendo la fila 5. SUPUESTO: un centroide o desvío no finito cuenta como «sin
+    // candidata» (§11) y, con marcas, también es 3b.
+    if (f.ok && !f.series_bad && !f.usable)
+    {
+        if (in.blur_flag) f.maneuver_mask |= kBlur;
+        if (in.global_change_flag) f.maneuver_mask |= kGlobal;
+    }
+
     // Criterio de salto (§4.5): con escala manda el umbral en arcsec; sin ella, el de píxeles; sin ninguno, desactivado.
     const bool have_scale = in.scale_arcsec_per_px && finite_pos(*in.scale_arcsec_per_px);
     jump_check_ = have_scale ? JumpCheck::ArcsecScale
@@ -292,7 +302,7 @@ void TrackingMachine::search_step(const Frame& f)
     if (f.active) return;
     // Filas 6 y 7: Corrupt y Timeout son neutros en Searching y Lost.
     if (f.no_image) return;
-    // Filas 3 y 5: sin candidata (o con aviso de serie) la cuenta se pone a 0.
+    // Filas 3a, 3b y 5: sin candidata (con o sin marcas, o con aviso de serie) la cuenta se pone a 0.
     if (!f.usable) { counters_.confirm_count = 0; return; }
     // Fila 2: emborronamiento o cambio global → 0; salto → esta candidata es la primera.
     if (f.image_mask & (kBlur | kGlobal)) { counters_.confirm_count = 0; return; }
@@ -317,7 +327,10 @@ void TrackingMachine::tracking_step(const Frame& f)
         return;
     }
 
-    // Filas 3, 5, 6 y 7: fallo. El vector queda Held.
+    // Fila 3b: sin candidata pero con emborronamiento o cambio global → Unstable, como la fila 2 sin el caso de salto.
+    if (f.maneuver_mask != 0) { enter_unstable(f.maneuver_mask, false); return; }
+
+    // Filas 3a, 5, 6 y 7: fallo. El vector queda Held.
     register_failure(f);
     if (params_.lose_frames && counters_.miss_count >= *params_.lose_frames)
     {
@@ -344,7 +357,7 @@ void TrackingMachine::unstable_step(const Frame& f)
     const bool settling = counters_.holdoff_remaining > 0;
     // `Unstable` nunca va sin causa: sin señal activa, `Settling` cubre el holdoff y también el recuento de `settle_frames`
     // (fotogramas estables o fallos), en todo fotograma que no traiga ya una causa de imagen [Decidido, 26/12/2026].
-    const std::uint8_t image = f.usable ? f.image_mask : 0;
+    const std::uint8_t image = f.usable ? f.image_mask : f.maneuver_mask;
     causes_ = static_cast<std::uint8_t>(((settling || image == 0) ? kSettling : 0) | image);
 
     if (settling)
@@ -360,9 +373,16 @@ void TrackingMachine::unstable_step(const Frame& f)
         if (f.image_mask != 0) counters_.stable_count = 0;                   // fila 2
         else if (++counters_.stable_count >= params_.settle_frames) { enter_tracking(f); return; }   // fila 1
     }
+    else if (f.maneuver_mask != 0)
+    {
+        // Fila 3b: como la fila 2 (sin salto): ni fallo ni estable. El reloj ya ha avanzado.
+        counters_.miss_count = 0;
+        fail_no_image_ = fail_series_ = 0;
+        counters_.stable_count = 0;
+    }
     else
     {
-        // Filas 3, 5, 6 y 7: fallo; pone a 0 los estables.
+        // Filas 3a, 5, 6 y 7: fallo; pone a 0 los estables.
         counters_.stable_count = 0;
         register_failure(f);
         if (params_.lose_frames && counters_.miss_count >= *params_.lose_frames)
