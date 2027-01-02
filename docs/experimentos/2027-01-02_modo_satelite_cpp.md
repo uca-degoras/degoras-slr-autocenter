@@ -223,7 +223,8 @@ Como `dpot` no se modifica, las manchas se calculan en `libs/core/src/satellite/
 
 - **La máquina ignora el aviso de maniobra si no hay candidata.** En una maniobra, el detector de la RASA no da candidata
   y avisa con `global_change`. La máquina cuenta ese fotograma como un fallo más
-  ([estados.md](../diseno/estados.md) §8, fila 3). Está pendiente de que Juan decida si debe pasar a `Unstable`.
+  ([estados.md](../diseno/estados.md) §8, fila 3). La PR #97 propone que pase a `Unstable`; al entrar,
+  hay que actualizar `test_manoeuvre` en `IT_PipelineSatellite`.
 - **El centro de búsqueda de la RASA, (3060, 2110), es una estimación nuestra.** Falta que el ROA lo confirme
   ([pregunta 9](../preguntas.md)).
 - **Ni la GUI ni la CLI cargan todavía el mapa de píxeles calientes.** La configuración lo admite (`hot_pixels`), pero por
