@@ -37,6 +37,9 @@ add_subdirectory(libs/core)
 # Simulador «en vivo»: lectura anticipada, incidencias y escenario sobre frame_source y mount_signal
 add_subdirectory(libs/simulator)
 
+# CLI: volcado de resultados sin GUI
+add_subdirectory(apps/cli)
+
 # Interfaz gráfica Qt Widgets (Qt aislado en apps/gui).
 option(DEGORAS_BUILD_GUI "Compilar la interfaz gráfica Qt 6 (apps/gui)" ON)
 if(DEGORAS_BUILD_GUI)
