@@ -21,3 +21,15 @@ set_target_properties(BM_ReadAhead PROPERTIES
 )
 target_compile_options(BM_ReadAhead PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(BM_ReadAhead PRIVATE degoras_simulator)
+
+# BM_DeteccionSatelite: detector de satélite de core sobre una serie de PNG, para compararlo con el prototipo de Python
+# (prototipo_satelite/pruebas/comparar_cpp.py).
+find_package(nlohmann_json CONFIG REQUIRED)
+add_executable(BM_DeteccionSatelite BM_DeteccionSatelite.cpp)
+set_target_properties(BM_DeteccionSatelite PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+)
+target_compile_options(BM_DeteccionSatelite PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(BM_DeteccionSatelite PRIVATE degoras_core nlohmann_json::nlohmann_json)
