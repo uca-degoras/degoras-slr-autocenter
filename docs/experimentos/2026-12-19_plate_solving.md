@@ -93,4 +93,4 @@ Para el tiempo de plate solving:
         <DEVSYSTEM_BUILDTREES>\degoras-slr-autocenter\clang64-dynamic-release\prototypes\bench\BM_SolveRasa.exe [repeticiones]
    ucrt
         
-        <DEVSYSTEM_BUILDTREES>\degoras-slr-autocenter\clang64-dynamic-release\prototypes\bench\BM_SolveRasa.exe [repeticiones]
+        <DEVSYSTEM_BUILDTREES>\degoras-slr-autocenter\ucrt64-dynamic-release\prototypes\bench\BM_SolveRasa.exe [repeticiones]
