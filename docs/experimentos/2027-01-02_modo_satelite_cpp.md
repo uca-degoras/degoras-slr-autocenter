@@ -6,7 +6,8 @@
   fotograma?
 - **Resultado esperado:** los márgenes de la tabla siguiente. Salen de las cifras del prototipo
   ([registro del 26/12](2026-12-26_deteccion_satelite.md), E9, E11 y E14) más una holgura propuesta por nosotros. Se
-  fijan hoy, antes de pasar las baterías. Hasta ahora solo se han pasado tests con escenas pequeñas.
+  fijan hoy, antes de pasar las baterías. Ya se habían hecho comparaciones de desarrollo: tests con escenas pequeñas y
+  unas pocas series a tamaño real (14 en la 585MC, 168 fotogramas, sin discrepancias).
 
 | Medida (detector, con la regla de confirmación del prototipo) | Prototipo | Se acepta |
 |---|---|---|
