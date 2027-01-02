@@ -1,7 +1,7 @@
 # Modo satélite en C++: ¿iguala al prototipo?
 
 - **Fecha:** 2027-01-02 · **Autor:** Francisco Ramón Sáez Isnard · **Issue:** 20 (#44)
-- **Estado:** borrador. Las cifras que faltan están marcadas con «PENDIENTE(medida)».
+- **Estado:** medido. El C++ cumple la tabla de aceptación.
 - **Pregunta:** ¿reproduce el detector de satélite en C++ (`libs/core`) el prototipo de Python, y con qué coste por
   fotograma?
 - **Resultado esperado:** los márgenes de la tabla siguiente. Salen de las cifras del prototipo
@@ -124,48 +124,74 @@ prototipo y están en `tests/data/satelite`.
 
 ### Detector, con la regla del prototipo
 
-| Caso | Prototipo | C++ | ¿Dentro del margen? |
-|---|---|---|---|
-| RASA (E9): detección | 72,7 % | PENDIENTE(medida) | PENDIENTE(medida) |
-| RASA (E9): falsas alarmas | 0,0 % | PENDIENTE(medida) | PENDIENTE(medida) |
-| 585MC, haz fijo: detección | 90,9 % | PENDIENTE(medida) | PENDIENTE(medida) |
-| 585MC, haz fijo: falsas alarmas | 0,0 % | PENDIENTE(medida) | PENDIENTE(medida) |
-| 585MC, haz variable: detección | 89,6 % | PENDIENTE(medida) | PENDIENTE(medida) |
-| 585MC, haz variable: falsas alarmas | 0,0 % | PENDIENTE(medida) | PENDIENTE(medida) |
-| RASA: error mediano, quieto y sin haz | 0,12 px | PENDIENTE(medida) | PENDIENTE(medida) |
-| 585MC: error mediano, quieto y sin haz | 0,41 px | PENDIENTE(medida) | PENDIENTE(medida) |
-| RASA: misma decisión | — | PENDIENTE(medida) | PENDIENTE(medida) |
-| 585MC: misma decisión | — | PENDIENTE(medida) | PENDIENTE(medida) |
+| Caso | Prototipo (26/12) | Python, hoy | C++ | ¿Dentro del margen? |
+|---|---|---|---|---|
+| RASA (E9): detección | 72,7 % | 72,7 % | 72,7 % | sí |
+| RASA (E9): falsas alarmas | 0,0 % | 0,0 % (0) | 0,0 % (0 de 2.040) | sí |
+| 585MC, haz fijo: detección | 90,9 % | 90,9 % | 90,9 % | sí |
+| 585MC, haz fijo: falsas alarmas | 0,0 % | 0,02 % (1) | 0,02 % (1 de 4.860) | sí |
+| 585MC, haz variable: detección | 89,6 % | 89,6 % | 89,6 % | sí |
+| 585MC, haz variable: falsas alarmas | 0,0 % | 0,0 % (0) | 0,0 % (0 de 4.860) | sí |
+| RASA: error mediano, quieto y sin haz | 0,12 px | 0,125 px | 0,125 px | sí |
+| 585MC: error mediano, quieto y sin haz | 0,41 px | 0,412 px | 0,412 px | sí |
+| RASA: misma decisión (4.320 fotogramas) | — | — | 100,00 % | sí |
+| 585MC: misma decisión (16.440 fotogramas) | — | — | 100,00 % | sí |
+
+Donde los dos dan candidata (2.330 fotogramas en la RASA y 11.695 en la 585MC), la distancia máxima entre posiciones es
+0,001 px y 0,003 px.
+
+### Por posición del haz
+
+Detección del C++, en %. La de Python es la misma en todas las celdas.
+
+| Batería | Sin haz | Lejos | Cerca | Dentro | En la punta |
+|---|---|---|---|---|---|
+| RASA (E9) | 99,0 | 100,0 | 97,9 | 70,6 | 15,9 |
+| 585MC, haz fijo | 96,3 | 97,2 | 95,7 | 82,2 | 83,1 |
+| 585MC, haz variable (E14) | 96,3 | 96,2 | 95,6 | 79,6 | 80,5 |
 
 ### Pipeline, con M = 5 y N = 10
 
-| Caso | Detección | Falsas alarmas | Maniobras falsas |
-|---|---|---|---|
-| RASA (E9), `gate_misses` = 5 | PENDIENTE(medida) | PENDIENTE(medida) | PENDIENTE(medida) |
-| RASA (E9), `gate_misses` = 10 | PENDIENTE(medida) | PENDIENTE(medida) | PENDIENTE(medida) |
-| 585MC, haz fijo | PENDIENTE(medida) | PENDIENTE(medida) | no tiene aviso |
-| 585MC, haz variable | PENDIENTE(medida) | PENDIENTE(medida) | no tiene aviso |
+| Caso | Detección | Falsas alarmas | Maniobras falsas | Entradas en `Unstable` o `Lost` |
+|---|---|---|---|---|
+| RASA (E9), `gate_misses` = 5 | 69,6 % | 0,0 % (0) | 0 | 0 |
+| RASA (E9), `gate_misses` = 10 | 69,6 % | 0,0 % (0) | 0 | 0 |
+| 585MC, haz fijo | 89,7 % | 0,0 % (0) | no tiene aviso | 0 |
+| 585MC, haz variable | 88,7 % | 0,02 % (1) | no tiene aviso | 0 |
 
 ## Comparación con lo esperado
 
-PENDIENTE(medida)
+- **El paso a C++ no cambia las decisiones.** Detección y falsas alarmas son las del prototipo, y no hay ningún fotograma
+  con decisión distinta.
+- **El pipeline detecta algo menos que el detector solo:** 69,6 % frente a 72,7 % en la RASA, y 89,7 % y 88,7 % frente a
+  90,9 % y 89,6 % en la 585MC. Es lo esperable si confirma con 5 aciertos en vez de 3, aunque no se ha desglosado
+  fotograma a fotograma.
+- **`gate_misses` 5 o 10 da lo mismo** en estas series. No permiten decidir entre los dos valores.
+- **El punto débil es la RASA con el satélite en la punta del haz** (15,9 %). Es igual en Python: viene del método.
+- **El coste queda por debajo del objetivo** de 100 ms en las dos cámaras.
 
 ## Coste por fotograma
 
+Mediana por fotograma, sin la lectura.
+
 | Cámara | Haz | Prototipo (E11) | C++, ucrt64 | C++, clang64 |
 |---|---|---|---|---|
-| RASA | sin | 470 ms | PENDIENTE(medida) | PENDIENTE(medida) |
-| RASA | con | 562 ms | PENDIENTE(medida) | PENDIENTE(medida) |
-| 585MC | sin | 952 ms | PENDIENTE(medida) | PENDIENTE(medida) |
-| 585MC | con | 966 ms | PENDIENTE(medida) | PENDIENTE(medida) |
+| RASA | sin | 470 ms | 42 ms | 43 ms |
+| RASA | con | 562 ms | 52 ms | 54 ms |
+| 585MC | sin | 952 ms | 21 ms | 21 ms |
+| 585MC | con | 966 ms | 28 ms | 25 ms |
 
-Equipo: PENDIENTE(medida). Las cifras del prototipo son de un equipo de 16 hilos, con un solo proceso.
+Equipo: Intel Core i7-10700 (8 núcleos, 16 hilos), 32 GB, Windows 11. Un solo proceso y sin otras baterías en marcha.
+Las cifras del prototipo son las del 26/12, en un equipo de 16 hilos. Repetido hoy en este, Python dio entre 457 y
+1.047 ms.
 
 La lectura del PNG va aparte y se midió en [otro registro](2026-12-26_lectura_png_tamano_real.md).
 
+Las baterías se pasaron solo en ucrt64. En clang64 se midió el coste y se pasaron los tests de CTest.
+
 ## Decisión
 
-**Métodos:** los elegidos el 26/12. Aquí no se vuelven a comparar. **Aceptación del C++:** PENDIENTE(medida).
+**Métodos:** los elegidos el 26/12. Aquí no se vuelven a comparar. **Aceptación del C++:** sí, cumple todos los márgenes.
 
 **Técnicas descartadas:** están, con su motivo y su prueba, en el [apartado 1 del registro del
 26/12](2026-12-26_deteccion_satelite.md#1-decisión).
