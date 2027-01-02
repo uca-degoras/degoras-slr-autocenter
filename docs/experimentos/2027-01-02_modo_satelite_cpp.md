@@ -114,7 +114,9 @@ prototipo y están en `tests/data/satelite`.
 - **Detección, falsas alarmas y error de centroide:** como en el [apartado 4 del registro del
   26/12](2026-12-26_deteccion_satelite.md#4-cómo-son-las-sintéticas). Un acierto está a 3 px o menos en la RASA y a 10 px
   o menos en la 585MC (15 px en E11).
-- **Misma decisión:** porcentaje de fotogramas que cumplen la definición de arriba, por cámara.
+- **Misma decisión:** porcentaje de fotogramas que cumplen la definición de arriba, por cámara. El margen se aplica a
+  todos los fotogramas. Como en muchos no hay candidata en ninguno de los dos, se da también la cifra de los fotogramas en
+  que la da al menos uno.
 - **Maniobras falsas:** veces que el detector avisa de maniobra. En estas series no hay ninguna, así que todas son falsas.
 - **Coste:** milisegundos de la llamada a `detect`. No incluye leer ni decodificar el PNG.
 
@@ -218,5 +220,11 @@ Baterías y coste, con `prototypes/python/prototipo_satelite/pruebas/comparar_cp
 `prototypes/bench/BM_DeteccionSatelite.cpp`:
 
 ```
-PENDIENTE(comando)
+python -X utf8 prototypes/python/prototipo_satelite/pruebas/comparar_cpp.py <salida> \
+       --banco <build>/prototypes/bench/BM_DeteccionSatelite.exe --dll <carpetas con las DLL> \
+       --gate-misses 5 10 --procesos 4
 ```
+
+Escribe `<salida>/informe_<hash del ejecutable>.md`, de donde salen las cifras de este registro. Genera 819 series, las
+borra según las procesa y, si se corta, continúa al relanzarlo. El coste se mide al final, sin nada más en marcha; para
+medir solo el coste: `--pruebas COSTE`.

@@ -40,7 +40,7 @@ core::SatelliteConfig config_of(const json& series)
 
 /// Pasa la serie y cuenta los fotogramas que no coinciden con el prototipo, explicando cada uno. Así, al fallar, se ven
 /// todas las discrepancias de una vez.
-int compare(const json& series, const core::SatelliteConfig& config, cv::Point roi_start = {})
+int compare(const json& series, const core::SatelliteConfig& config, cv::Point roi_start = {}, int bin = 1)
 {
     const std::string name = series["nombre"].get<std::string>();
     core::SatelliteDetector detector(config);
@@ -55,6 +55,7 @@ int compare(const json& series, const core::SatelliteConfig& config, cv::Point r
             info = satellite_test::image_series("ASI2600MM", img.size(), fs::PixelFormat::Mono);
             info->roi_start_x = roi_start.x;
             info->roi_start_y = roi_start.y;
+            info->bin = bin;
         }
         const core::DetectionOutcome got = detector.detect(*satellite_test::image_frame(img, i, info), kSatellite);
         const core::SatelliteDiagnostics& d = detector.diagnostics();
@@ -80,6 +81,9 @@ int compare(const json& series, const core::SatelliteConfig& config, cv::Point r
                       std::fabs(got.y_px - want["xy"][1].get<double>()) <= kTol, "posición");
             check(got.saturated == want["saturado"].get<bool>(), "saturación");
             check(std::fabs(d.snr - want["snr"].get<double>()) <= 0.01 * want["snr"].get<double>(), "SNR");
+            // El prototipo no guarda si el objeto está en el haz: se exige donde la escena no deja duda.
+            if (want["area_haz"].get<int>() == 0) check(!d.in_beam, "dentro del haz sin haber haz");
+            if (name == "haz_dentro") check(d.in_beam, "objeto dentro del haz sin marcar");
         }
         // «inestable» dura lo que tarda en llenarse la ventana; el aviso es solo del fotograma del salto.
         const bool manoeuvre = state == "inestable" && !manoeuvring;
@@ -127,6 +131,21 @@ int main()
             y += 1760;
         }
         bad += compare(series, c, {2610, 1760});
+    }
+    // Con binning 2, el píxel (x, y) de la serie está centrado en el (2x + 0,5, 2y + 0,5) del sensor.
+    std::printf("-- con binning 2\n");
+    for (const char* name : {"sin_haz", "caliente"})
+    {
+        const json& series = find_series(ref, name);
+        core::SatelliteConfig c = config_of(series);
+        c.rasa.search_x_px = 2.0 * c.rasa.search_x_px + 0.5;
+        c.rasa.search_y_px = 2.0 * c.rasa.search_y_px + 0.5;
+        for (auto& [x, y] : c.rasa.hot_pixels)
+        {
+            x *= 2;
+            y *= 2;
+        }
+        bad += compare(series, c, {}, 2);
     }
     // Si el centro cae fuera de la imagen se usa el de la imagen, que es el que tiene esta serie en Python.
     std::printf("-- con el centro por defecto fuera de la imagen\n");

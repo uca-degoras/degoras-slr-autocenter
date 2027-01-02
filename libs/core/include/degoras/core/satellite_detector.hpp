@@ -93,7 +93,8 @@ struct SatelliteDiagnostics
 };
 
 /// Modo satélite. Mono → RASA; Bayer → 585MC, con la fase de `Frame::pixel_format`. Si cambia el tamaño, el formato o la
-/// serie, se reinicia solo. Un fotograma que no se puede procesar da «sin candidata».
+/// serie, se reinicia solo. Un fotograma vacío o cuyo tamaño no cuadra con sus píxeles da «sin candidata». No captura los
+/// errores internos (falta de memoria, OpenCV): los recoge la barrera de `Pipeline`.
 class SatelliteDetector final : public TargetDetector
 {
 public:

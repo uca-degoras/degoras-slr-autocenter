@@ -236,7 +236,7 @@ def pipeline(f: dict):
 
 def acuerdo(series, py: dict, cpp: dict) -> dict:
     """Misma decisión por fotograma: los dos sin candidata, o con ella a MISMA_POSICION px o menos."""
-    iguales = total = saturado = 0
+    iguales = total = saturado = con_alguna = iguales_alguna = 0
     distancias, malas = [], Counter()
     for s in series:
         k = clave(s)
@@ -249,8 +249,12 @@ def acuerdo(series, py: dict, cpp: dict) -> dict:
                 saturado += a["saturado"] != b["saturado"]
                 igual = d <= MISMA_POSICION[camara_de(s)]
             iguales += igual
+            if a["candidata"] or b["candidata"]:
+                con_alguna += 1
+                iguales_alguna += igual
             malas[k] += not igual
     return {"pct": 100 * iguales / total if total else math.nan, "total": total, "con_las_dos": len(distancias),
+            "con_alguna": con_alguna, "pct_alguna": 100 * iguales_alguna / con_alguna if con_alguna else math.nan,
             "p99": float(np.percentile(distancias, 99)) if distancias else math.nan,
             "max": max(distancias, default=math.nan), "saturado": saturado,
             "malas": [(k, v) for k, v in malas.most_common(15) if v]}
@@ -285,6 +289,11 @@ def veredicto(ok: bool) -> str:
     return "sí" if ok else "**NO**"
 
 
+def veredicto_series(ok: bool, hechas: int, pedidas: int) -> str:
+    """Una serie que falla no entra en las cuentas: sin todas las series no se da por cumplido."""
+    return veredicto(ok) if hechas == pedidas else f"**NO** (faltan {pedidas - hechas} series)"
+
+
 def informe(pruebas: list[str], py: dict, cpp: dict[int, dict], verdad: dict, pedidas: dict, entero: bool,
             coste: list, banco: str) -> str:
     """cpp: {gate_misses: {clave: filas}}. 'entero' = baterías completas: se compara con las cifras publicadas."""
@@ -297,41 +306,52 @@ def informe(pruebas: list[str], py: dict, cpp: dict[int, dict], verdad: dict, pe
                    "prototipo sobre las mismas series.\n")
     filas = []
     for p in ("E9", "FIJA", "E14"):
-        if not hechas.get(p):
+        if not pedidas.get(p):
+            continue
+        n = len(hechas[p]), len(pedidas[p])
+        if not n[0]:
+            filas.append([PRUEBAS[p]["titulo"], "-", "-", "-", "-", veredicto_series(False, *n)])
             continue
         a, b = (puntuar(hechas[p], d, verdad, detector) for d in (py, base))
-        completa = entero and len(hechas[p]) == len(pedidas[p])
+        completa = entero and n[0] == n[1]
         referencia = PRUEBAS[p]["publicado"] if completa else a["det"]
         texto = f"{referencia:.1f} %" + ("" if completa else " (Python, mismas series)")
         filas.append([PRUEBAS[p]["titulo"] + ": detección", texto, f"{a['det']:.1f} %", f"{b['det']:.1f} %",
-                      f"a ≤ {MAX_PUNTOS:g} puntos", veredicto(abs(b["det"] - referencia) <= MAX_PUNTOS)])
+                      f"a ≤ {MAX_PUNTOS:g} puntos", veredicto_series(abs(b["det"] - referencia) <= MAX_PUNTOS, *n)])
         filas.append([PRUEBAS[p]["titulo"] + ": falsas alarmas", "0,0 %", f"{a['falsas']:.2f} % ({a['fp']})",
                       f"{b['falsas']:.2f} % ({b['fp']} de {b['total']})", f"≤ {MAX_FALSAS:g} %",
-                      veredicto(b["falsas"] <= MAX_FALSAS)])
+                      veredicto_series(b["falsas"] <= MAX_FALSAS, *n)])
     for camara, publicado in (("RASA", "0,12"), ("585MC", "0,41")):
         g = [s for s in hechas.get("E11", []) if s[1] == camara]
+        n = len(g), sum(s[1] == camara for s in pedidas.get("E11", []))
+        if n[1] and not n[0]:
+            filas.append([f"{camara}: error mediano, quieto y sin haz", "-", "-", "-", "-", veredicto_series(False, *n)])
         if g:
             a, b = (puntuar(g, d, verdad, detector) for d in (py, base))
             filas.append([f"{camara}: error mediano, quieto y sin haz", f"{publicado} px" if entero else "-",
                           f"{a['error']:.3f} px ({a['medidos']})", f"{b['error']:.3f} px ({b['medidos']})",
-                          f"≤ {MAX_ERROR[camara]:.2f} px", veredicto(b["error"] <= MAX_ERROR[camara])])
+                          f"≤ {MAX_ERROR[camara]:.2f} px", veredicto_series(b["error"] <= MAX_ERROR[camara], *n)])
     acuerdos = {}
     for camara in MISMA_POSICION:
         g = [s for p in pruebas for s in hechas[p] if camara_de(s) == camara]
         if g:
             r = acuerdos[camara] = acuerdo(g, py, base)
             filas.append([f"{camara}: misma decisión por fotograma", "-", "-", f"{r['pct']:.2f} % de {r['total']}",
-                          f"≥ {MIN_ACUERDO:g} %", veredicto(r["pct"] >= MIN_ACUERDO)])
+                          f"≥ {MIN_ACUERDO:g} %", veredicto_series(
+                              r["pct"] >= MIN_ACUERDO, len(g),
+                              sum(camara_de(s) == camara for p in pruebas for s in pedidas[p]))])
     filas += coste
     out.append("\n## Tabla de aceptación\n\n" + tabla(
         ["Medida (detector, regla del prototipo)", "Referencia", "Python", "C++", "Se acepta", "Cumple"], filas))
 
     if acuerdos:
         out.append("\n## Acuerdo con Python\n\nMisma decisión: los dos sin candidata, o los dos con ella a la "
-                   "distancia indicada o menos. Cuentan todos los fotogramas.\n\n" + tabla(
-                       ["Cámara", "Distancia", "Acuerdo", "Con candidata en los dos", "Percentil 99", "Máximo",
+                   "distancia indicada o menos. Cuentan todos los fotogramas. Como en muchos ninguno da "
+                   "candidata, se da también el acuerdo solo donde la da al menos uno.\n\n" + tabla(
+                       ["Cámara", "Distancia", "Acuerdo", "Acuerdo con candidata", "Con candidata en los dos", "Percentil 99", "Máximo",
                         "Saturación distinta"],
-                       [[c, f"{MISMA_POSICION[c]:g} px", f"{r['pct']:.2f} %", r["con_las_dos"], f"{r['p99']:.3f} px",
+                       [[c, f"{MISMA_POSICION[c]:g} px", f"{r['pct']:.2f} %",
+                         f"{r['pct_alguna']:.2f} % de {r['con_alguna']}", r["con_las_dos"], f"{r['p99']:.3f} px",
                          f"{r['max']:.3f} px", r["saturado"]] for c, r in acuerdos.items()]))
         malas = [[f"`{k.replace('|', ' / ')}`", v] for r in acuerdos.values() for k, v in r["malas"]]
         if malas:

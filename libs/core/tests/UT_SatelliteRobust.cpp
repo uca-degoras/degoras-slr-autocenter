@@ -163,6 +163,16 @@ void test_change_in_the_middle(fs::PixelFormat format)
     CHECK(run(broken, frames).back().found);
 }
 
+/// Serie nueva con el mismo tamaño y formato: solo cambia `Frame::series`, y basta para empezar de cero.
+void test_new_series(fs::PixelFormat format)
+{
+    const std::vector<cv::Mat> images = satellite_images(format);
+    core::SatelliteDetector detector(test_config());
+    const auto first = run(detector, frames_of(images, format));
+    check_same(run(detector, frames_of(images, format, 6)), first);
+    check_fresh_run(first);
+}
+
 /// La misma imagen con 16 bits por muestra da lo mismo: cambia la escala, no la luz. Después, el satélite a 65535
 /// cuenta como saturado y a 65000, no.
 void test_16_bits(fs::PixelFormat format)
@@ -195,6 +205,7 @@ void test_16_bits(fs::PixelFormat format)
     const auto saturated = run(full, wide(65535)), almost = run(below, wide(65000));
     CHECK(saturated.back().found && saturated.back().saturated);
     CHECK(almost.back().found && !almost.back().saturated);
+    CHECK(saturated.back().peak_adu && *saturated.back().peak_adu == 65535.0);
 }
 
 /// El prototipo solo admite RGGB. Con las otras tres fases se dibuja la misma escena y se compara con la posición
@@ -247,6 +258,7 @@ int main()
         test_nothing_to_measure(format);
         test_reset(format);
         test_change_in_the_middle(format);
+        test_new_series(format);
         test_16_bits(format);
     }
     test_bayer_phases();

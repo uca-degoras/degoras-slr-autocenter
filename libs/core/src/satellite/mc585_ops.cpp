@@ -111,6 +111,7 @@ std::pair<float, float> fit_line(const std::vector<float>& g, const std::vector<
         sv += y;
         sgv += x * y;
     }
+    // Sin píxeles con los que ajustar, pendiente 0. Aquí el prototipo da un error.
     if (!(sgg > 0.0)) return {0.0F, n > 0.0 ? static_cast<float>(sv / n) : 0.0F};
     // Con las dos columnas de norma 1, AᵀA = [1 c; c 1]: valores propios 1 ± c y vectores propios (1, ±1)/√2.
     const double norm_g = std::sqrt(sgg);

@@ -25,7 +25,7 @@ public:
     /// serie que el anterior desde el último `reset`. Rellena `diagnostics` entero.
     DetectionOutcome detect(const frame_source::Frame& frame, SatelliteDiagnostics& diagnostics);
 
-    /// Olvida la ventana, la puerta y el movimiento del campo.
+    /// Olvida la ventana y la puerta.
     void reset() noexcept;
 
 private:
