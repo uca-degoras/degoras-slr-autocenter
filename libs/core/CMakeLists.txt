@@ -4,6 +4,14 @@
 add_library(degoras_core STATIC
     src/pipeline.cpp
     src/result_sink.cpp
+    src/satellite/image_ops.cpp
+    src/satellite/mc585.cpp
+    src/satellite/mc585_ops.cpp
+    src/satellite/rasa.cpp
+    src/satellite/rasa_beam.cpp
+    src/satellite/rasa_field.cpp
+    src/satellite/rasa_regions.cpp
+    src/satellite/satellite_detector.cpp
     src/session.cpp
     src/tracking_machine.cpp
 )
@@ -12,6 +20,8 @@ add_library(degoras::core ALIAS degoras_core)
 target_include_directories(degoras_core
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 
 target_compile_features(degoras_core
@@ -38,6 +48,10 @@ target_link_libraries(degoras_core
         degoras_mount_signal
         Threads::Threads
 )
+
+# Filtros y ampliación de los detectores de satélite (src/satellite). Privada: no sale en las cabeceras públicas.
+find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc)
+target_link_libraries(degoras_core PRIVATE opencv_imgproc)
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Tests del módulo core (CTest)
@@ -69,4 +83,27 @@ if(BUILD_TESTING)
                           IT_SessionFlow IT_SessionStop IT_SessionSinks IT_SessionFaults IT_SessionTiming)
         target_compile_definitions(${_name} PRIVATE CALIBRATION_JSON_PATH="config/calibration.json")
     endforeach()
+
+    # Tests del modo satélite contra los valores del prototipo de Python (tests/data/satelite, en JSON). Incluyen las
+    # cabeceras internas de src/. nlohmann_json ya lo usa libs/calibration.
+    find_package(nlohmann_json CONFIG REQUIRED)
+    foreach(_name IN ITEMS
+            UT_SatelliteImageOps
+            UT_SatelliteRasa
+            UT_SatelliteRobust
+            UT_Satellite585
+            IT_PipelineSatellite)
+        add_executable(${_name} tests/${_name}.cpp)
+        set_target_properties(${_name} PROPERTIES
+            CXX_STANDARD 20
+            CXX_STANDARD_REQUIRED ON
+            CXX_EXTENSIONS OFF
+        )
+        target_compile_options(${_name} PRIVATE -Wall -Wextra -Wpedantic)
+        target_link_libraries(${_name} PRIVATE degoras_core nlohmann_json::nlohmann_json)
+        target_include_directories(${_name} PRIVATE ${CORE_TEST_INCLUDES} "${CMAKE_CURRENT_SOURCE_DIR}/src")
+        add_test(NAME ${_name} COMMAND ${_name} WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+        set_tests_properties(${_name} PROPERTIES LABELS "unit")
+    endforeach()
+    target_compile_definitions(IT_PipelineSatellite PRIVATE CALIBRATION_JSON_PATH="config/calibration.json")
 endif()
