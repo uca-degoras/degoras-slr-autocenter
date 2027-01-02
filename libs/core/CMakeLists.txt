@@ -5,6 +5,9 @@ add_library(degoras_core STATIC
     src/pipeline.cpp
     src/result_sink.cpp
     src/satellite/image_ops.cpp
+    src/satellite/mc585.cpp
+    src/satellite/rasa.cpp
+    src/satellite/satellite_detector.cpp
     src/session.cpp
     src/tracking_machine.cpp
 )
@@ -13,6 +16,8 @@ add_library(degoras::core ALIAS degoras_core)
 target_include_directories(degoras_core
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 
 target_compile_features(degoras_core
