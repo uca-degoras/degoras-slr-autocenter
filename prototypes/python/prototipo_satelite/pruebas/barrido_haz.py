@@ -105,12 +105,10 @@ def detectores(modo):
 
 # ------------------------------------------------------------------ series
 
-def una(tarea):
-    modo, haz, snr, laser, semilla, temporal = tarea
+def generar(haz, snr, laser, semilla, carpeta):
     rng = np.random.default_rng([semilla, snr, laser, list(HAZ).index(haz)])
     r, a = 150 * math.sqrt(rng.uniform()), rng.uniform(0, 2 * math.pi)
     x, y = 3060 + r * math.cos(a), 2110 + r * math.sin(a)
-    carpeta = Path(temporal) / f"{haz}_{snr}_{laser}_{semilla}"
     orden = menu.argumentos_generador("RASA", snr, "sin", N, semilla)
     orden += ["--satellite-pos", f"{x:.1f}", f"{y:.1f}"]
     d = HAZ[haz]
@@ -119,6 +117,12 @@ def una(tarea):
                   "--beam-tip", f"{x + d[0]:.1f}", f"{y + d[1]:.1f}"]
     subprocess.run([sys.executable, str(menu.GENERADOR), *orden, "--out-dir", str(carpeta)], check=True,
                    capture_output=True)
+
+
+def una(tarea):
+    modo, haz, snr, laser, semilla, temporal = tarea
+    carpeta = Path(temporal) / f"{haz}_{snr}_{laser}_{semilla}"
+    generar(haz, snr, laser, semilla, carpeta)
     verdad = json.loads((carpeta / "ground_truth.json").read_text(encoding="utf-8"))["frames"]
     dets = detectores(modo)
     cuenta = {k: {"VP": 0, "VN": 0, "FP": 0, "FN": 0, "err": []} for k in dets}
