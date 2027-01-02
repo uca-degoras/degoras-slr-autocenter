@@ -428,9 +428,11 @@ FrameResult Pipeline::step_impl()
         in.candidate = tracking::Candidate{
             det.x_px, det.y_px,
             calibration::to_deviation(bound_, det.x_px, det.y_px, cfg_.elevation, cfg_.bind_options)};
-        in.blur_flag = det.blur;
-        in.global_change_flag = det.global_change;
     }
+    // También sin candidata: un detector que ve una maniobra no da posición. Qué hacer con ellos lo decide la máquina,
+    // que hoy solo los usa si hay candidata (estados.md §8, filas 2 y 3).
+    in.blur_flag = det.blur;
+    in.global_change_flag = det.global_change;
     const tracking::StepResult sr = machine_.step(in);
     if (has_index) last_index_ = index;
 
