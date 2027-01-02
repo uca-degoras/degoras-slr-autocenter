@@ -47,7 +47,7 @@ if(BUILD_TESTING)
     set(CORE_TEST_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/../dpot/testing/support" "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 
     foreach(_name IN ITEMS UT_TrackingTransitions UT_TrackingScenarios UT_TrackingRobust IT_TrackingMountSignal
-                          IT_PipelineSequence IT_PipelineCalibration IT_PipelineFaults
+                          IT_PipelineSequence IT_PipelineCalibration IT_PipelineFaults IT_PipelineBeam IT_PipelineReset
                           IT_SessionFlow IT_SessionStop IT_SessionSinks IT_SessionFaults IT_SessionTiming)
         add_executable(${_name} tests/${_name}.cpp)
         set_target_properties(${_name} PROPERTIES
@@ -65,8 +65,8 @@ if(BUILD_TESTING)
     # Las pruebas del pipeline y de la integración con la señal de montura usan MemoryFrameSource (frame_source, que ya
     # llega por result) y las señales simuladas de mount_signal (que llega por degoras_core). Los datos de calibración son
     # config/calibration.json, relativo a la raíz del repositorio (el WORKING_DIRECTORY de los tests).
-    foreach(_name IN ITEMS IT_PipelineSequence IT_PipelineCalibration IT_PipelineFaults IT_SessionFlow IT_SessionStop
-                          IT_SessionSinks IT_SessionFaults IT_SessionTiming)
+    foreach(_name IN ITEMS IT_PipelineSequence IT_PipelineCalibration IT_PipelineFaults IT_PipelineBeam IT_PipelineReset
+                          IT_SessionFlow IT_SessionStop IT_SessionSinks IT_SessionFaults IT_SessionTiming)
         target_compile_definitions(${_name} PRIVATE CALIBRATION_JSON_PATH="config/calibration.json")
     endforeach()
 endif()

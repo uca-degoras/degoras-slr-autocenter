@@ -176,6 +176,7 @@ frame_source::OpenResult Pipeline::open() noexcept
         last_laser_ = tracking::LaserFiringStatus::NotConfigured;
         if (cfg_.mount) cfg_.mount->reset();
         if (cfg_.laser) cfg_.laser->reset();
+        reset_detectors();   // en toda apertura, también la primera: un detector puede llegar ya usado
         return r;
     }
     catch (...)
@@ -194,6 +195,14 @@ void Pipeline::request_stop() noexcept
 void Pipeline::request_reset(tracking::ResetReason reason) noexcept
 {
     pending_reset_ = reason;
+    detectors_reset_pending_ = true;   // se atiende en el paso: aquí no se toca ningún detector
+}
+
+void Pipeline::reset_detectors() noexcept
+{
+    if (cfg_.detector) cfg_.detector->reset();
+    if (cfg_.beam_detector) cfg_.beam_detector->reset();
+    detectors_reset_pending_ = false;
 }
 
 void Pipeline::set_bind_options(const calibration::BindOptions& options) noexcept
@@ -326,11 +335,16 @@ FrameResult Pipeline::step_impl()
     if (bound_.model && std::isfinite(bound_.model->arcsecPerPixel) && bound_.model->arcsecPerPixel > 0.0)
         scale = bound_.model->arcsecPerPixel;
 
+    // Reinicio pedido: los detectores olvidan antes de ver este fotograma, que la máquina ya procesa como serie nueva
+    // (estados.md §8, fila 12).
+    if (detectors_reset_pending_) reset_detectors();
+
     // Paso 3 y 4: detección. Se calcula siempre que haya fotograma utilizable, también con la señal activa (estados.md
     // §6.1: «la detección se sigue calculando»); la máquina decide si cuenta.
     const bool series_bad = frame && series_ && !series_matches(*frame, *series_);
     if (series_bad) warnings.push_back("fotograma incoherente con la serie (cámara, tamaño, recorte, volteo o formato)");
     DetectionOutcome det;
+    std::optional<BeamDetection> beam;
     if (frame && !series_bad)
     {
         if (!cfg_.detector)
@@ -358,6 +372,34 @@ FrameResult Pipeline::step_impl()
         {
             det.found = false;
             warnings.push_back("detector: centroide no finito, se trata como sin candidata");
+        }
+
+        // Haz secundario. Con `beam_detector` manda él, aunque no vea nada o falle: mezclar dos fuentes haría saltar la
+        // punta de una a otra. Sin él, vale lo que dé el detector del objetivo. Su barrera es propia: un fallo no toca
+        // `det`. En modo haz no se ejecuta: el objetivo ya es el haz, y medirlo dos veces daría salidas contradictorias.
+        if (cfg_.beam_detector && cfg_.mode != tracking::Mode::Beam)
+        {
+            try
+            {
+                beam = cfg_.beam_detector->detect(*frame, ModeContext{cfg_.mode});
+            }
+            catch (const std::exception& e)
+            {
+                warnings.push_back(std::string("detector de haz: excepción: ") + e.what());
+            }
+            catch (...)
+            {
+                warnings.push_back("detector de haz: excepción desconocida");
+            }
+            if (beam && !(std::isfinite(beam->tip_x_px) && std::isfinite(beam->tip_y_px)))
+            {
+                beam.reset();
+                warnings.push_back("detector de haz: punta no finita, se trata como haz no visto");
+            }
+        }
+        else if (det.beam && std::isfinite(det.beam->tip_x_px) && std::isfinite(det.beam->tip_y_px))
+        {
+            beam = det.beam;
         }
     }
 
@@ -387,9 +429,11 @@ FrameResult Pipeline::step_impl()
         in.candidate = tracking::Candidate{
             det.x_px, det.y_px,
             calibration::to_deviation(bound_, det.x_px, det.y_px, cfg_.elevation, cfg_.bind_options)};
-        in.blur_flag = det.blur;
-        in.global_change_flag = det.global_change;
     }
+    // También sin candidata: un detector que ve una maniobra no da posición. Qué hacer con ellos lo decide la máquina,
+    // que hoy solo los usa si hay candidata (estados.md §8, filas 2 y 3).
+    in.blur_flag = det.blur;
+    in.global_change_flag = det.global_change;
     const tracking::StepResult sr = machine_.step(in);
     if (has_index) last_index_ = index;
 
@@ -473,16 +517,16 @@ FrameResult Pipeline::step_impl()
             lb.aim_x_px = aim->first;
             lb.aim_y_px = aim->second;
         }
-        if (det.beam && std::isfinite(det.beam->tip_x_px) && std::isfinite(det.beam->tip_y_px))
+        if (beam)
         {
             lb.beam_seen = true;
-            lb.tip_x_px = det.beam->tip_x_px;
-            lb.tip_y_px = det.beam->tip_y_px;
+            lb.tip_x_px = beam->tip_x_px;
+            lb.tip_y_px = beam->tip_y_px;
             if (!object) lb.correction_reason = result::CorrectionReason::NoTarget;
             else if (no_calibration) lb.correction_reason = result::CorrectionReason::NoCalibration;
             else
             {
-                lb.correction = calibration::deviation_between(bound_, det.beam->tip_x_px, det.beam->tip_y_px, aim->first,
+                lb.correction = calibration::deviation_between(bound_, beam->tip_x_px, beam->tip_y_px, aim->first,
                                                                aim->second, cfg_.elevation, cfg_.bind_options, "aim_point");
                 lb.correction_reason = result::CorrectionReason::None;
             }
