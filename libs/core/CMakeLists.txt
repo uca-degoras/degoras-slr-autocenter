@@ -6,6 +6,7 @@ add_library(degoras_core STATIC
     src/result_sink.cpp
     src/satellite/image_ops.cpp
     src/satellite/mc585.cpp
+    src/satellite/mc585_ops.cpp
     src/satellite/rasa.cpp
     src/satellite/satellite_detector.cpp
     src/session.cpp
@@ -83,7 +84,7 @@ if(BUILD_TESTING)
     # Tests del modo satélite contra los valores del prototipo de Python (tests/data/satelite, en JSON). Incluyen las
     # cabeceras internas de src/. nlohmann_json ya lo usa libs/calibration.
     find_package(nlohmann_json CONFIG REQUIRED)
-    foreach(_name IN ITEMS UT_SatelliteImageOps)
+    foreach(_name IN ITEMS UT_SatelliteImageOps UT_Satellite585)
         add_executable(${_name} tests/${_name}.cpp)
         set_target_properties(${_name} PROPERTIES
             CXX_STANDARD 20
