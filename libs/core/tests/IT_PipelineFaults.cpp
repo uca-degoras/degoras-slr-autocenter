@@ -232,7 +232,8 @@ void test_detector_faults()
 }
 
 /// Emborronamiento o cambio global. Con candidata, `Unstable` con su causa (estados.md §8, fila 2). Sin candidata el
-/// pipeline también los pasa a la máquina, pero la tabla no los distingue: es un fallo más (fila 3).
+/// pipeline también los pasa a la máquina, y es la fila 3b (D18): fotograma de maniobra, no fallo. `Unstable` con la
+/// misma causa y `miss_count` = 0.
 void test_image_flags_without_candidate()
 {
     for (const bool global : {true, false})
@@ -252,16 +253,9 @@ void test_image_flags_without_candidate()
             for (int k = 0; k < 3; ++k) (void)p.step();
             const result::FrameResult r = p.step();
             CHECK(r.vector && r.vector->freshness == tracking::Freshness::Held && r.vector->source_frame_index == 2);
-            if (with_candidate)
-            {
-                CHECK(r.track_state == TrackState::Unstable && r.counters.miss_count == 0);
-                CHECK(r.unstable_causes.size() == 1 && r.unstable_causes[0] == (global ? "GlobalChange" : "Blur"));
-            }
-            else
-            {
-                CHECK(r.track_state == TrackState::Tracking && r.unstable_causes_mask == 0);
-                CHECK(r.counters.miss_count == 1);
-            }
+            // Con o sin candidata (fila 2 o fila 3b): Unstable con la causa marcada y sin fallo.
+            CHECK(r.track_state == TrackState::Unstable && r.counters.miss_count == 0);
+            CHECK(r.unstable_causes.size() == 1 && r.unstable_causes[0] == (global ? "GlobalChange" : "Blur"));
         }
 }
 
